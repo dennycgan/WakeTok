@@ -957,4 +957,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsThirdPartyLicensesRow => 'Third-party licences';
+
+  @override
+  String get cap36MuteEntryIconSemantics => 'Mute';
 }

@@ -1,4 +1,5 @@
 import AVFoundation
+import Flutter
 import ImageIO
 import Photos
 import UIKit
@@ -1633,4 +1634,364 @@ final class ShareStillFileTests: XCTestCase {
     XCTAssertEqual(prepared.locationRemoval, .notNeeded)
     XCTAssertEqual(prepared.data, input)
   }
+}
+
+// MARK: - Cap 36 audio session
+
+private final class FakeAudioSessionCategoryAccess: WakeTokAudioSessionCategoryAccess {
+  var category: AVAudioSession.Category
+  var writes: [AVAudioSession.Category] = []
+  var failWrites = false
+  var onWrite: ((AVAudioSession.Category) -> Void)?
+
+  init(category: AVAudioSession.Category) {
+    self.category = category
+  }
+
+  func setCategory(_ category: AVAudioSession.Category) throws {
+    writes.append(category)
+    onWrite?(category)
+    if failWrites {
+      throw NSError(domain: "Cap36FakeAudioSession", code: 1)
+    }
+    self.category = category
+  }
+}
+
+private final class Cap36EventLog {
+  var events: [String] = []
+}
+
+final class Cap36AudioSessionTests: XCTestCase {
+  private func makeSession(
+    category: AVAudioSession.Category,
+    log: Cap36EventLog
+  ) -> (WakeTokAudioSession, FakeAudioSessionCategoryAccess) {
+    let access = FakeAudioSessionCategoryAccess(category: category)
+    access.onWrite = { log.events.append("set:\($0.rawValue)") }
+    let session = WakeTokAudioSession(categoryAccess: access)
+    session.applyVideoMute = { log.events.append("video:\($0)") }
+    session.applyLiveMute = { log.events.append("live:\($0)") }
+    return (session, access)
+  }
+
+  func testMuteOnMutesVideoAndLiveBeforeSwitchingToAmbient() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .soloAmbient, log: log)
+
+    session.handleVideoMuteChange(muted: true) {
+      log.events.append("video:true")
+    }
+
+    XCTAssertEqual(
+      log.events,
+      ["video:true", "live:true", "set:\(AVAudioSession.Category.ambient.rawValue)"]
+    )
+    XCTAssertEqual(access.category, .ambient)
+    XCTAssertTrue(session.userMuted)
+  }
+
+  func testLiveMuteOnMutesLiveAndVideoBeforeSwitchingToAmbient() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .soloAmbient, log: log)
+
+    session.handleLiveMuteChange(muted: true) {
+      log.events.append("live:true")
+    }
+
+    XCTAssertEqual(
+      log.events,
+      ["live:true", "video:true", "set:\(AVAudioSession.Category.ambient.rawValue)"]
+    )
+    XCTAssertEqual(access.category, .ambient)
+    XCTAssertTrue(session.userMuted)
+  }
+
+  func testMuteOffWhileVideoPlayingSwitchesToSoloAmbientBeforeUnmuting() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .ambient, log: log)
+    session.handleVideoMuteChange(muted: true) {}
+    session.videoIsPlaying = { true }
+    log.events.removeAll()
+
+    session.handleVideoMuteChange(muted: false) {
+      log.events.append("video:false")
+    }
+
+    XCTAssertEqual(
+      log.events,
+      ["set:\(AVAudioSession.Category.soloAmbient.rawValue)", "video:false", "live:false"]
+    )
+    XCTAssertEqual(access.category, .soloAmbient)
+    XCTAssertFalse(session.userMuted)
+  }
+
+  func testMuteOffWhileVideoNotPlayingLeavesCategoryUnchanged() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .ambient, log: log)
+    session.handleVideoMuteChange(muted: true) {}
+    session.videoIsPlaying = { false }
+    access.writes.removeAll()
+
+    session.handleVideoMuteChange(muted: false) {}
+
+    XCTAssertTrue(access.writes.isEmpty)
+    XCTAssertEqual(access.category, .ambient)
+    XCTAssertFalse(session.userMuted)
+  }
+
+  func testLiveMuteOffNeverSwitchesToSoloAmbient() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .ambient, log: log)
+    session.handleLiveMuteChange(muted: true) {}
+    session.videoIsPlaying = { true }
+    access.writes.removeAll()
+
+    session.handleLiveMuteChange(muted: false) {}
+
+    XCTAssertTrue(access.writes.isEmpty)
+    XCTAssertEqual(access.category, .ambient)
+    XCTAssertFalse(session.userMuted)
+  }
+
+  func testNextVideoPlaySwitchesToSoloAmbientWhenUnmuted() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .ambient, log: log)
+    session.videoIsPlaying = { false }
+    session.handleVideoMuteChange(muted: true) {}
+    session.handleVideoMuteChange(muted: false) {}
+    XCTAssertEqual(access.category, .ambient)
+    access.writes.removeAll()
+
+    session.prepareForVideoPlay()
+
+    XCTAssertEqual(access.writes, [.soloAmbient])
+    XCTAssertEqual(access.category, .soloAmbient)
+  }
+
+  func testVideoPlayWhileMutedKeepsAmbient() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .soloAmbient, log: log)
+    session.handleVideoMuteChange(muted: true) {}
+    access.writes.removeAll()
+
+    session.prepareForVideoPlay()
+
+    XCTAssertTrue(access.writes.isEmpty)
+    XCTAssertEqual(access.category, .ambient)
+  }
+
+  func testUnchangedCategoryIsNotSetAgain() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .ambient, log: log)
+
+    session.handleVideoMuteChange(muted: true) {}
+    session.handleLiveMuteChange(muted: true) {}
+    session.prepareForVideoPlay()
+
+    XCTAssertTrue(access.writes.isEmpty)
+
+    access.category = .ambient
+    session.videoIsPlaying = { true }
+    session.handleVideoMuteChange(muted: false) {}
+    XCTAssertEqual(access.writes, [.soloAmbient])
+    session.prepareForVideoPlay()
+    XCTAssertEqual(access.writes, [.soloAmbient])
+  }
+
+  func testFailedCategorySetDoesNotThrowOrChangeRecordedMute() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .soloAmbient, log: log)
+    access.failWrites = true
+
+    session.handleVideoMuteChange(muted: true) {
+      log.events.append("video:true")
+    }
+
+    XCTAssertEqual(access.writes, [.ambient])
+    XCTAssertEqual(access.category, .soloAmbient)
+    XCTAssertTrue(session.userMuted)
+    XCTAssertTrue(log.events.contains("video:true"))
+    XCTAssertTrue(log.events.contains("live:true"))
+
+    session.prepareForVideoPlay()
+    XCTAssertEqual(access.writes, [.ambient, .ambient])
+  }
+
+  func testBufferingWaitCountsAsPlaying() {
+    XCTAssertTrue(PlaybackApiHost.videoStatusCountsAsPlaying(.playing))
+    XCTAssertTrue(
+      PlaybackApiHost.videoStatusCountsAsPlaying(.waitingToPlayAtSpecifiedRate)
+    )
+    XCTAssertFalse(PlaybackApiHost.videoStatusCountsAsPlaying(.paused))
+  }
+
+  func testBufferingWaitSwitchesToSoloAmbientAtOnceWhenMuteTurnsOff() {
+    let log = Cap36EventLog()
+    let (session, access) = makeSession(category: .ambient, log: log)
+    session.handleVideoMuteChange(muted: true) {}
+    session.videoIsPlaying = {
+      PlaybackApiHost.videoStatusCountsAsPlaying(.waitingToPlayAtSpecifiedRate)
+    }
+    access.writes.removeAll()
+    log.events.removeAll()
+
+    session.handleVideoMuteChange(muted: false) {
+      log.events.append("video:false")
+    }
+
+    XCTAssertEqual(access.writes, [.soloAmbient])
+    XCTAssertEqual(
+      log.events.first,
+      "set:\(AVAudioSession.Category.soloAmbient.rawValue)"
+    )
+  }
+
+  func testHostsShareInjectedSessionAndApplyMuteAcrossChannels() throws {
+    let log = Cap36EventLog()
+    let access = FakeAudioSessionCategoryAccess(category: .soloAmbient)
+    access.onWrite = { log.events.append("set:\($0.rawValue)") }
+    let session = WakeTokAudioSession(categoryAccess: access)
+    let playback = PlaybackApiHost(
+      binaryMessenger: Cap36NullMessenger(),
+      audioSession: session
+    )
+    let live = LivePhotoApiHost(
+      binaryMessenger: Cap36NullMessenger(),
+      audioSession: session
+    )
+    XCTAssertTrue(playback.audioSession === session)
+
+    let videoApply = session.applyVideoMute
+    let liveApply = session.applyLiveMute
+    session.applyVideoMute = {
+      log.events.append("video:\($0)")
+      videoApply?($0)
+    }
+    session.applyLiveMute = {
+      log.events.append("live:\($0)")
+      liveApply?($0)
+    }
+
+    try live.setMute(muted: true)
+
+    XCTAssertTrue(session.userMuted)
+    // The Live host applies its own mute through the closure passed to
+    // handleLiveMuteChange, so that local call is not in this callback log.
+    XCTAssertEqual(
+      log.events,
+      ["video:true", "set:\(AVAudioSession.Category.ambient.rawValue)"]
+    )
+    XCTAssertEqual(access.category, .ambient)
+
+    log.events.removeAll()
+    session.videoIsPlaying = { true }
+    try playback.setMute(muted: false)
+
+    XCTAssertFalse(session.userMuted)
+    // The video host applies its own mute through the closure passed to
+    // handleVideoMuteChange, so that local call is not in this callback log.
+    XCTAssertEqual(
+      log.events,
+      ["set:\(AVAudioSession.Category.soloAmbient.rawValue)", "live:false"]
+    )
+    XCTAssertEqual(access.category, .soloAmbient)
+  }
+
+  func testSeparateHostsDoNotShareSessionCallbacks() {
+    let firstAccess = FakeAudioSessionCategoryAccess(category: .soloAmbient)
+    let secondAccess = FakeAudioSessionCategoryAccess(category: .soloAmbient)
+    let first = WakeTokAudioSession(categoryAccess: firstAccess)
+    let second = WakeTokAudioSession(categoryAccess: secondAccess)
+    let firstHost = PlaybackApiHost(
+      binaryMessenger: Cap36NullMessenger(),
+      audioSession: first
+    )
+    _ = PlaybackApiHost(
+      binaryMessenger: Cap36NullMessenger(),
+      audioSession: second
+    )
+
+    var firstApplied: Bool?
+    let original = first.applyVideoMute
+    first.applyVideoMute = {
+      firstApplied = $0
+      original?($0)
+    }
+    second.handleLiveMuteChange(muted: true) {}
+
+    XCTAssertNil(firstApplied)
+    XCTAssertFalse(first.userMuted)
+    XCTAssertTrue(second.userMuted)
+    XCTAssertTrue(firstHost.audioSession === first)
+    XCTAssertTrue(firstAccess.writes.isEmpty)
+  }
+
+  func testTransitionMuteLeavesUserMuteAndSessionUnchanged() throws {
+    let access = FakeAudioSessionCategoryAccess(category: .ambient)
+    let session = WakeTokAudioSession(categoryAccess: access)
+    let playback = PlaybackApiHost(
+      binaryMessenger: Cap36NullMessenger(),
+      audioSession: session
+    )
+    try playback.setMute(muted: true)
+    access.writes.removeAll()
+
+    try playback.setTransitionAudioSuppressed(suppressed: true)
+    try playback.setTransitionAudioSuppressed(suppressed: false)
+
+    XCTAssertTrue(session.userMuted)
+    XCTAssertTrue(access.writes.isEmpty)
+    XCTAssertEqual(access.category, .ambient)
+  }
+
+  func testAllThreeVideoPlayEntryPointsCheckSessionImmediatelyBeforePlay() throws {
+    let testFile = URL(fileURLWithPath: #filePath)
+    let sourceURL = testFile
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .appendingPathComponent("Runner/Platform/PlaybackApiHost.swift")
+    let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+    let playCalls = source.components(separatedBy: "player.play()").count - 1
+    XCTAssertEqual(playCalls, 3)
+
+    let pattern = #"prepareAudioSessionForVideoPlay\(\)\s*(?://[^\n]*\n\s*)*player\.play\(\)"#
+    let regex = try NSRegularExpression(pattern: pattern)
+    let range = NSRange(source.startIndex..., in: source)
+    XCTAssertEqual(regex.numberOfMatches(in: source, range: range), 3)
+
+    XCTAssertTrue(source.contains("case .playOnly:"))
+    XCTAssertTrue(source.contains("private func playActiveFromCurrentPosition()"))
+    XCTAssertTrue(source.contains("private func seekZeroAndPlay(_ player: AVPlayer?)"))
+
+    let seekStart = try XCTUnwrap(source.range(of: "private func seekZeroAndPlay"))
+    let seekBody = String(source[seekStart.lowerBound...])
+    let completion = try XCTUnwrap(seekBody.range(of: "player.seek(to: .zero)"))
+    let afterCompletion = String(seekBody[completion.lowerBound...])
+    let check = try XCTUnwrap(
+      afterCompletion.range(of: "self.prepareAudioSessionForVideoPlay()")
+    )
+    let play = try XCTUnwrap(afterCompletion.range(of: "player.play()"))
+    XCTAssertLessThan(check.lowerBound, play.lowerBound)
+  }
+}
+
+private final class Cap36NullMessenger: NSObject, FlutterBinaryMessenger {
+  func send(onChannel channel: String, message: Data?) {}
+
+  func send(
+    onChannel channel: String,
+    message: Data?,
+    binaryReply callback: FlutterBinaryReply? = nil
+  ) {}
+
+  func setMessageHandlerOnChannel(
+    _ channel: String,
+    binaryMessageHandler handler: FlutterBinaryMessageHandler? = nil
+  ) -> FlutterBinaryMessengerConnection {
+    0
+  }
+
+  func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
 }

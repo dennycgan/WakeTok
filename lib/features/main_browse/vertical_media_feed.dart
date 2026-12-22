@@ -26,7 +26,7 @@ import 'package:waketok/features/authorization/photos_authorization_notifier.dar
 import 'package:waketok/features/library_smoke/asset_source_providers.dart';
 import 'package:waketok/features/library_smoke/live_photo_providers.dart';
 import 'package:waketok/features/library_smoke/playback_providers.dart';
-import 'package:waketok/features/library_smoke/shared_mute_provider.dart';
+import 'package:waketok/features/main_browse/shared_mute_provider.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
 import 'package:waketok/features/main_browse/browse_magnification.dart';
 import 'package:waketok/features/main_browse/browse_meta_overlay_shown.dart';

@@ -1698,6 +1698,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Third-party licences'**
   String get settingsThirdPartyLicensesRow;
+
+  /// Cap 36 Action Column Mute toggle accessibility label; on/off state is expressed by the toggled flag
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get cap36MuteEntryIconSemantics;
 }
 
 class _AppLocalizationsDelegate

@@ -21,6 +21,7 @@
 		B1000000000000000000000B /* PhotoLibraryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* PhotoLibraryService.swift */; };
 		B1000000000000000000000C /* PlaybackApiHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* PlaybackApiHost.swift */; };
 		B1000000000000000000000D /* LivePhotoApiHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* LivePhotoApiHost.swift */; };
+		B1000000000000000000001C /* WakeTokAudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000001B /* WakeTokAudioSession.swift */; };
 		B1000000000000000000000E /* PhotoKitRequestTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* PhotoKitRequestTable.swift */; };
 		B1000000000000000000000F /* VideoPlaybackPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* VideoPlaybackPolicy.swift */; };
 		B10000000000000000000012 /* PlaybackIntentStateReducer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* PlaybackIntentStateReducer.swift */; };
@@ -82,6 +83,7 @@
 		B10000000000000000000002 /* PhotoLibraryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryService.swift; sourceTree = "<group>"; };
 		B10000000000000000000003 /* PlaybackApiHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackApiHost.swift; sourceTree = "<group>"; };
 		B10000000000000000000004 /* LivePhotoApiHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoApiHost.swift; sourceTree = "<group>"; };
+		B1000000000000000000001B /* WakeTokAudioSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WakeTokAudioSession.swift; sourceTree = "<group>"; };
 		B10000000000000000000005 /* PhotoKitRequestTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoKitRequestTable.swift; sourceTree = "<group>"; };
 		B10000000000000000000006 /* VideoPlaybackPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPlaybackPolicy.swift; sourceTree = "<group>"; };
 		B10000000000000000000007 /* PlaybackIntentStateReducer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackIntentStateReducer.swift; sourceTree = "<group>"; };
@@ -207,6 +209,7 @@
 				B10000000000000000000016 /* PlaybackScrubPreview.swift */,
 				B10000000000000000000018 /* ScrubPreviewProbe.swift */,
 				B10000000000000000000004 /* LivePhotoApiHost.swift */,
+				B1000000000000000000001B /* WakeTokAudioSession.swift */,
 			);
 			path = Platform;
 			sourceTree = "<group>";
@@ -462,6 +465,7 @@
 				B10000000000000000000015 /* PlaybackScrubPreview.swift in Sources */,
 				B10000000000000000000017 /* ScrubPreviewProbe.swift in Sources */,
 				B1000000000000000000000D /* LivePhotoApiHost.swift in Sources */,
+				B1000000000000000000001C /* WakeTokAudioSession.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

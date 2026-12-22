@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/domain/playback/playback_intent.dart';
 import 'package:waketok/domain/playback/playback_models.dart';
 import 'package:waketok/features/library_smoke/playback_providers.dart';
-import 'package:waketok/features/library_smoke/shared_mute_provider.dart';
+import 'package:waketok/features/main_browse/shared_mute_provider.dart';
 import 'package:waketok/features/main_browse/feed_media_request_gate.dart';
 import 'package:waketok/features/main_browse/main_browse_providers.dart';
 import 'package:waketok/features/main_browse/playback_coordinator_provider.dart';

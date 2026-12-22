@@ -65,7 +65,7 @@
 | **1 Meta** | Fixed **3** rows bottom-leading: relative / exact / characteristics | `media_info_overlay.dart` |
 | **2 Reset** | Magnification force-fit pill; visible only while still magnified | `magnification_reset_button.dart` |
 | **3 LIVE** | Live Photo status capsule (**top-leading** in media Stack). Replay = Cap 26 media-area long-press (ADR-052) | `vertical_media_feed.dart` `_LiveBadge` / `_LiveBadgeTopLeading`; `Cap26LiveLongPressGesture` |
-| **4 Action column** | Bottom-up: i=0 Cap 24 `"…"`; i=1 Cap 25 Share; i=2 Cap 19 album | `cap24_more_entry_icon.dart` / `cap25_share_entry_icon.dart` / `cap19_entry_icon.dart` |
+| **4 Action column** | Bottom-up: i=0 Cap 24 `"…"`; i=1 Cap 25 Share; i=2 Cap 19 album; i=3 Cap 36 Mute | `cap24_more_entry_icon.dart` / `cap25_share_entry_icon.dart` / `cap19_entry_icon.dart` / `cap36_mute_entry_icon.dart` |
 
 **MVP exclusions (locked):**
 
@@ -238,13 +238,14 @@ in Overlay trailing `max()`; `badgeAboveSpinner` lift.
 
 | Parameter | Value | Symbol / notes |
 |-----------|-------|----------------|
-| Icon size | **32** | `kActionColumnIconSize` (layout lock; not related to old Reset icon 28) |
+| Icon size | **32** | `kActionColumnIconSize` (layout lock; not related to old Reset icon 28). Exceptions: Cap 36 Mute uses **36** (`kCap36MuteIconSize`, §7.2); Cap 24 `"…"` uses **36** |
 | Hit size | **48** | `kActionColumnHitSize` |
 | Item spacing | **16** | between hit boxes (lower top ↔ upper bottom) |
 | Trailing | **12** | `kMediaChromeTrailingInset` |
 | Lowest = `"…"` | Cap 24 more | `Cap24MoreEntryIcon` / `mainBrowseActionColumnLowestBottomInset` |
 | Index 1 = Share | Cap 25 Share | `Cap25ShareEntryIcon` / `actionColumnBottomInsetForIndex(1, …)` |
 | Index 2 = album | Cap 19 entry | `Cap19EntryIcon` / `actionColumnBottomInsetForIndex(2, …)` |
+| Index 3 = Mute | Cap 36 Mute toggle, above the album icon | `Cap36MuteEntryIcon` / `actionColumnBottomInsetForIndex(3, …)` |
 | Lowest **icon** bottom | = Reset visual bottom | see formula below |
 | Index `i` bottom | `lowest + i×(48+16)` | `actionColumnBottomInsetForIndex` |
 | **Disabled opacity** | **0.22** | Cap **26.4b** — see §7.1 |
@@ -282,6 +283,21 @@ control type, not copy the nearest number.
 **Do not:** keep a second “softer” dim for outline glyphs (former Cap 19/24 **0.38**). Glyph shape (fill Share vs outline stack / ellipsis) may still read slightly differently at the same opacity; that is acceptable — opacity/color/shadow must match.
 
 **Code:** `cap19_entry_layout.dart` (`kActionColumnEntryIconDisabledOpacity`); consumers in `cap19_entry_icon.dart`, `cap25_share_entry_icon.dart`, `cap24_more_entry_icon.dart`.
+
+#### 7.2 Mute icon (Cap 36)
+
+Index 3 is the global Mute toggle. It is shown on photos, videos and Live Photos, and it is never dimmed or disabled by actionable, cover-visible or Layer 2 state. It hides with the rest of the column while the feed is unsettled or under PV transition cover (ADR-042 Decision 8). It uses the same hit size **48** and index formula as the other Action Column icons. The Mute icon size is **36** (`kCap36MuteIconSize`), separate from the shared `kActionColumnIconSize` of **32**. The whole button is shifted **1.5pt** to the right (`kCap36MuteButtonShiftX`): `Cap36MuteEntryIconSlot` uses `right: kMediaChromeTrailingInset - kCap36MuteButtonShiftX`. The icon is centered in the 48pt hit area, so the icon, the hit area and the circular tap ripple are concentric.
+
+| State | Glyph | Notes |
+|-------|-------|-------|
+| Mute off (audible) | `CupertinoIcons.speaker_1` | Size **36**; glyph about **28pt** wide |
+| Mute on | `CupertinoIcons.speaker_slash` | Speaker with a slash; size **36**; glyph about **28pt** wide |
+
+**Size:** At size 36, both glyphs are about **28pt** wide, close to the other icons in the column.
+
+**Alignment:** Alignment follows the visible body of each glyph, not the glyph bounding box. The "+" badge of the album icon (`CupertinoIcons.rectangle_stack_badge_plus`) extends its bounding box to the left, so the center of the album icon's stacked-square body sits to the right of the column center line. The tail of the slash in `CupertinoIcons.speaker_slash` extends its bounding box to the right, so the speaker body sits to the left of its bounding-box center. Moving the whole button **1.5pt** to the right aligns the speaker body with the body of the album icon. Do not shift only the icon inside the hit area: the circular tap ripple stays centered on the hit area, so the icon would no longer be concentric with the ripple.
+
+VoiceOver label: English "Mute", Simplified Chinese "静音" (`cap36MuteEntryIconSemantics`). The on/off state is expressed by the semantics `toggled` flag. The label itself does not say on or off.
 
 **Deviation from earlier “keep bottom inset = 88” lock:** an earlier layout decision point said keep Cap 19’s fixed **`kActionColumnBottomInset = 88`** and not micro-tune it. During final device polish, tying the lowest action **icon** bottom to Reset (`resetBottom − 8`, **74** today with text-bottom overlay) read better and keeps the column moving with meta/Reset instead of a second magic number. **This notes file records that deliberate override** — it was not the original plan; owner accepted it after on-device review (“大概满意”). Do not “restore 88” without a new owner pass.
 

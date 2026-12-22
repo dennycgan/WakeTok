@@ -21,6 +21,7 @@ import 'package:waketok/features/main_browse/cap19_gestures_settings_section.dar
 import 'package:waketok/features/main_browse/cap19_left_swipe_guide.dart';
 import 'package:waketok/features/main_browse/cap30_create_pool_tip.dart';
 import 'package:waketok/features/main_browse/cap30_vertical_hint_guide.dart';
+import 'package:waketok/features/main_browse/cap36_mute_entry_icon.dart';
 import 'package:waketok/features/main_browse/main_browse_providers.dart';
 import 'package:waketok/features/main_browse/order_control_half_sheet.dart';
 import 'package:waketok/features/main_browse/settings_layout.dart';
@@ -106,6 +107,7 @@ class MainBrowseShellPage extends ConsumerWidget {
                     const Cap24MoreEntryIconSlot(),
                     const Cap25ShareEntryIconSlot(),
                     Cap19EntryIconSlot(access: access),
+                    const Cap36MuteEntryIconSlot(),
                   ],
                 ],
               ),

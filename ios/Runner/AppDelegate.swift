@@ -25,14 +25,22 @@ import UIKit
       binaryMessenger: messenger,
       api: photoLibraryService
     )
-    let playbackHost = PlaybackApiHost(binaryMessenger: messenger)
+    // Cap 36: one audio session owner for video and Live Photo playback.
+    let audioSession = WakeTokAudioSession()
+    let playbackHost = PlaybackApiHost(
+      binaryMessenger: messenger,
+      audioSession: audioSession
+    )
     // Cap 25 Share: Host-internal touch gate (no Pigeon). Weak on Share side.
     photoLibraryService.playbackSurfaceTouchGate = playbackHost
     PlaybackApiSetup.setUp(
       binaryMessenger: messenger,
       api: playbackHost
     )
-    let livePhotoHost = LivePhotoApiHost(binaryMessenger: messenger)
+    let livePhotoHost = LivePhotoApiHost(
+      binaryMessenger: messenger,
+      audioSession: audioSession
+    )
     LivePhotoApiSetup.setUp(
       binaryMessenger: messenger,
       api: livePhotoHost

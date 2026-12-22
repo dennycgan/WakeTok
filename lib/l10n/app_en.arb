@@ -1194,5 +1194,9 @@
   "settingsThirdPartyLicensesRow": "Third-party licences",
   "@settingsThirdPartyLicensesRow": {
     "description": "Cap 35.1 Settings About row; opens the in-app third-party licences page (Flutter LicensePage)"
+  },
+  "cap36MuteEntryIconSemantics": "Mute",
+  "@cap36MuteEntryIconSemantics": {
+    "description": "Cap 36 Action Column Mute toggle accessibility label; on/off state is expressed by the toggled flag"
   }
 }

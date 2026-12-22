@@ -24,7 +24,7 @@ import 'package:waketok/features/library_smoke/asset_source_providers.dart';
 import 'package:waketok/features/library_smoke/builtin_quantile.dart';
 import 'package:waketok/features/library_smoke/library_catalog_providers.dart';
 import 'package:waketok/features/library_smoke/playback_pipeline_probe.dart';
-import 'package:waketok/features/library_smoke/shared_mute_provider.dart';
+import 'package:waketok/features/main_browse/shared_mute_provider.dart';
 import 'package:waketok/features/library_smoke/source_resolve_attempt_mapping.dart';
 import 'package:waketok/features/library_smoke/waketok_album_probe_cache.dart';
 import 'package:waketok/l10n/app_localizations.dart';

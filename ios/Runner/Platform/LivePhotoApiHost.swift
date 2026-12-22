@@ -42,9 +42,20 @@ final class LivePhotoApiHost: NSObject, LivePhotoApi {
   private var motionDurationReader: LiveMotionDurationReader?
   private var motionEndFallback: DispatchWorkItem?
 
-  init(binaryMessenger: FlutterBinaryMessenger) {
+  /// Cap 36: audio session owner shared with the video playback host.
+  private let audioSession: WakeTokAudioSession
+
+  init(
+    binaryMessenger: FlutterBinaryMessenger,
+    audioSession: WakeTokAudioSession = WakeTokAudioSession()
+  ) {
     flutterApi = LivePhotoFlutterApi(binaryMessenger: binaryMessenger)
+    self.audioSession = audioSession
     super.init()
+    audioSession.applyLiveMute = { [weak self] muted in
+      self?.muted = muted
+      self?.surfaceView?.setMuted(muted)
+    }
   }
 
   private func fail(_ code: ErrorCode, message: String) -> PigeonError {
@@ -165,9 +176,14 @@ final class LivePhotoApiHost: NSObject, LivePhotoApi {
   }
 
   func setMute(muted: Bool) throws {
-    self.muted = muted
-    DispatchQueue.main.async { [weak self] in
-      self?.surfaceView?.setMuted(muted)
+    // Cap 36: apply on the main thread in order with the audio session.
+    // The Live channel never switches the session to soloAmbient.
+    runOnMainSync { [weak self] in
+      guard let self else { return }
+      self.audioSession.handleLiveMuteChange(muted: muted) {
+        self.muted = muted
+        self.surfaceView?.setMuted(muted)
+      }
     }
   }
 

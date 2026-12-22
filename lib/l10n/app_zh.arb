@@ -25,5 +25,6 @@
   "libraryRowAll": "全部",
   "libraryRowPhotos": "图片",
   "libraryRowVideos": "视频",
-  "countsPending": "—"
+  "countsPending": "—",
+  "cap36MuteEntryIconSemantics": "静音"
 }

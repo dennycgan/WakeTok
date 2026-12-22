@@ -99,8 +99,21 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   /// Main-thread only.
   private var loadCompletions: [String: [(Result<Void, Error>) -> Void]] = [:]
 
-  init(binaryMessenger: FlutterBinaryMessenger) {
+  /// Cap 36: audio session owner shared with the Live Photo host.
+  let audioSession: WakeTokAudioSession
+
+  init(
+    binaryMessenger: FlutterBinaryMessenger,
+    audioSession: WakeTokAudioSession = WakeTokAudioSession()
+  ) {
     flutterApi = PlaybackFlutterApi(binaryMessenger: binaryMessenger)
+    self.audioSession = audioSession
+    audioSession.videoIsPlaying = { [weak self] in
+      self?.isCurrentVideoPlaying ?? false
+    }
+    audioSession.applyVideoMute = { [weak self] muted in
+      self?.applyUserMute(muted)
+    }
     runtimeObserver.configure(
       snapshot: { [weak self] in
         self?.makeRuntimeSnapshot() ?? .empty
@@ -402,9 +415,13 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   }
 
   func setMute(muted: Bool) throws {
-    self.muted = muted
-    DispatchQueue.main.async { [weak self] in
-      self?.applyMuteToPlayers()
+    // Cap 36: apply on the main thread in order with the audio session.
+    runOnMain { [weak self] in
+      guard let self else { return }
+      self.audioSession.handleVideoMuteChange(muted: muted) {
+        self.muted = muted
+        self.applyMuteToPlayers()
+      }
     }
   }
 
@@ -719,6 +736,44 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
     shareWrapperGateEntries.removeAll(keepingCapacity: false)
     shareWrapperGateHitLabel = "none"
     shareWrapperGateArmed = false
+  }
+
+  /// Cap 36: apply the user Mute value to this host and its players.
+  func applyUserMute(_ muted: Bool) {
+    self.muted = muted
+    applyMuteToPlayers()
+  }
+
+  /// Cap 36: the current item's video counts as playing while playing or
+  /// waiting to play at the specified rate.
+  var isCurrentVideoPlaying: Bool {
+    guard let player = activePlayer,
+      let activeAssetId,
+      activeAssetId == currentAssetIdentifier
+    else {
+      return false
+    }
+    return Self.videoStatusCountsAsPlaying(player.timeControlStatus)
+  }
+
+  /// Cap 36: buffering wait counts as playing because playback starts
+  /// automatically when buffering ends, without another `play()` call.
+  static func videoStatusCountsAsPlaying(
+    _ status: AVPlayer.TimeControlStatus
+  ) -> Bool {
+    switch status {
+    case .playing, .waitingToPlayAtSpecifiedRate:
+      return true
+    case .paused:
+      return false
+    @unknown default:
+      return false
+    }
+  }
+
+  /// Cap 36: session check immediately before a video `play()`.
+  private func prepareAudioSessionForVideoPlay() {
+    audioSession.prepareForVideoPlay()
   }
 
   /// Applies persisted [muted] and Cap 15.11 transition guard suppression.
@@ -1272,6 +1327,7 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
       endSeekInFlight = true
       seekZeroAndPlay(player)
     case .playOnly:
+      prepareAudioSessionForVideoPlay()
       player.play()
       syncRuntimeObserve()
       emitRuntimeObserveNow()
@@ -1296,6 +1352,7 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
     )
     pendingPlay = false
     applyMuteToPlayers()
+    prepareAudioSessionForVideoPlay()
     player.play()
   }
 
@@ -1335,6 +1392,8 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
         self.currentAssetIdentifier == token
       else { return }
       self.activeItemDidPlayToEnd = false
+      // Cap 36: read the latest Mute state after the asynchronous seek.
+      self.prepareAudioSessionForVideoPlay()
       player.play()
       self.syncRuntimeObserve()
       self.emitRuntimeObserveNow()

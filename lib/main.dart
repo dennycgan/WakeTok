@@ -6,6 +6,7 @@ import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/app/browse/snapshot_invalidating_album_mutation_repository.dart';
 import 'package:waketok/app/cap19_left_swipe_providers.dart';
 import 'package:waketok/app/cap30_first_launch_guide_providers.dart';
+import 'package:waketok/app/mute_preferences_providers.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
 import 'package:waketok/app/saved_pool_providers.dart';
 import 'package:waketok/app/third_party_licenses.dart';
@@ -16,6 +17,7 @@ import 'package:waketok/data/local/drift_saved_pool_repository.dart';
 import 'package:waketok/data/local/waketok_database.dart';
 import 'package:waketok/data/preferences/cap19_left_swipe_preferences_store.dart';
 import 'package:waketok/data/preferences/cap30_first_launch_guide_preferences_store.dart';
+import 'package:waketok/data/preferences/mute_preferences_store.dart';
 import 'package:waketok/data/preferences/new_round_toast_preferences_store.dart';
 import 'package:waketok/data/preferences/waketok_album_preferences_store.dart';
 import 'package:waketok/features/authorization/photos_access_gate.dart';
@@ -59,6 +61,9 @@ Future<void> main() async {
   final cap30FirstLaunchGuidePreferences =
       Cap30FirstLaunchGuidePreferencesStore();
   final newRoundToastPreferences = NewRoundToastPreferencesStore();
+  final mutePreferences = MutePreferencesStore();
+  // Cap 36: apply the saved Mute value before the first frame and first video.
+  final initialMuted = await mutePreferences.isMuted();
   final savedPoolRepository = DriftSavedPoolRepository(
     WaketokDatabase.defaults(),
   );
@@ -92,6 +97,8 @@ Future<void> main() async {
         newRoundToastPreferencesProvider.overrideWithValue(
           newRoundToastPreferences,
         ),
+        mutePreferencesProvider.overrideWithValue(mutePreferences),
+        initialMuteProvider.overrideWithValue(initialMuted),
         savedPoolRepositoryProvider.overrideWithValue(savedPoolRepository),
         mediaDisplayRepositoryProvider.overrideWithValue(gateway),
         presentationMetadataRepositoryProvider.overrideWithValue(gateway),

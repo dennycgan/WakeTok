@@ -952,6 +952,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsThirdPartyLicensesRow => 'Third-party licences';
+
+  @override
+  String get cap36MuteEntryIconSemantics => '静音';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1847,4 +1850,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsThirdPartyLicensesRow => '第三方许可';
+
+  @override
+  String get cap36MuteEntryIconSemantics => '静音';
 }

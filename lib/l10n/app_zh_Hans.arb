@@ -269,5 +269,6 @@
   "cap25ShareFailed": "无法分享，请重试。",
   "settingsAboutSectionTitle": "关于",
   "settingsPrivacyPolicyRow": "隐私政策",
-  "settingsThirdPartyLicensesRow": "第三方许可"
+  "settingsThirdPartyLicensesRow": "第三方许可",
+  "cap36MuteEntryIconSemantics": "静音"
 }
