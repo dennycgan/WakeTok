@@ -1399,7 +1399,8 @@ remain `false`. Kickoff Data Contract field no longer placeholder-only.
   `playbackGestureRecognizer` hard gate unchanged; Accepted +
   implementing anchor when Cap 26.2+ lands); Decisions 1 / 8 narrowly
   supplemented by ADR-063 (2026-09-28 — Host motion-end fallback adds a
-  second Host end source; play-once lifecycle unchanged)
+  second Host end source; play-once lifecycle unchanged); Decision 9
+  narrowly supplemented by ADR-078
 - Commit/PR anchor: 98fe191
 - Plain summary (owner reads this):
   Live Photos in Manual browse play motion once through a dedicated native
@@ -9164,3 +9165,156 @@ align (2026-09-01; work `0ef9ef2`; device i17 Green Profile PASS):**
   - Checks: i17 (iPhone 17, iOS 27.0.1), Profile.
 - Relationship: ADR-043 (magnification lock unchanged), ADR-050 (soft
   delete landing), debt 458.
+
+---
+
+## ADR-078: Mute silences WakeTok audio and lets other apps' audio continue
+
+- Status: **Accepted** (2026-12-22)
+- Commit/PR anchor: fe64bd1
+- Plain summary (owner reads this):
+  The Mute button in the Action Column silences WakeTok videos and Live
+  Photos while audio from other apps keeps playing. With Mute off,
+  WakeTok behaves as before. Mute is remembered across launches.
+
+- Context / what problem forced this:
+  - The owner wants to browse WakeTok while a podcast or other audio
+    plays in the background, without WakeTok interrupting it, and
+    without hearing WakeTok's own video or Live Photo sound.
+  - Before Cap 36, WakeTok did not configure `AVAudioSession`, so the
+    iOS default category `soloAmbient` applied. Video playback
+    interrupted other apps' audio. Muting `AVPlayer.isMuted` alone does
+    not stop a non-mixing session from interrupting other apps.
+  - Owner check on iPhone 13 Pro before Cap 36, with system silent mode
+    on and a podcast playing: on the speaker the video was silent but
+    the podcast still stopped; on AirPods the video was audible and the
+    podcast stopped. System silent mode therefore cannot replace an
+    in-app Mute.
+  - ADR-019 Decision 9 introduced a shared mute preference, default
+    unmuted, applied to video and Live Photo, and left the Mute UI to a
+    later capability.
+  - ADR-032 Decision 5 made Cap 15.11 transition mute Host-scoped and
+    non-persistent: it mutes players without changing the user mute
+    preference.
+
+- Decision (what was chosen):
+  1. **Gate rule.** Mute and iOS system silent mode are independent
+     gates. Mute decides whether WakeTok content produces sound. System
+     silent mode decides whether the speaker lets sound through.
+
+     | Mute | System silent mode | Speaker | AirPods | Background audio while video plays |
+     |---|---|---|---|---|
+     | On | On or off | Silent | Silent | Continues |
+     | Off | Off | Audible | Audible | Interrupted |
+     | Off | On | Silent | Audible | Interrupted |
+
+     The icon shows only the Mute state. Changing system silent mode
+     does not change the Mute state, the icon, or the saved value.
+     Changing Mute does not change system silent mode. WakeTok does not
+     read or infer system silent mode.
+
+     **Accepted limit:** with Mute off, system silent mode on, and
+     speaker output, the video is silent, while video playback still
+     interrupts other apps' audio. This is an accepted product limit,
+     not a debt.
+  2. **Session rule.** Turning Mute on switches the audio session to
+     `ambient` at once. Turning Mute off switches to `soloAmbient` at
+     once only while a video is playing; otherwise the session stays
+     unchanged until just before the next video `play()`. The Live
+     Photo channel never switches the session to `soloAmbient`.
+  3. **Playing definition.** A video counts as playing when the current
+     item's player has `timeControlStatus` `.playing` or
+     `.waitingToPlayAtSpecifiedRate`. It counts as not playing only when
+     the status is `.paused`, there is no player, or the player does not
+     belong to the current item. Buffering wait counts as playing
+     because playback resumes automatically when buffering ends,
+     without another `play()` call.
+  4. **Order on the main thread.** Turning Mute on mutes the video and
+     Live Photo players first, then switches to `ambient`. Turning Mute
+     off while a video is playing switches to `soloAmbient` first, then
+     unmutes the players.
+  5. **Playback entry points.** All three `player.play()` paths in
+     `PlaybackApiHost` check the session immediately before `play()`:
+     `playActiveApplyingReenterPolicy`, `playActiveFromCurrentPosition`,
+     and `seekZeroAndPlay`. `seekZeroAndPlay` reads the latest Mute
+     state after its asynchronous seek completes. The check selects
+     `ambient` while Mute is on and `soloAmbient` while Mute is off.
+  6. **Category changes.** The category is not set again when it is
+     already the requested category. If setting the category fails, the
+     failure is logged and playback is not blocked. No explicit
+     `setActive(true)` is used; the iPhone 13 Pro checks passed without
+     it.
+  7. **Transition mute.** Cap 15.11 transition mute does not change the
+     user Mute state and does not switch the audio session.
+  8. **One owner.** One Host-side object, `WakeTokAudioSession`, manages
+     the audio session for both video and Live Photo playback.
+     `AppDelegate` creates one instance and passes it to
+     `PlaybackApiHost` and `LivePhotoApiHost`.
+  9. **Persistence.** Mute persists across launches under the
+     SharedPreferences key `waketok.cap36.muted`. First install defaults
+     to unmuted. A failed read is treated as unmuted and does not block
+     launch. The saved value is read before `runApp`, so it applies
+     before the first video plays. The existing `sharedMuteProvider` and
+     both `setMute` channels are reused; there is no second Mute state.
+     `sharedMuteProvider` lives in `lib/features/main_browse/`.
+  10. **UI.** The Mute toggle is at Action Column index 3, above the
+      album icon. It is shown on photos, videos and Live Photos, and is
+      never dimmed or disabled by actionable, cover or Layer 2 state. It
+      hides with the column while the feed is unsettled or under
+      transition cover. Mute off shows `CupertinoIcons.speaker_1`; Mute
+      on shows `CupertinoIcons.speaker_slash`. The whole button is
+      visually aligned, and the icon, the hit area and the tap ripple
+      are concentric. The values are in
+      `docs/reference/media-chrome-layout-notes.md` §7.2. The VoiceOver
+      label is the English and Simplified Chinese text of
+      `cap36MuteEntryIconSemantics`, and the on/off state is expressed by
+      `toggled`.
+  11. **Relationship to earlier decisions.** This ADR delivers the Mute
+      UI that ADR-019 Decision 9 deferred, and keeps its shared
+      preference, default unmuted, applied to video and Live Photo. It
+      adds persistence. ADR-032 Decision 5 remains binding: transition
+      mute stays separate from the user Mute preference and from the
+      audio session.
+  12. **Future Background Audio.** Background Audio will need its own
+      category choice. It should connect through the same
+      `WakeTokAudioSession` owner rather than configuring the audio
+      session independently.
+
+- Rejected alternatives (why not):
+  - **`playback` + `mixWithOthers`:** `playback` ignores system silent
+    mode. With Mute off, WakeTok video would be audible through the
+    speaker while system silent mode is on, which changes the gate rule.
+  - **Always mixing with other apps:** with Mute off, the video and the
+    podcast would play over each other, and users who play music while
+    browsing would hear both. Turning Mute off normally means the user
+    wants to hear the video.
+  - **Using `playback` to ignore system silent mode:** this would remove
+    the accepted limit of silent video on the speaker under system
+    silent mode, but it would make the video audible through the speaker
+    while system silent mode is on. The owner accepted the limit instead.
+  - **Reading the silent switch state:** iOS has no public API for it,
+    and system silent mode does not silence headphone output, so
+    following it would not meet the AirPods requirement.
+  - **Detecting other apps' audio and muting automatically:** the icon
+    state would change without a user action. The saved Mute state
+    already covers the main case.
+
+- Device evidence:
+  - iPhone 13 Pro, 36.1 step 1, both checks started with Mute on, a
+    podcast playing in the background, and the video playing silently.
+    Turning Mute off while the video played stopped the podcast
+    immediately. Pausing the video and then turning Mute off left the
+    podcast playing, and the podcast stopped when video playback
+    resumed. Both checks passed, and no explicit `setActive(true)` was
+    needed.
+  - 36.2 functional acceptance and icon visual acceptance passed on
+    iPhone 13 Pro and iPhone 17.
+
+- Consequences:
+  - With Mute on, WakeTok uses `ambient`, which mixes with other apps
+    and follows system silent mode.
+  - With Mute off, the next video playback uses `soloAmbient`, which
+    interrupts other apps' audio and follows system silent mode on the
+    speaker.
+  - Turning Mute off on a photo, a Live Photo, or a paused video does
+    not interrupt background audio until the next video starts playing.

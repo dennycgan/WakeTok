@@ -2036,3 +2036,65 @@ physics type for every queue length, single-item rubber band).
 Known debt during Cap 35 (mechanical diff of the STATE Known debt
 table, Cap publish close → Cap 35 close): debt **490** Closed (by Cap
 35.2c); debt **491** Accepted (phase); no other rows added.
+
+## Cap 36 — Mute — completed 2026-12-22
+
+Contract: in-app Mute toggle at Action Column index 3, above the album
+icon. With Mute on, video and Live Photo play without sound and other
+apps' background audio keeps playing, on the speaker and on AirPods.
+With Mute off, behaviour stays as before. Mute persists across launches
+and defaults to unmuted. ADR-078.
+Legend: [x] done  [~] in progress  [ ] todo  (blocked) noted inline
+
+The separate device probe was cancelled, and no spike branch was
+created. After the rule that the session stays unchanged while no video
+is playing was locked, the remaining probe questions were documented
+behaviour, existing device results, or guaranteed by the rules. The only
+unknown was whether switching from an active `ambient` session to
+`soloAmbient` stops other apps' audio. The probe code would have been
+almost the same as the production implementation, so it was not worth
+writing twice. That unknown was checked on device in 36.1 step 1.
+
+- [x] 36.1 Mute implementation — audio session, persistence, and the
+      Action Column icon.
+      (Step 1: Host-side `WakeTokAudioSession` owns the audio session
+      for video and Live Photo playback; session check before all three
+      `player.play()` paths; production Mute icon at index 3. iPhone 13
+      Pro: turning Mute off while the video played stopped the podcast
+      immediately; pausing the video and then turning Mute off left the
+      podcast playing until video playback resumed. Both passed without
+      `setActive(true)`. Step 2: persistence under
+      `waketok.cap36.muted`, read before `runApp`; `sharedMuteProvider`
+      moved to `lib/features/main_browse/`; VoiceOver labels in English
+      and Simplified Chinese; layout notes; automated tests; separate
+      session file with injectable category access. Final icon: Mute off
+      `CupertinoIcons.speaker_1`, Mute on `CupertinoIcons.speaker_slash`,
+      size 36; the whole button is shifted 1.5pt to the right so the
+      icon, hit area and tap ripple stay concentric.)
+      — work `fe64bd1`
+- [x] 36.2 Device acceptance and close-out
+      (owner: Cap 36 functional acceptance and icon visual acceptance
+      passed on iPhone 13 Pro and iPhone 17.
+      Small-screen layout was checked by calculation from the layout
+      constants at 375 x 667, not on a simulator: the four icons clear
+      the top controls by about 200pt. The centred swipe hints can reach
+      under the edge of the Mute icon while they are visible (about 2
+      seconds); by calculation the hint text stays clear, and taps pass
+      through. Accepted, no layout change. First-install default unmuted
+      is covered by automated tests.
+      After `RunnerTests`, a
+      device build embedded simulator builds of `objective_c.framework`
+      and `sqlite3.framework` from `build/native_assets/ios/`, and
+      installation failed with an invalid signature. `flutter clean`
+      and a new `flutter build ios --profile` fixed it; all frameworks
+      were then arm64 for iOS. Later device builds check that every
+      framework is arm64 for iOS before installation.)
+      — work `fe64bd1`
+
+Docs close-out (STATE + PHASE_HISTORY + DECISIONS): (this commit)
+
+Related ADR: ADR-078 Accepted (Mute silences WakeTok audio and lets
+other apps' audio continue); ADR-019 Decision 9 narrowly supplemented by
+ADR-078; ADR-032 Decision 5 (transition mute stays separate from the
+user Mute preference).
+Known debt during Cap 36: no rows added.

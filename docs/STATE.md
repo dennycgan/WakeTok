@@ -223,15 +223,16 @@
       button; app name word break; app text fixed at the default text
       size; single-item rubber band; build 1.0.1 (2) live on the App
       Store 2026-10-23; PHASE_HISTORY)
-- [ ] Cap 36 — Mute
-      (in-app Mute toggle at Action Column index 3, above the album
-      icon; muted: video and Live Photo play without sound and other
-      apps' background audio keeps playing, on the speaker and on
-      AirPods; unmuted: current behaviour; Mute state persists across
-      launches, default unmuted; ADR-019 Decision 9 shared mute
-      preference)
-      <-- YOU ARE HERE
+- [x] Cap 36 — Mute
+      (ADR-078 Accepted, work `fe64bd1`; in-app Mute toggle at Action
+      Column index 3, above the album icon; muted: video and Live Photo
+      play without sound and other apps' background audio keeps playing,
+      on the speaker and on AirPods; unmuted: previous behaviour; Mute
+      persists across launches, default unmuted; functional and icon
+      visual acceptance passed on iPhone 13 Pro and iPhone 17;
+      PHASE_HISTORY)
 - [ ] V2 — album search in Add to Album and Build a Pool (candidate)
+      <-- YOU ARE HERE
 - [ ] V2 — Open the current item in the All / Oldest-first timeline
       (candidate; from the current item's "…" half-sheet, switch to
       the built-in All source, apply Oldest first, land on the same
@@ -377,98 +378,24 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Cap 36 — Mute. Owner-approved phases. Until ADR-078 is Accepted,
-these two rules are the reference; then replace them with a pointer
-to ADR-078. The full device test matrix belongs in the acceptance
-notes.
-
-Gate rule: Mute and iOS system silent mode are independent. Mute on:
-WakeTok is always silent and other apps' audio keeps playing. Mute
-off: WakeTok is audible, except on the speaker with system silent
-mode on; video playback interrupts other apps' audio in every case,
-including that silent one (accepted limit).
-
-Session rule: turning Mute on switches to `ambient` at once. Turning
-Mute off switches to `soloAmbient` at once only while a video is
-playing; otherwise the session stays unchanged until just before the
-next video `play()`. Live never switches it to `soloAmbient`.
-A video counts as playing when its player's `timeControlStatus` is
-`.playing` or `.waitingToPlayAtSpecifiedRate`. It counts as not
-playing only when the status is `.paused`, there is no player, or the
-player does not belong to the current item.
-
-- [ ] 36.1 Mute implementation — audio session, persistence, and the
-      Action Column icon. No separate device probe and no spike branch.
-      - Step 1, minimum working version: one Host-side owner of the
-        audio session following the session rule; session check before
-        all three `player.play()` paths; production Mute icon at Action
-        Column index 3 with tap to toggle. No tests and no commit.
-        Stop and hand the owner a Profile build for iPhone 13 Pro.
-        Owner checks, both starting with Mute on, podcast playing in
-        the background, and the video playing silently: (1) turn Mute
-        off while the video plays: podcast stops immediately and the
-        video follows the gate rule; (2) pause the video, then turn
-        Mute off: podcast keeps playing, and stops when video playback
-        resumes. If the podcast does not stop, first try an explicit
-        `setActive(true)` after the category change. If it still does
-        not stop, stop and report the behaviour and options; do not
-        change the session category on your own.
-      - Step 2, only after the owner confirms step 1 passed: persist
-        Mute across launches, default unmuted, failed read treated as
-        unmuted without blocking launch, applied before the first video
-        plays on cold start; move only `sharedMuteProvider` from
-        `lib/features/library_smoke/` to `lib/features/main_browse/`;
-        reuse it and both `setMute` channels; accessibility labels;
-        en / zh-Hans copy; layout notes; automated tests for the
-        switching rules and order, the three playback entry points,
-        buffering wait switching the session at once, no repeated
-        category set when unchanged, transition mute leaving user Mute
-        and the session unchanged, persistence, and icon position,
-        states, tappability and hiding with the column. Run full
-        `flutter test` and `RunnerTests`.
-      Icon constraints: speaker / speaker with slash; shown on photos,
-      videos and Live; never dimmed or disabled by actionable, cover or
-      Layer 2 state; hidden with the column while the feed is unsettled
-      or under transition cover; the icon shows Mute only.
-      Draft ADR-078 in chat after the owner confirms step 1 passed.
-      Stop: if the saved state cannot apply before the first video
-      plays, transition mute changes user Mute or the session, a
-      small-screen overlap or gesture / guidance conflict needs a
-      change to the locked position or a closed Cap's layout, or a
-      closed-Cap guard test fails on an asserted value, stop and
-      report.
-- [ ] 36.2 Device acceptance and close-out — owner device checks.
-      iPhone 13 Pro: (1) Mute on, browse several videos and Live
-      including Live long-press replay: all silent and podcast keeps
-      playing, once with speaker + system silent mode off and once with
-      AirPods + system silent mode on; (2) Mute off, swipe to a video:
-      podcast is interrupted, as in the current version; (3) with Mute
-      off and podcast interrupted by a video, turn Mute on during
-      playback and manually resume podcast: later videos do not
-      interrupt it; (4) after a muted video, stop on a photo and turn
-      Mute off: podcast keeps playing and is interrupted only at the
-      next video; (5) turn Mute on, force-quit and reopen with a video
-      first: silent and podcast keeps playing; (6) Mute on, go to
-      background and return: still silent and podcast keeps playing;
-      (7) switch system silent mode: icon and Mute state unchanged.
-      iPhone 17: only (1) with AirPods + system silent mode on, and
-      (2). Small-screen layout and first-install default unmuted are
-      verified on the simulator and by automated tests; do not delete
-      the app on device. Close Cap 36 under the two-commit rule, with
-      the PHASE_HISTORY snapshot.
-      Stop: if any acceptance item fails, report and do not close
-      Cap 36.
+Capability Roadmap Cap 36 (Mute) is closed. The next
+Capability Roadmap item is V2 — album search in Add to Album and
+Build a Pool (candidate). Numbered phases are awaiting owner scope /
+kickoff review; do not invent phases here.
 
 ## Now working on (describe ONLY the in-progress item)
-- Goal (one line): Cap 36 — Mute: let the user mute WakeTok video and
-      Live Photo audio while other apps' background audio keeps playing
-- Sub-steps done: owner locked product behaviour, the Mute × system
-      silent mode relationship, the audio session switching rules, and
-      the phase split 36.1–36.2 (separate device probe cancelled)
-- Next step: 36.1 step 1 minimum working version; then stop and hand
-      the owner a Profile build for the iPhone 13 Pro checks
-- Related decisions: ADR-019 Decision 9 (shared mute preference,
-      default unmuted, Mute UI later); ADR-032 Decision 5 (transition
+- Goal (one line): none — Cap 36 closed; next Capability Roadmap item
+      (V2 — album search in Add to Album and Build a Pool) awaits
+      owner kickoff
+- Sub-steps done: Cap 36 closed (Mute implementation `fe64bd1`;
+      functional and icon visual acceptance passed on iPhone 13 Pro and
+      iPhone 17; ADR-078 Accepted)
+- Next step: owner kickoff / scope for the next Capability Roadmap
+      item; do not invent numbered phases until then
+- Related decisions: ADR-078 Accepted (Mute silences WakeTok audio and
+      lets other apps' audio continue); ADR-019 Decision 9 (shared mute
+      preference, default unmuted; narrowly supplemented by ADR-078);
+      ADR-032 Decision 5 (transition
       mute does not change user mute); ADR-042 Decision 8 (Action
       Column hidden while unsettled or under transition cover);
       ADR-054 (Action Column cover-visible dimming);
@@ -622,7 +549,18 @@ player does not belong to the current item.
   + preparing spinner to bottom-right (debt **437** closed);
   `sharedMuteProvider` + mute
   re-apply (Cap 9.6 `8fcd875`); video host mute persist (Cap 9.7
-  `474fb6a` / ADR-019)
+  `474fb6a` / ADR-019); Cap 36 moved `sharedMuteProvider` to
+  `lib/features/main_browse/shared_mute_provider.dart`, loads the saved
+  Mute value at launch, and persists changes (`fe64bd1` / ADR-078)
+- Cap 36 Mute audio session: `ios/Runner/Platform/WakeTokAudioSession.swift`
+  (one Host-side owner shared by `PlaybackApiHost` and
+  `LivePhotoApiHost`; `ambient` while Mute is on, `soloAmbient` for
+  video playback while Mute is off; ADR-078)
+- Cap 36 Mute persistence: `lib/domain/playback/mute_preferences.dart`,
+  `lib/data/preferences/mute_preferences_store.dart` (SharedPreferences
+  key `waketok.cap36.muted`), `lib/app/mute_preferences_providers.dart`;
+  `lib/main.dart` reads the saved value before `runApp`; Mute icon
+  `lib/features/main_browse/cap36_mute_entry_icon.dart` (ADR-078)
 - Presentation Metadata: lib/domain/presentation/,
   PhotoLibraryApi.requestPresentationMetadata /
   requestPresentationFileSize (Cap 8.3 `79dc3bc` / ADR-015; Live still
