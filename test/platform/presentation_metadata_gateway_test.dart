@@ -17,6 +17,7 @@ void main() {
     for (final m in <String>[
       'requestPresentationMetadata',
       'requestPresentationFileSize',
+      'requestPresentationFileName',
     ]) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockDecodedMessageHandler<Object?>(
@@ -183,6 +184,36 @@ void main() {
         await PhotoLibraryGateway().requestPresentationFileSize('vid1');
     expect(size.fileSizeBytes, 9_000_000);
     expect(size.fileSizeSemantics, FileSizeSemantics.localVideoUrl);
+  });
+
+  test('Cap 37 file name: gateway returns the Host name', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockDecodedMessageHandler<Object?>(
+      BasicMessageChannel<Object?>(
+        photoChannel('requestPresentationFileName'),
+        codec,
+      ),
+      (message) async => <Object?>['IMG_8285'],
+    );
+
+    final name =
+        await PhotoLibraryGateway().requestPresentationFileName('img1');
+    expect(name, 'IMG_8285');
+  });
+
+  test('Cap 37 file name: gateway keeps a null Host name null', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockDecodedMessageHandler<Object?>(
+      BasicMessageChannel<Object?>(
+        photoChannel('requestPresentationFileName'),
+        codec,
+      ),
+      (message) async => <Object?>[null],
+    );
+
+    final name =
+        await PhotoLibraryGateway().requestPresentationFileName('img1');
+    expect(name, isNull);
   });
 
   test('G-P1 assetUnavailable propagates', () async {

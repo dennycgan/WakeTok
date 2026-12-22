@@ -885,6 +885,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cap24SoftDeleteSheetDelete => 'Delete';
 
   @override
+  String get cap37MoreSheetFileNameTitle => 'File name';
+
+  @override
   String get cap24MoreSheetFileSizeTitle => 'File size';
 
   @override
@@ -1782,6 +1785,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get cap24SoftDeleteSheetDelete => '删除';
+
+  @override
+  String get cap37MoreSheetFileNameTitle => '文件名';
 
   @override
   String get cap24MoreSheetFileSizeTitle => '文件大小';

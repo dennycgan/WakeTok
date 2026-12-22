@@ -1117,6 +1117,10 @@
   "@cap24SoftDeleteSheetDelete": {
     "description": "Cap 24.3 more half-sheet Delete row (system PhotoKit consent is the only confirm)"
   },
+  "cap37MoreSheetFileNameTitle": "File name",
+  "@cap37MoreSheetFileNameTitle": {
+    "description": "Cap 37 more half-sheet File name row title (always shown)"
+  },
   "cap24MoreSheetFileSizeTitle": "File size",
   "@cap24MoreSheetFileSizeTitle": {
     "description": "Cap 26.4 more half-sheet File size row title (always shown)"

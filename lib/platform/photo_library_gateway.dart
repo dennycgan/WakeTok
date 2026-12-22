@@ -424,6 +424,11 @@ class PhotoLibraryGateway
   }
 
   @override
+  Future<String?> requestPresentationFileName(String assetIdentifier) {
+    return _api.requestPresentationFileName(assetIdentifier);
+  }
+
+  @override
   Future<String> createAlbum(String name) => _api.createAlbum(name);
 
   @override

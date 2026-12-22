@@ -890,6 +890,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cap24SoftDeleteSheetDelete => 'Delete';
 
   @override
+  String get cap37MoreSheetFileNameTitle => 'File name';
+
+  @override
   String get cap24MoreSheetFileSizeTitle => 'File size';
 
   @override

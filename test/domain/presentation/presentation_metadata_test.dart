@@ -73,4 +73,9 @@ final class _FakePresentationRepo implements PresentationMetadataRepository {
   ) async {
     throw StateError('size unavailable');
   }
+
+  @override
+  Future<String?> requestPresentationFileName(String assetIdentifier) async {
+    return 'IMG_8285';
+  }
 }

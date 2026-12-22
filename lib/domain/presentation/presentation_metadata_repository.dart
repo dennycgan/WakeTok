@@ -17,4 +17,8 @@ abstract class PresentationMetadataRepository {
   Future<PresentationFileSize> requestPresentationFileSize(
     String assetIdentifier,
   );
+
+  /// Cap 37: display file name without its extension. Null when unavailable.
+  /// Requested only when the "…" half-sheet opens.
+  Future<String?> requestPresentationFileName(String assetIdentifier);
 }

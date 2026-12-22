@@ -1977,6 +1977,182 @@ final class Cap36AudioSessionTests: XCTestCase {
   }
 }
 
+// MARK: - Cap 37 display file name
+
+final class Cap37AssetDisplayFileNameTests: XCTestCase {
+  private func resource(
+    _ type: PHAssetResourceType,
+    _ name: String?
+  ) -> AssetFileNameResource {
+    AssetFileNameResource(type: type, originalFilename: name)
+  }
+
+  func testPhotoUsesPhotoResourceWithoutExtension() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .image,
+        resources: [resource(.photo, "IMG_8285.HEIC")]
+      ),
+      "IMG_8285"
+    )
+  }
+
+  func testVideoUsesVideoResourceWithoutExtension() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .video,
+        resources: [resource(.video, "IMG_0165.MOV")]
+      ),
+      "IMG_0165"
+    )
+  }
+
+  func testLivePhotoUsesPhotoResourceNotPairedVideo() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .image,
+        resources: [
+          resource(.pairedVideo, "IMG_2000.MOV"),
+          resource(.photo, "IMG_2000.HEIC"),
+        ]
+      ),
+      "IMG_2000"
+    )
+  }
+
+  func testEditedPhotoIgnoresFullSizePhotoListedFirst() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .image,
+        resources: [
+          resource(.fullSizePhoto, "FullSizeRender.jpg"),
+          resource(.adjustmentData, "Adjustments.plist"),
+          resource(.photo, "IMG_3100.HEIC"),
+        ]
+      ),
+      "IMG_3100"
+    )
+  }
+
+  func testEditedVideoIgnoresFullSizeVideoListedFirst() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .video,
+        resources: [
+          resource(.fullSizeVideo, "FullSizeRender.mov"),
+          resource(.adjustmentData, "Adjustments.plist"),
+          resource(.video, "IMG_3200.MOV"),
+        ]
+      ),
+      "IMG_3200"
+    )
+  }
+
+  func testRemovesOnlyTheLastExtension() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .video,
+        resources: [resource(.video, "Talk Vol.1.mov")]
+      ),
+      "Talk Vol.1"
+    )
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .video,
+        resources: [resource(.video, "archive.tar.gz")]
+      ),
+      "archive.tar"
+    )
+  }
+
+  func testNameWithoutExtensionKeepsDottedSuffix() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .video,
+        resources: [resource(.video, "Talk Vol.1")]
+      ),
+      "Talk Vol.1"
+    )
+  }
+
+  func testUnknownExtensionIsKept() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .video,
+        resources: [resource(.video, "Clip.xyzunknown")]
+      ),
+      "Clip.xyzunknown"
+    )
+  }
+
+  func testNilOriginalFilenameReturnsNil() {
+    XCTAssertNil(
+      AssetDisplayFileName.displayName(
+        mediaType: .image,
+        resources: [resource(.photo, nil)]
+      )
+    )
+  }
+
+  func testEmptyOriginalFilenameReturnsNil() {
+    XCTAssertNil(
+      AssetDisplayFileName.displayName(
+        mediaType: .image,
+        resources: [resource(.photo, "")]
+      )
+    )
+  }
+
+  func testMissingPrimaryResourceReturnsNil() {
+    XCTAssertNil(
+      AssetDisplayFileName.displayName(
+        mediaType: .video,
+        resources: [
+          resource(.fullSizeVideo, "FullSizeRender.mov"),
+          resource(.adjustmentData, "Adjustments.plist"),
+        ]
+      )
+    )
+    XCTAssertNil(
+      AssetDisplayFileName.displayName(
+        mediaType: .image,
+        resources: [resource(.fullSizePhoto, "FullSizeRender.jpg")]
+      )
+    )
+    XCTAssertNil(
+      AssetDisplayFileName.displayName(mediaType: .image, resources: [])
+    )
+  }
+
+  func testAirDroppedCustomNameAndUuidNameStayUnchanged() {
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .video,
+        resources: [resource(.video, "Mac Export Final.mp4")]
+      ),
+      "Mac Export Final"
+    )
+    XCTAssertEqual(
+      AssetDisplayFileName.displayName(
+        mediaType: .image,
+        resources: [
+          resource(.photo, "3F2504E0-4F89-41D3-9A0C-0305E82C3301.jpg"),
+        ]
+      ),
+      "3F2504E0-4F89-41D3-9A0C-0305E82C3301"
+    )
+  }
+
+  func testUnsupportedMediaTypeReturnsNil() {
+    XCTAssertNil(
+      AssetDisplayFileName.displayName(
+        mediaType: .audio,
+        resources: [resource(.audio, "Sound.m4a")]
+      )
+    )
+  }
+}
+
 private final class Cap36NullMessenger: NSObject, FlutterBinaryMessenger {
   func send(onChannel channel: String, message: Data?) {}
 

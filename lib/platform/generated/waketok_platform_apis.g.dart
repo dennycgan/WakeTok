@@ -1876,6 +1876,30 @@ class PhotoLibraryApi {
     return pigeonVar_replyValue! as PresentationFileSizeDto;
   }
 
+  /// Cap 37: display file name of one asset, without its extension.
+  ///
+  /// Requested only when the "…" half-sheet opens. Reads resource metadata
+  /// only; never downloads iCloud content. Null when the name is
+  /// unavailable. Missing asset → [ErrorCode.assetUnavailable].
+  Future<String?> requestPresentationFileName(String assetIdentifier) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.PhotoLibraryApi.requestPresentationFileName$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[assetIdentifier]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
   /// 4.3 empty stub MUST fail with [ErrorCode.albumUnavailable].
   Future<String> createAlbum(String name) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.PhotoLibraryApi.createAlbum$pigeonVar_messageChannelSuffix';

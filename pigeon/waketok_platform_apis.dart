@@ -546,6 +546,14 @@ abstract class PhotoLibraryApi {
   @async
   PresentationFileSizeDto requestPresentationFileSize(String assetIdentifier);
 
+  /// Cap 37: display file name of one asset, without its extension.
+  ///
+  /// Requested only when the "…" half-sheet opens. Reads resource metadata
+  /// only; never downloads iCloud content. Null when the name is
+  /// unavailable. Missing asset → [ErrorCode.assetUnavailable].
+  @async
+  String? requestPresentationFileName(String assetIdentifier);
+
   /// 4.3 empty stub MUST fail with [ErrorCode.albumUnavailable].
   @async
   String createAlbum(String name);

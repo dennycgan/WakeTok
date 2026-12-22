@@ -87,6 +87,9 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
   Cap24MinuteLandmark? _landmark;
   var _landmarkResolved = false;
   var _sizeRequestGen = 0;
+  /// Cap 37: display file name; null after resolve means unavailable ("—").
+  String? _fileName;
+  var _fileNameResolved = false;
   var _hostBusy = false;
   var _deleteLatch = false;
   /// Cap 26.5: blocks re-entrant Add → Cap23 → pop → Cap19 until settle.
@@ -105,6 +108,7 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
         return;
       }
       _loadLandmark();
+      _loadFileName();
       _requestSizeIfNeeded();
       if (ref.read(mainBrowseCurrentAssetLayer2DisplayReadyProvider)) {
         _requestSizeIfNeeded(refreshResolvedNil: true);
@@ -197,6 +201,36 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
       _landmark = result;
       _landmarkResolved = true;
     });
+  }
+
+  /// Cap 37: read the current item's file name once, when the sheet opens.
+  /// No cache and no Layer 2 refresh. Failure or null shows "—".
+  Future<void> _loadFileName() async {
+    final assetId = ref.read(mainBrowseCurrentAssetIdProvider);
+    String? result;
+    if (assetId != null && assetId.isNotEmpty) {
+      try {
+        result = await ref
+            .read(presentationMetadataRepositoryProvider)
+            .requestPresentationFileName(assetId);
+      } on Object {
+        result = null;
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _fileName = (result == null || result.isEmpty) ? null : result;
+      _fileNameResolved = true;
+    });
+  }
+
+  String _fileNameValueText(AppLocalizations l10n) {
+    if (!_fileNameResolved) {
+      return '';
+    }
+    return _fileName ?? l10n.cap24MoreSheetUnavailableValue;
   }
 
   /// Cap 26.4: request only when shared cache lacks non-null bytes.
@@ -464,6 +498,21 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
                   key: Key('cap24MoreSheetLocationSlot'),
                   child: SizedBox.shrink(),
                 ),
+                // Cap 37: File name between Location and File size.
+                _moreSheetMetaBlock(
+                  blockKey: const Key('cap24MoreSheetFileNameBlock'),
+                  titleKey: const Key('cap24MoreSheetFileNameTitle'),
+                  title: l10n.cap37MoreSheetFileNameTitle,
+                  titleStyle: titleStyle,
+                  value: Text(
+                    _fileNameValueText(l10n),
+                    key: const Key('cap24MoreSheetFileNameValue'),
+                    style: valueStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(height: kCap24MoreSheetMetaBlockGap),
                 _moreSheetMetaBlock(
                   blockKey: const Key('cap24MoreSheetFileSizeBlock'),
                   titleKey: const Key('cap24MoreSheetFileSizeTitle'),

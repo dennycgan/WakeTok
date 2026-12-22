@@ -17,9 +17,29 @@ class FakePresentationMetadataRepository
     Map<String, PresentationMetadata>? basicsById,
     Map<String, PresentationFileSize>? sizeById,
     Map<String, List<PresentationFileSize>>? sizeSequenceById,
+    this.fileNameById,
+    this.fileNameGate,
+    this.fileNameError,
+    this.defaultFileName = 'IMG_8285',
   }) : basicsById = basicsById ?? {},
        sizeById = sizeById ?? {},
        sizeSequenceById = sizeSequenceById ?? {};
+
+  /// Cap 37: per-asset file name. A present key with null means unavailable.
+  /// Assets absent from the map return [defaultFileName].
+  final Map<String, String?>? fileNameById;
+
+  /// Cap 37: holds [requestPresentationFileName] until completed.
+  final Completer<void>? fileNameGate;
+
+  /// Cap 37: when set, [requestPresentationFileName] throws this.
+  final Object? fileNameError;
+
+  /// Default non-empty name so existing "—" assertions keep one match.
+  final String? defaultFileName;
+
+  int fileNameCalls = 0;
+  final List<String> fileNameRequestedIds = <String>[];
 
   Duration basicsDelay;
   Duration sizeDelay;
@@ -92,5 +112,24 @@ class FakePresentationMetadataRepository
           fileSizeBytes: 2048,
           fileSizeSemantics: FileSizeSemantics.currentImageRepresentation,
         );
+  }
+
+  @override
+  Future<String?> requestPresentationFileName(String assetIdentifier) async {
+    fileNameCalls += 1;
+    fileNameRequestedIds.add(assetIdentifier);
+    final gate = fileNameGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final error = fileNameError;
+    if (error != null) {
+      throw error;
+    }
+    final byId = fileNameById;
+    if (byId != null && byId.containsKey(assetIdentifier)) {
+      return byId[assetIdentifier];
+    }
+    return defaultFileName;
   }
 }

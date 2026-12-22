@@ -19,6 +19,7 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		B1000000000000000000000A /* WaketokPlatformApis.g.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* WaketokPlatformApis.g.swift */; };
 		B1000000000000000000000B /* PhotoLibraryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* PhotoLibraryService.swift */; };
+		B1000000000000000000001E /* AssetDisplayFileName.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000001D /* AssetDisplayFileName.swift */; };
 		B1000000000000000000000C /* PlaybackApiHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* PlaybackApiHost.swift */; };
 		B1000000000000000000000D /* LivePhotoApiHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* LivePhotoApiHost.swift */; };
 		B1000000000000000000001C /* WakeTokAudioSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000001B /* WakeTokAudioSession.swift */; };
@@ -81,6 +82,7 @@
 		A744840DBBD8A1DACB4B7C77 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		B10000000000000000000001 /* WaketokPlatformApis.g.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaketokPlatformApis.g.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 /* PhotoLibraryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryService.swift; sourceTree = "<group>"; };
+		B1000000000000000000001D /* AssetDisplayFileName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetDisplayFileName.swift; sourceTree = "<group>"; };
 		B10000000000000000000003 /* PlaybackApiHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackApiHost.swift; sourceTree = "<group>"; };
 		B10000000000000000000004 /* LivePhotoApiHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoApiHost.swift; sourceTree = "<group>"; };
 		B1000000000000000000001B /* WakeTokAudioSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WakeTokAudioSession.swift; sourceTree = "<group>"; };
@@ -199,6 +201,7 @@
 			children = (
 				B10000000000000000000011 /* Generated */,
 				B10000000000000000000002 /* PhotoLibraryService.swift */,
+				B1000000000000000000001D /* AssetDisplayFileName.swift */,
 				B10000000000000000000005 /* PhotoKitRequestTable.swift */,
 				B10000000000000000000003 /* PlaybackApiHost.swift */,
 				B10000000000000000000019 /* PlaybackSurfaceUserInteractionGate.swift */,
@@ -455,6 +458,7 @@
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				B1000000000000000000000A /* WaketokPlatformApis.g.swift in Sources */,
 				B1000000000000000000000B /* PhotoLibraryService.swift in Sources */,
+				B1000000000000000000001E /* AssetDisplayFileName.swift in Sources */,
 				B1000000000000000000000E /* PhotoKitRequestTable.swift in Sources */,
 				B1000000000000000000000C /* PlaybackApiHost.swift in Sources */,
 				B1000000000000000000001A /* PlaybackSurfaceUserInteractionGate.swift in Sources */,

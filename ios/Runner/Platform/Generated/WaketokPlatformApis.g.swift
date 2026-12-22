@@ -1493,6 +1493,12 @@ protocol PhotoLibraryApi {
   /// null bytes and null semantics (not an error). Missing asset →
   /// [ErrorCode.assetUnavailable].
   func requestPresentationFileSize(assetIdentifier: String, completion: @escaping (Result<PresentationFileSizeDto, Error>) -> Void)
+  /// Cap 37: display file name of one asset, without its extension.
+  ///
+  /// Requested only when the "…" half-sheet opens. Reads resource metadata
+  /// only; never downloads iCloud content. Null when the name is
+  /// unavailable. Missing asset → [ErrorCode.assetUnavailable].
+  func requestPresentationFileName(assetIdentifier: String, completion: @escaping (Result<String?, Error>) -> Void)
   /// 4.3 empty stub MUST fail with [ErrorCode.albumUnavailable].
   func createAlbum(name: String, completion: @escaping (Result<String, Error>) -> Void)
   /// 4.3 empty stub MUST fail with [ErrorCode.photosImportFailed].
@@ -1917,6 +1923,28 @@ class PhotoLibraryApiSetup {
       }
     } else {
       requestPresentationFileSizeChannel.setMessageHandler(nil)
+    }
+    /// Cap 37: display file name of one asset, without its extension.
+    ///
+    /// Requested only when the "…" half-sheet opens. Reads resource metadata
+    /// only; never downloads iCloud content. Null when the name is
+    /// unavailable. Missing asset → [ErrorCode.assetUnavailable].
+    let requestPresentationFileNameChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.waketok.PhotoLibraryApi.requestPresentationFileName\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      requestPresentationFileNameChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let assetIdentifierArg = args[0] as! String
+        api.requestPresentationFileName(assetIdentifier: assetIdentifierArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      requestPresentationFileNameChannel.setMessageHandler(nil)
     }
     /// 4.3 empty stub MUST fail with [ErrorCode.albumUnavailable].
     let createAlbumChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.waketok.PhotoLibraryApi.createAlbum\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

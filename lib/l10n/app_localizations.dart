@@ -1596,6 +1596,12 @@ abstract class AppLocalizations {
   /// **'Delete'**
   String get cap24SoftDeleteSheetDelete;
 
+  /// Cap 37 more half-sheet File name row title (always shown)
+  ///
+  /// In en, this message translates to:
+  /// **'File name'**
+  String get cap37MoreSheetFileNameTitle;
+
   /// Cap 26.4 more half-sheet File size row title (always shown)
   ///
   /// In en, this message translates to:

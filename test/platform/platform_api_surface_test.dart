@@ -72,6 +72,7 @@ void main() {
     'releasePreview',
     'requestPresentationMetadata',
     'requestPresentationFileSize',
+    'requestPresentationFileName',
     'createAlbum',
     'importVideo',
     'albumContainsAsset',

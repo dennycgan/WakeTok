@@ -1619,6 +1619,45 @@ final class PhotoLibraryService: PhotoLibraryApi {
     }
   }
 
+  /// Cap 37: display file name for the "…" half-sheet. Resource metadata is
+  /// read off the main thread; no media data is requested or downloaded.
+  func requestPresentationFileName(
+    assetIdentifier: String,
+    completion: @escaping (Result<String?, Error>) -> Void
+  ) {
+    do {
+      try requireLibraryAccess()
+    } catch {
+      completion(.failure(error))
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let fetch = PHAsset.fetchAssets(
+        withLocalIdentifiers: [assetIdentifier],
+        options: nil
+      )
+      guard let asset = fetch.firstObject else {
+        completion(
+          .failure(
+            self.fail(
+              .assetUnavailable,
+              message: "Asset not found: \(assetIdentifier)"
+            )
+          )
+        )
+        return
+      }
+      let resources = PHAssetResource.assetResources(for: asset).map {
+        AssetFileNameResource(resource: $0)
+      }
+      let name = AssetDisplayFileName.displayName(
+        mediaType: asset.mediaType,
+        resources: resources
+      )
+      completion(.success(name))
+    }
+  }
+
   /// POC-10 Tier 3: local video URL byte count (`networkAccessAllowed = false`).
   private func resolveLocalVideoFileSize(
     asset: PHAsset,
