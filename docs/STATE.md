@@ -223,8 +223,15 @@
       button; app name word break; app text fixed at the default text
       size; single-item rubber band; build 1.0.1 (2) live on the App
       Store 2026-10-23; PHASE_HISTORY)
-- [ ] V2 — album search in Add to Album and Build a Pool (candidate)
+- [ ] Cap 36 — Mute
+      (in-app Mute toggle at Action Column index 3, above the album
+      icon; muted: video and Live Photo play without sound and other
+      apps' background audio keeps playing, on the speaker and on
+      AirPods; unmuted: current behaviour; Mute state persists across
+      launches, default unmuted; ADR-019 Decision 9 shared mute
+      preference)
       <-- YOU ARE HERE
+- [ ] V2 — album search in Add to Album and Build a Pool (candidate)
 - [ ] V2 — Open the current item in the All / Oldest-first timeline
       (candidate; from the current item's "…" half-sheet, switch to
       the built-in All source, apply Oldest first, land on the same
@@ -338,10 +345,11 @@
   and Generated Clip Source
 - Clip export progress/result UI,
   failed-segment retry, cancellation, and resume UX
-- Mute, Fit / Fill / 9:16 Crop, 2x gesture
+- Fit / Fill / 9:16 Crop, 2x gesture
   (Share already shipped Cap 25; tap-to-pause/resume Cap 18; MVP 2x
   = left or right edge hold temporary 2x, release → 1x; no
-  slide-down lock; Cap 18 froze edge-hold slots only)
+  slide-down lock; Cap 18 froze edge-hold slots only; Mute moved to
+  Cap 36)
 - Settings and localisation completion
   (remaining English / zh-Hans copy sweep; privacy / storage /
   about screens — the Privacy Policy link row already ships in v1
@@ -369,20 +377,106 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Capability Roadmap Cap 35 (v1.0.1 update) is closed. The next
-Capability Roadmap item is V2 — album search in Add to Album and
-Build a Pool (candidate). Numbered phases are awaiting owner scope /
-kickoff review; do not invent phases here.
+Cap 36 — Mute. Owner-approved phases. Until ADR-078 is Accepted,
+these two rules are the reference; then replace them with a pointer
+to ADR-078. The full device test matrix belongs in the acceptance
+notes.
+
+Gate rule: Mute and iOS system silent mode are independent. Mute on:
+WakeTok is always silent and other apps' audio keeps playing. Mute
+off: WakeTok is audible, except on the speaker with system silent
+mode on; video playback interrupts other apps' audio in every case,
+including that silent one (accepted limit).
+
+Session rule: turning Mute on switches to `ambient` at once. Turning
+Mute off switches to `soloAmbient` at once only while a video is
+playing; otherwise the session stays unchanged until just before the
+next video `play()`. Live never switches it to `soloAmbient`.
+
+- [ ] 36.1 Device probe — audio session behaviour only; probe code
+      stays off `main`. A temporary Mute toggle on the Browse screen is
+      required, because the existing debug toggle is reached through
+      Settings and the video has stopped by the time it is used.
+      Cases: (a) Mute on + `ambient`: video playback does not interrupt
+      podcast; (b) turn Mute off while a video plays: podcast stops
+      immediately in all four speaker / AirPods × system silent mode
+      on / off combinations, and whether the video is audible follows
+      the gate rule; (c) turn Mute on while a
+      video plays, then manually resume podcast: current and later
+      videos do not interrupt it; (d) Live with Mute on is silent with
+      motion unchanged, including long-press replay; Live with Mute off
+      keeps current behaviour and does not interrupt podcast;
+      (e1) turn Mute off on a photo or Live after cold start, before
+      any video has played: podcast keeps playing; (e2) same after a
+      muted video has played: podcast keeps playing; (f) turn Mute off
+      while a video is paused: podcast keeps playing, and is
+      interrupted when playback resumes; (g) with Mute on and with Mute
+      off, switch system silent mode and disconnect AirPods during
+      browsing: Mute on stays silent; Mute off with system silent mode
+      on does not play through the speaker after AirPods disconnect.
+      Confirm when the interruption occurs relative to playback start.
+      Stop: if any case violates the locked behaviour, stop and report;
+      do not start 36.2. If the probe overturns the locked audio
+      session switching rules, stop and report.
+- [ ] 36.2 Audio session and Mute state — one Host-side owner of the
+      audio session, following the session rule
+      above; all three `player.play()` paths check the session first; reuse
+      `sharedMuteProvider` and both `setMute` channels; move only
+      `sharedMuteProvider` from `lib/features/library_smoke/` to
+      `lib/features/main_browse/`; persist Mute across launches,
+      default unmuted, and treat a failed read as unmuted without
+      blocking launch; applied before the first video plays on cold
+      start, locked by automated tests; Cap 15.11 transition mute
+      unchanged and does not switch the audio session; automated tests
+      for the switching rules, the three playback entry points, and no
+      repeated category set when unchanged. Device check in a Debug
+      build with the existing `kDebugMode` Settings toggle, limited to
+      (a), (d), and returning to Browse after switching in Settings.
+      Draft ADR-078 in chat after 36.1 passes and before 36.2 code.
+      Stop: if the saved state cannot apply before the first video
+      plays, transition mute changes user Mute or the session, or
+      device results differ from 36.1, stop and report.
+- [ ] 36.3 Action Column Mute icon — index 3 above the album icon;
+      speaker / speaker with slash; shown on photos, videos and Live;
+      never dimmed or disabled by actionable, cover or Layer 2 state;
+      hidden with the column while the feed is unsettled or under
+      transition cover; the icon shows Mute only; accessibility labels;
+      en / zh-Hans copy; layout notes update; tests; check four-icon
+      height on small screens and conflicts with gestures and
+      first-launch guidance. Before 36.4: device check with the
+      production icon in a Profile or Release build for (b), (c),
+      (e1), (e2), (f), and the first video after cold start with saved
+      Mute on.
+      Stop: if small-screen overlap or a gesture / guidance conflict
+      needs a change to the locked position or a closed Cap's layout,
+      or a closed-Cap guard test fails on an asserted value, stop and
+      report. If the device check fails, do not start 36.4.
+- [ ] 36.4 Device acceptance and close-out — iPhone 13 Pro (Ring/Silent
+      switch) and iPhone 17 (system silent mode); speaker and AirPods;
+      cold start; background/foreground; alternating video and Live;
+      switching system silent mode leaves the icon and Mute state
+      unchanged; disconnecting AirPods matches the gate rule. With Mute
+      off, behaviour matches the current version.
+      First-install default unmuted is verified by automated tests and
+      the simulator; do not delete the app on device. Close Cap 36
+      under the two-commit rule, with the PHASE_HISTORY snapshot.
+      Stop: if any acceptance item fails, report and do not close
+      Cap 36.
 
 ## Now working on (describe ONLY the in-progress item)
-- Goal (one line): none — Cap 35 closed; next Capability Roadmap item
-      (V2 — album search in Add to Album and Build a Pool) awaits
-      owner kickoff
-- Sub-steps done: Cap 35 closed (v1.0.1 live; build 1.0.1 (2);
-      ADR-075…ADR-077 Accepted)
-- Next step: owner kickoff / scope for the next Capability Roadmap
-      item; do not invent numbered phases until then
-- Related decisions: ADR-077 Accepted (one feed physics type for every
+- Goal (one line): Cap 36 — Mute: let the user mute WakeTok video and
+      Live Photo audio while other apps' background audio keeps playing
+- Sub-steps done: owner locked product behaviour, the Mute × system
+      silent mode relationship, the audio session switching rules, and
+      the phase split 36.1–36.4
+- Next step: 36.1 device probe of audio session behaviour; stop and
+      report if any case violates the locked behaviour
+- Related decisions: ADR-019 Decision 9 (shared mute preference,
+      default unmuted, Mute UI later); ADR-032 Decision 5 (transition
+      mute does not change user mute); ADR-042 Decision 8 (Action
+      Column hidden while unsettled or under transition cover);
+      ADR-054 (Action Column cover-visible dimming);
+      ADR-077 Accepted (one feed physics type for every
       queue length, single-item rubber band);
       ADR-076 Accepted (app text at the iOS default
       text size, Bold Text off — debt **491**); ADR-075 Accepted (in-app third-party licences
