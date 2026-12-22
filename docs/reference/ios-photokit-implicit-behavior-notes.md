@@ -130,6 +130,7 @@ the linked Cap is active.
 | `PHLivePhotoView` / UiKitView vs Flutter `Transform` | Platform View may not follow Flutter magnification transforms | Known debt **470**; ADR-043 |
 | `PHLivePhotoView` natural-end callback not guaranteed | `didEndPlaybackWith` is the only public end signal, but it did not arrive after natural end for one asset | §3.1 below; ADR-063 |
 | Animated stills animate only from original bytes | `playbackStyle == .imageAnimated` decides whether the Layer 2 temp keeps a multi-frame file; Flutter, not a player, advances frames | §3.2 below; ADR-073 |
+| `PHAssetResource.originalFilename` nullability and iOS 27 deprecation | Imported into Swift as non-optional, but can be nil at runtime; deprecated in the iOS 27 SDK in favour of nullable `filename` | §3.3 below; ADR-079 |
 
 ### 3.1 `PHLivePhotoView` natural-end callback missing (Cap 31.2)
 
@@ -234,6 +235,26 @@ the linked Cap is active.
   a disabled `TickerMode` (none in `lib/` today); (4) image cache /
   memory pressure.
 - **Cross-ref:** ADR-043 Decision 12; ADR-053; ADR-065; ADR-073.
+
+### 3.3 `PHAssetResource.originalFilename`: nullability and iOS 27 deprecation (Cap 37)
+
+- **Nullability:** `originalFilename` is declared non-optional and is
+  imported into Swift as `String`, but it can be nil at runtime. An
+  Apple engineer confirmed this on the Apple Developer Forums and
+  suggested reading it as `String?`
+  (developer.apple.com/forums/thread/833169). WakeTok has not seen a nil
+  value on a device. Cap 37 reads it as
+  `let name: String? = resource.originalFilename` in
+  `ios/Runner/Platform/AssetDisplayFileName.swift`, and treats nil and an
+  empty string as no name.
+- **Deprecation:** the iOS 27 SDK marks `originalFilename` as deprecated
+  in favour of the nullable `filename`
+  (developer.apple.com/forums/thread/843288). Replace it when adapting
+  to Xcode 27, and check that both return the same name (ADR-079).
+- **Evidence class:** **Apple Developer Forums** — the two threads
+  above. The nil behavior comes from an Apple engineer's reply in
+  thread 833169. Not a device probe.
+- **Cross-ref:** ADR-079.
 
 ---
 

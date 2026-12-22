@@ -30,6 +30,7 @@
 > - `lib/features/main_browse/cap19_entry_icon.dart` + `cap19_entry_layout.dart`  
 > - `lib/features/main_browse/cap24_more_entry_icon.dart` + `cap24_more_half_sheet.dart`  
 > - `lib/features/main_browse/cap25_share_entry_icon.dart` + `cap25_share_toast.dart`  
+> - `lib/features/main_browse/cap36_mute_entry_icon.dart`  
 > - `lib/features/main_browse/vertical_media_feed.dart` (`_LiveBadge` / `_FeedCornerChrome`)  
 > - `lib/features/main_browse/browse_top_chrome.dart` (shell top; §11)  
 > - `lib/features/main_browse/main_browse_shell_page.dart` (shell bottom; §11 / §11.4)  
@@ -48,6 +49,7 @@
 │                    media                    │
 │                                             │
 │  ┌ Reset pill ─┐              ┌ actions ┐   │
+│  │             │              │  mute   │   │  ← i=3
 │  │             │              │  album  │   │  ← i=2
 │  └─────────────┘              │  share  │   │  ← i=1
 │                               │   …     │   │  ← i=0 (= Reset bottom)
@@ -280,11 +282,17 @@ control type, not copy the nearest number.
 | **Mechanism** | Wrap hit in `Opacity` | Enabled = `1.0`; not-actionable / not tap-enabled = `0.22` |
 | **Who** | Cap 19 album, Cap 25 Share, Cap 24 `"…"` | All three — empty source / not-actionable must look identical |
 
+**Mute exception (Cap 36):** the Mute icon does not use the disabled
+opacity. It is never dimmed or disabled by actionable, cover-visible or
+Layer 2 state, so it never turns gray (ADR-078 Decision 10; §7.2).
+
 **Do not:** keep a second “softer” dim for outline glyphs (former Cap 19/24 **0.38**). Glyph shape (fill Share vs outline stack / ellipsis) may still read slightly differently at the same opacity; that is acceptable — opacity/color/shadow must match.
 
 **Code:** `cap19_entry_layout.dart` (`kActionColumnEntryIconDisabledOpacity`); consumers in `cap19_entry_icon.dart`, `cap25_share_entry_icon.dart`, `cap24_more_entry_icon.dart`.
 
 #### 7.2 Mute icon (Cap 36)
+
+Mute behaviour and audio session rules follow ADR-078.
 
 Index 3 is the global Mute toggle. It is shown on photos, videos and Live Photos, and it is never dimmed or disabled by actionable, cover-visible or Layer 2 state. It hides with the rest of the column while the feed is unsettled or under PV transition cover (ADR-042 Decision 8). It uses the same hit size **48** and index formula as the other Action Column icons. The Mute icon size is **36** (`kCap36MuteIconSize`), separate from the shared `kActionColumnIconSize` of **32**. The whole button is shifted **1.5pt** to the right (`kCap36MuteButtonShiftX`): `Cap36MuteEntryIconSlot` uses `right: kMediaChromeTrailingInset - kCap36MuteButtonShiftX`. The icon is centered in the 48pt hit area, so the icon, the hit area and the circular tap ripple are concentric.
 
@@ -298,6 +306,12 @@ Index 3 is the global Mute toggle. It is shown on photos, videos and Live Photos
 **Alignment:** Alignment follows the visible body of each glyph, not the glyph bounding box. The "+" badge of the album icon (`CupertinoIcons.rectangle_stack_badge_plus`) extends its bounding box to the left, so the center of the album icon's stacked-square body sits to the right of the column center line. The tail of the slash in `CupertinoIcons.speaker_slash` extends its bounding box to the right, so the speaker body sits to the left of its bounding-box center. Moving the whole button **1.5pt** to the right aligns the speaker body with the body of the album icon. Do not shift only the icon inside the hit area: the circular tap ripple stays centered on the hit area, so the icon would no longer be concentric with the ripple.
 
 VoiceOver label: English "Mute", Simplified Chinese "静音" (`cap36MuteEntryIconSemantics`). The on/off state is expressed by the semantics `toggled` flag. The label itself does not say on or off.
+
+#### 7.3 Action column position and adjustment (whole column)
+
+The two notes below apply to the whole Action Column, not to Mute.
+`kActionColumnIconSize` does not affect Mute or `"…"`; both use an icon
+size of **36** (§7, §7.2).
 
 **Deviation from earlier “keep bottom inset = 88” lock:** an earlier layout decision point said keep Cap 19’s fixed **`kActionColumnBottomInset = 88`** and not micro-tune it. During final device polish, tying the lowest action **icon** bottom to Reset (`resetBottom − 8`, **74** today with text-bottom overlay) read better and keeps the column moving with meta/Reset instead of a second magic number. **This notes file records that deliberate override** — it was not the original plan; owner accepted it after on-device review (“大概满意”). Do not “restore 88” without a new owner pass.
 
@@ -343,6 +357,13 @@ VoiceOver label: English "Mute", Simplified Chinese "静音" (`cap36MuteEntryIco
 | `kLiveReplayFailIconLabelGap` | 8 (§17) |
 | `kLiveReplayFailLabelMaxWidth` | 240 (§17) |
 
+### `cap36_mute_entry_icon.dart`
+
+| Constant | Current |
+|----------|---------|
+| `kCap36MuteIconSize` | 36 (§7.2) |
+| `kCap36MuteButtonShiftX` | 1.5 (§7.2) |
+
 ### Theme tokens
 
 | Token | Current |
@@ -369,9 +390,9 @@ VoiceOver label: English "Mute", Simplified Chinese "静音" (`cap36MuteEntryIco
 2. Reset↔meta gap = **12**.  
 3. Reset fill = **gray** (`onMediaPillFill`), **no** border; LIVE keeps **scrim + border**.  
 4. Reset icon = **Cupertino** clockwise at **`fontSize + 2`** (≈14 today; not the old layout lock of 28); no one-off CustomPaint unless owner asks again.  
-5. Action column icon size **32** / hit **48** accepted (independent of Reset glyph size).  
+5. Action column icon size **32** / hit **48** accepted (independent of Reset glyph size). Mute (Cap 36) and `"…"` (Cap 24) use icon size **36**.  
 6. LIVE **top** lock: band bottom + gap **0**; **left** **8** with Temp chip; **content-sized** `ShapeDecoration` stadium (not Material; not Temp 32 shell); spinner independent bottom-trailing; A2a honesty residual still §13.  
-7. Action column lowest icon follows Reset (formula), **not** the retired fixed `88` inset — see §7 deviation note.  
+7. Action column lowest icon follows Reset (formula), **not** the retired fixed `88` inset — see §7.3 deviation note.  
 8. Competitor naming in git/docs: **Video-App-B** / **Photo-App-A** only.
 
 ---
@@ -383,7 +404,8 @@ VoiceOver label: English "Mute", Simplified Chinese "静音" (`cap36MuteEntryIco
 3. Lowest action (`…`) icon bottom vs Reset bottom.  
 4. LIVE top vs Browse band bottom + **0**; left **8** with Temp; Limited band **70** does not bury LIVE in Create helper.  
 5. **Longest realistic row-3 copy** must **not** collide with action chrome under trailing inset (**76**).  
-6. Run: `live_badge_meta_align_test`, Cap 20 still Reset tests (`T-20.3-1` included), `test/architecture/`.
+6. Run: `live_badge_meta_align_test`, Cap 20 still Reset tests (`T-20.3-1` included), `test/architecture/`.  
+7. Cap 36 Mute: icon at index 3 above the album icon; size 36; speaker body aligned with the album icon body; icon, hit area and tap ripple concentric; never dimmed. Mute off shows `speaker_1`; Mute on shows `speaker_slash`. Run `test/features/main_browse/cap36_mute_test.dart`.  
 
 ---
 
@@ -725,11 +747,13 @@ Saved preset **display names** use a visual weight budget (domain `saved_pool_di
 
 ---
 
-## 12. Cap 24 / Cap 26 — "…" more half-sheet meta
+## 12. Cap 24 / Cap 26 / Cap 37 — "…" more half-sheet meta
 
 > Not Overlay chrome. Lives in `cap24_more_half_sheet.dart` under the
 > Cap 19-style sheet surface. Cap **26.5** Add-to-Album sits between
 > Saved time and Delete (same outlined geometry as Delete; muted colors).
+> Cap **37** File name sits between the Location slot and File size
+> (ADR-079).
 
 ### 12.0 Sheet surface principle (action-column half-sheets)
 
@@ -758,10 +782,11 @@ background per entry.
 |------:|-------|-------------------|
 | 0 | Grabber | Unchanged |
 | 1 | **Location slot** | **Zero height** (`SizedBox.shrink`); content deferred (debt **401**). **Locked product home = this sheet, not Overlay row 4** — see **§12.6**. |
-| 2 | **File size** | Title **always** shown. Value: blank while first request in flight; formatted bytes when known; em dash "—" when resolved ∧ nil/negative/failure. **Never omit** the row. |
-| 3 | **Saved time** | Title + Cap 24 minute-landmark value + timezone `i`. Landmark miss / parse fail → **omit entire block** (title+value). |
-| 4 | **Add to Album** | Cap **26.5**. Full-width `OutlinedButton` (48pt, radius 12) matching Delete geometry. Label = `cap19PanelAddToAlbumTitle`. Colors: `tokens.onMediaMuted` label; border `tokens.onMedia` × **0.4**. Typography: same `titleMedium` **size** as Delete, `FontWeight.w400` (Delete inherits `titleChrome`, **20 / w600** — see §14; guard `W-26.5-8`) so the longer string does not dominate. Tap: Cap 23 gate → pop this sheet → next-frame `showCap19ActionsHalfSheet` (ADR-052 D9; `_addToAlbumLatch` anti-reentry). |
-| 5 | Delete | Unchanged (destructive outline) |
+| 2 | **File name** | Cap **37** (ADR-079). Title **always** shown (`File name` / `文件名`). Value: blank while the request is in flight; the current item's name without its extension, matching the iOS Photos info page; em dash "—" when nil or the request fails. One line, trailing ellipsis. **Never omit** the row. Requested once for the current item when "…" opens, through `requestPresentationFileName`; no cache and no Layer 2 refresh. Photos and Live Photos use the `.photo` resource; videos use `.video`; edited items keep the original resource. |
+| 3 | **File size** | Title **always** shown. Value: blank while first request in flight; formatted bytes when known; em dash "—" when resolved ∧ nil/negative/failure. **Never omit** the row. |
+| 4 | **Saved time** | Title + Cap 24 minute-landmark value + timezone `i`. Landmark miss / parse fail → **omit entire block** (title+value). |
+| 5 | **Add to Album** | Cap **26.5**. Full-width `OutlinedButton` (48pt, radius 12) matching Delete geometry. Label = `cap19PanelAddToAlbumTitle`. Colors: `tokens.onMediaMuted` label; border `tokens.onMedia` × **0.4**. Typography: same `titleMedium` **size** as Delete, `FontWeight.w400` (Delete inherits `titleChrome`, **20 / w600** — see §14; guard `W-26.5-8`) so the longer string does not dominate. Tap: Cap 23 gate → pop this sheet → next-frame `showCap19ActionsHalfSheet` (ADR-052 D9; `_addToAlbumLatch` anti-reentry). |
+| 6 | Delete | Unchanged (destructive outline) |
 
 ### 12.2 Layout metrics (code constants)
 
@@ -769,8 +794,8 @@ background per entry.
 |--------|------:|------|
 | Sheet padding | `fromLTRB(16, 8, 16, 24)` | Same as Cap 24.3 |
 | Grabber → content | **16** bottom margin on grabber | Unchanged |
-| `kCap24MoreSheetMetaBlockGap` | **16** | Between File size / Saved time / Add / Delete (and Location when it gains height) |
-| `kCap24MoreSheetTitleValueGap` | **4** | Title → value inside a meta block (shared helper; same for File size + Saved time) |
+| `kCap24MoreSheetMetaBlockGap` | **16** | Between File name / File size / Saved time / Add / Delete (and Location when it gains height) |
+| `kCap24MoreSheetTitleValueGap` | **4** | Title → value inside a meta block (shared helper; same for File name + File size + Saved time) |
 | `kCap24MoreSheetTimezoneInfoHit` | **44** | Timezone `i` tap target; **OverflowBox** so it does not inflate the Saved-time value-line height (keeps optical title→value gap aligned with File size) |
 | `kCap24MoreSheetTimezoneInfoLayoutWidth` | **36** | Width reserved in the value row for `i` |
 
@@ -782,8 +807,9 @@ background per entry.
 > a value-row sibling (not WidgetSpan) but still uses OverflowBox hit +
 > reserved layout width so it stays next to the time string — do not
 > reintroduce an Expanded-trailing pattern there either.
-| Title color | `tokens.onMediaMuted` via `bodySmall` | Meta titles |
-| Value color | `tokens.onMedia` via `bodyMedium` | Size / Saved time values |
+| Title color | `tokens.onMediaMuted` via `bodySmall` | Meta titles (File name / File size / Saved time) |
+| Value color | `tokens.onMedia` via `bodyMedium` | File name / Size / Saved time values |
+| Sheet height at 375×667 | **332pt** measured with every row shown; limit **333.5pt** (50% of 667) | Cap 37. Margin about 1.5pt. Another row, or height in the Location slot, makes the content exceed the limit and scroll; decide the layout again then (ADR-079) |
 | Add to Album | `onMediaMuted` + `onMedia`×0.4 border | Cap 26.5; same min size / radius as Delete |
 | Delete | `tokens.destructive` outline | Cap 24 |
 
@@ -807,6 +833,7 @@ background per entry.
 | Key | Widget |
 |-----|--------|
 | `cap24MoreSheetLocationSlot` | Zero-height Location slot |
+| `cap24MoreSheetFileNameBlock` / `cap24MoreSheetFileNameTitle` / `cap24MoreSheetFileNameValue` | Cap 37 File name |
 | `cap24MoreSheetFileSizeBlock` / `…Title` / `…Value` | File size |
 | `cap24MoreSheetSavedTimeBlock` / `…Title` | Saved time chrome |
 | `cap24SoftDeleteSheetMinuteLibrary` / `…Bare` | Landmark value (unchanged) |
@@ -821,7 +848,11 @@ background per entry.
 4. ZH: `文件大小` / `保存时间`; EN: `File size` / `Saved time`.  
 5. Shared cache: after L2, Overlay row-3 size and half-sheet File size show the **same** formatted bytes.  
 6. Cap **26.5**: Add sits above Delete, same size, muted outline (not red); tap closes "…" then opens Cap 19.  
-7. `flutter test` Cap 24 / Cap 26.5 more-sheet tests + `test/architecture/`.
+7. `flutter test` Cap 24 / Cap 26.5 more-sheet tests + `test/architecture/`.  
+8. Cap **37**: File name matches the name on the iOS Photos info page, without the extension.  
+9. Cap **37**: an edited item shows its original name, not an edited rendition name such as `FullSizeRender`.  
+10. Cap **37**: ZH title `文件名`; EN title `File name`.  
+11. Cap **37**: at 375×667, with every row shown, the sheet content does not scroll. Run `test/features/main_browse/cap37_more_sheet_file_name_test.dart`.  
 
 ### 12.6 Location product home (locked — for a future implementer)
 
@@ -831,9 +862,15 @@ background per entry.
 
 **Product home (locked):** Location belongs on the Cap 24 / Cap 26 **"…"
 more half-sheet**, in the row-order slot already reserved first after the
-grabber (ADR-052 **Decision 7** narrow amend: Location → File size →
-Saved time → Add to Album → Delete). It does **not** belong on Overlay
+grabber (ADR-052 **Decision 7** narrow amend, row order revised by
+ADR-079: Location → File name → File size → Saved time → Add to Album →
+Delete). It does **not** belong on Overlay
 row 4.
+
+**Height limit (ADR-079):** at 375×667 the sheet with every row shown
+measured 332pt against a 333.5pt limit. When Location content gives the
+slot height, the content will exceed the limit and scroll, so the layout
+must be decided again at that point.
 
 **Why half-sheet (and what the reason is not):**
 
@@ -866,6 +903,7 @@ implementation shortcut.
 
 **Cross-refs:** debt **401** (`docs/STATE.md` Known debt); ADR-052
 Decision 7 (Location product home + zero-height slot + row order);
+ADR-079 (row order with File name; height limit);
 local kickoff Bounded Visual Preheating / One-item Lookahead Fetch
 (Manual vs Auto-play fetch caps). Cap 8 Overlay still collapses empty
 row 4 when `locationLabel` is unset — that remains presentation layout,

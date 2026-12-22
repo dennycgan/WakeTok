@@ -6420,7 +6420,10 @@ align (2026-09-01; work `0ef9ef2`; device i17 Green Profile PASS):**
 
 ## ADR-052: Cap 26 Live long-press replay + "…" size + Add-to-Album second entry
 
-- Status: Accepted (2026-09-15)
+- Status: Accepted (2026-09-15); Decision 7 row order narrowly revised by
+  ADR-079 (2026-12-22 — Location → File name → File size → Saved time →
+  Add to Album → Delete; Location product home and zero-height slot
+  unchanged)
 - Commit/PR anchor: cab0747 (Cap 26.2 Path R/S); related Cap 26 work
   in PHASE_HISTORY (26.5a `a106484`; D4 arm `2d12e39`; cover neighbour
   wipe `f4d0009`; 26.6 notes `docs/acceptance/cap26-26.6-notes.md`)
@@ -9318,3 +9321,107 @@ align (2026-09-01; work `0ef9ef2`; device i17 Green Profile PASS):**
     speaker.
   - Turning Mute off on a photo, a Live Photo, or a paused video does
     not interrupt background audio until the next video starts playing.
+
+---
+
+## ADR-079: The "…" half-sheet shows the current item's file name
+
+- Status: **Accepted** (2026-12-22)
+- Commit/PR anchor: 779722e
+- Plain summary (owner reads this):
+  The "…" half-sheet now shows the current item's file name above File
+  size, without the file extension, the same way the iOS Photos info
+  page shows it. The rule that picks the name is one Swift function, so
+  the lock-screen player of the future listen-to-videos feature can use
+  the same name.
+
+- Context / what problem forced this:
+  - The next planned feature, listening to videos, needs a lock-screen
+    player that shows which video's audio is playing. The file name is
+    the text that identifies it.
+  - Cap 37 puts that name in the "…" half-sheet first, so the name can
+    be checked against the iOS Photos info page before the lock-screen
+    player uses it. Lock-screen work is out of Cap 37.
+  - One Photos asset can have several resources, each with its own
+    `originalFilename`: the original photo or video, a Live Photo's
+    paired video, edited renditions (`.fullSizePhoto`,
+    `.fullSizeVideo`), and adjustment data. The first resource in the
+    list is not always the original.
+  - The owner checked on two iPhones that the iOS Photos info page shows
+    the name without its extension, for example `IMG_8285`.
+  - ADR-052 Decision 7 fixed the "…" row order as Location → File size →
+    Saved time → Add to Album → Delete.
+
+- Decision (what was chosen):
+  1. **Naming rule.** Photos and Live Photos use the `.photo` resource's
+     `originalFilename`. Videos use the `.video` resource's
+     `originalFilename`. Edited items keep the original resource and
+     never use `.fullSizePhoto` or `.fullSizeVideo`, so an edited
+     rendition name such as `FullSizeRender` is not shown. The choice
+     depends on resource type, not on the order of the resource list.
+  2. **Extension.** Only the last extension is removed, and only when
+     the system declares a type for it (`UTType(filenameExtension:)` is
+     declared, not dynamic). `Talk Vol.1.mov` is shown as `Talk Vol.1`;
+     `Talk Vol.1` stays unchanged; an unknown extension stays.
+  3. **Unavailable name.** A missing primary resource, a nil name, or an
+     empty name returns nil. If removing the extension leaves an empty
+     string, the result is also nil. `originalFilename` is imported into
+     Swift as non-optional but can be nil at runtime, so it is read as
+     `String?`.
+  4. **No rewriting.** Names that are hard to read, such as UUIDs, are
+     shown as they are.
+  5. **Reusable function.** `AssetDisplayFileName.displayName(mediaType:
+     resources:)` in `ios/Runner/Platform/AssetDisplayFileName.swift` is
+     a pure function. It receives the media type and the resource list
+     and does not read the photo library itself. The future lock-screen
+     player can call it directly on the Swift side.
+  6. **Separate request.** `PhotoLibraryApi.requestPresentationFileName`
+     returns `String?`. It is separate from
+     `requestPresentationMetadata`. The "…" half-sheet calls it once for
+     the current item when the sheet opens. The Host reads
+     `PHAssetResource.assetResources(for:)` on a background queue. It
+     reads resource metadata only and does not download iCloud content.
+     There is no cache and no refresh when Layer 2 becomes ready. A
+     missing asset fails with `assetUnavailable`.
+  7. **Row order.** The "…" half-sheet order is Location → File name →
+     File size → Saved time → Add to Album → Delete. This revises the
+     row order in ADR-052 Decision 7. Location stays the first slot
+     after the grabber, its product home stays this sheet, and the slot
+     stays zero height while Location content is deferred.
+  8. **Display.** The File name block uses the same title and value
+     style and the same spacing as File size, through the shared meta
+     block. The title is `File name` / `文件名` and is always shown. The
+     value is blank while the request is in flight, shows the name when
+     available, and shows "—" when the name is nil or the request fails.
+     The value is one line with a trailing ellipsis.
+
+- Rejected alternatives (why not):
+  - **Showing the extension:** the iOS Photos info page shows the name
+    without it.
+  - **Adding the name to `requestPresentationMetadata`:** that request
+    runs on every swipe, and the name is needed only when the "…"
+    half-sheet opens.
+  - **Using the name of an edited rendition** (`.fullSizePhoto` /
+    `.fullSizeVideo`), or the first resource in the list: it can show a
+    generated name such as `FullSizeRender` instead of the original
+    name.
+
+- Consequences / constraints accepted:
+  - On 375×667, the half-sheet with every row shown measured 332pt. The
+    maximum height is 50% of the screen, 333.5pt. Adding another row, or
+    giving the Location slot height, will make the content exceed the
+    limit and scroll. The layout must be decided again at that point.
+  - The iOS 27 SDK marks `PHAssetResource.originalFilename` as
+    deprecated in favour of the nullable `filename`
+    (developer.apple.com/forums/thread/843288). Replace it when adapting
+    to Xcode 27, and check that both return the same name.
+  - The existing share naming code (`ShareStillFile.fileStem`) is
+    unchanged.
+  - Tests: `Cap37AssetDisplayFileNameTests` in RunnerTests and
+    `test/features/main_browse/cap37_more_sheet_file_name_test.dart`.
+
+- Relationship:
+  - ADR-052 Decision 7: row order narrowly revised; Location product
+    home and zero-height slot unchanged. Its Status line records this.
+  - ADR-064: share still file naming unchanged.
+  - ADR-012: the new title is in `app_en.arb` and `app_zh_Hans.arb`.

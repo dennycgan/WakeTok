@@ -2098,3 +2098,45 @@ other apps' audio continue); ADR-019 Decision 9 narrowly supplemented by
 ADR-078; ADR-032 Decision 5 (transition mute stays separate from the
 user Mute preference).
 Known debt during Cap 36: no rows added.
+
+## Cap 37 — File name in the "…" half-sheet — completed 2026-12-22
+
+Contract: the Action Column "…" half-sheet shows a File name block
+between the zero-height Location slot and File size. It shows the
+current item's name without its extension, matching the iOS Photos info
+page. The naming rule is the reusable Swift function
+`AssetDisplayFileName`, for later use by the lock-screen player of the
+listen-to-videos feature. Lock screen is out of this Cap. ADR-079.
+Legend: [x] done  [~] in progress  [ ] todo  (blocked) noted inline
+
+- [x] 37.1 Implementation
+      (Naming rule: photos and Live Photos use the `.photo` resource;
+      videos use the `.video` resource; edited items keep the original
+      resource; only the last extension is removed, and only when it is
+      a system-declared file type; nil or empty name or missing resource
+      returns nil. Separate Pigeon method `requestPresentationFileName`
+      returns `String?`, called once when "…" opens; resource metadata
+      is read off the main thread; no download, no cache, no Layer 2
+      refresh. UI: title `File name` / `文件名`; one line with trailing
+      ellipsis; blank while loading; "—" when unavailable or failed.
+      Order: Location → File name → File size → Saved time → Add to
+      Album → Delete. Existing Cap 24 / Cap 26 half-sheet assertions
+      unchanged. Full `flutter test`: 1385 passed, 0 failed. Full
+      `RunnerTests`: 130 passed, 0 failed. 375×667 simulator check,
+      zh-Hans UI, video named with mixed Chinese and English: passed;
+      File name, File size, Saved time, Add to Album and Delete all
+      shown; file name shown as `旅行 Trip 东京 Vol.1`; sheet height
+      332pt; content did not scroll.)
+      — work `779722e`
+- [x] 37.2 Device acceptance and close-out
+      (owner: device acceptance passed on iPhone 13 Pro (iOS 26.6) and
+      iPhone 17 (iOS 27.2.1).)
+      — work `779722e`
+
+Docs close-out (STATE + PHASE_HISTORY + DECISIONS + reference notes):
+(this commit)
+
+Related ADR: ADR-079 Accepted (file name in the "…" half-sheet; naming
+rule; separate request; row order); ADR-052 Decision 7 (row order
+narrowly revised by ADR-079).
+Known debt during Cap 37: no rows added.

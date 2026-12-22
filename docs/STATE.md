@@ -231,15 +231,15 @@
       persists across launches, default unmuted; functional and icon
       visual acceptance passed on iPhone 13 Pro and iPhone 17;
       PHASE_HISTORY)
-- [ ] Cap 37 — File name in the "…" half-sheet
-      <-- YOU ARE HERE
-      (V2; adds a File name block above File size in the Action Column
-      "…" half-sheet, showing the current item's name without its
-      extension, matching the iOS Photos info page. The naming rule is
-      one reusable Swift function, to be reused later by the lock-screen
-      playback box of the listen-to-video feature. Lock screen is out of
-      this Cap.)
+- [x] Cap 37 — File name in the "…" half-sheet
+      (ADR-079 Accepted, work `779722e`; File name block above File size
+      in the "…" half-sheet, name without extension matching the iOS
+      Photos info page; reusable Swift `AssetDisplayFileName`; separate
+      `requestPresentationFileName`; device acceptance passed on
+      iPhone 13 Pro (iOS 26.6) and iPhone 17 (iOS 27.2.1);
+      PHASE_HISTORY)
 - [ ] V2 — listen to videos (placeholder)
+      <-- YOU ARE HERE
       (owner's next focus after Cap 37: play video audio continuously
       in the background, with a lock-screen player. Scope undecided;
       no phases until discussed. The V3 backlog entry "Background
@@ -391,57 +391,24 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Cap 37 — File name in the "…" half-sheet
-
-- [ ] 37.1 Implementation
-      Goal: show the current item's file name in the "…" half-sheet,
-      between the zero-height Location slot and File size.
-      Naming rule (one reusable Swift function): photos and Live Photos
-      use the `.photo` resource; videos use the `.video` resource;
-      edited items keep the original resource, never `.fullSizePhoto` /
-      `.fullSizeVideo`; remove only the last extension, and only when it
-      is a system-declared file type; missing resource or empty name →
-      nil; unreadable names such as UUIDs are shown unchanged.
-      Fetch: a separate Pigeon method, called only when "…" opens, for
-      the current item; `PHAssetResource.assetResources(for:)` runs off
-      the main thread; no iCloud download, no cache, no Layer 2 refresh.
-      UI: title `File name` / `文件名`, same style and spacing as File
-      size; one line with trailing ellipsis; blank while loading; "—"
-      when unavailable or failed. Order: Location → File name → File
-      size → Saved time → Add to Album → Delete. 50% max height unchanged.
-      Key acceptance: Swift and Flutter tests listed for 37.1 pass; full
-      `flutter test` and `RunnerTests` pass; existing Cap 24 / Cap 26
-      half-sheet assertions unchanged. On a 375×667 simulator, check
-      once, together with the end-of-phase `RunnerTests`: zh-Hans UI, a
-      file name mixing Chinese and English, every row shown, and the
-      sheet content cannot be scrolled. The widget test that asserts a
-      zero scroll extent stays in place; it uses the test font and does
-      not reflect real Chinese font line height, and the margin is only
-      about 1.5pt.
-      Stop: if the 375×667 sheet with every row scrolls, stop and report;
-      do not change spacing or font size on your own. If an existing
-      half-sheet assertion would need to change, stop and report.
-      Out: lock screen, rename, copy, filename search, main-screen
-      display, existing share naming code.
-- [ ] 37.2 Device acceptance and close-out
-      Key acceptance: on device, compare File name with the iOS Photos
-      info page for photos, videos, Live Photos, edited items, and
-      AirDropped videos with Mac names; check English and zh-Hans titles.
-      Stop: if the displayed name differs from Photos, change only the
-      naming function; if that cannot match it, stop and report.
-      Close-out: docs commit records the new ADR for the row order and
-      naming rule.
+Capability Roadmap Cap 37 (File name in the "…" half-sheet) is closed.
+The next Capability Roadmap item is V2 — listen to videos (placeholder).
+Its scope and numbered phases are awaiting the owner's decision; do not
+invent phases here.
 
 ## Now working on (describe ONLY the in-progress item)
-- Goal (one line): Cap 37.1 — show the current item's file name in the
-      "…" half-sheet, above File size
-- Sub-steps done: owner locked the naming rule, fetch method, layout,
-      and phases 37.1 / 37.2; 37.1 implementation plan approved;
-      implementation not started
-- Next step: implement 37.1
-- Related decisions: ADR-052 Decision 7 ("…" row order Location →
-      File size → Saved time → Add to Album → Delete; to be revised by
-      the planned Cap 37 ADR); ADR-064 (share still file uses the
+- Goal (one line): none — Cap 37 closed; next Capability Roadmap item
+      (V2 — listen to videos, placeholder) awaits the owner's scope
+      decision
+- Sub-steps done: Cap 37 closed (implementation `779722e`; 375×667
+      simulator check passed; device acceptance passed on iPhone 13 Pro
+      (iOS 26.6) and iPhone 17 (iOS 27.2.1); ADR-079 Accepted)
+- Next step: owner decides the scope and phases of V2 — listen to
+      videos; do not invent numbered phases until then
+- Related decisions: ADR-079 Accepted (file name in the "…" half-sheet;
+      naming rule; row order Location → File name → File size → Saved
+      time → Add to Album → Delete); ADR-052 Decision 7 (row order
+      narrowly revised by ADR-079); ADR-064 (share still file uses the
       original filename stem; unchanged); ADR-078 Accepted (Mute);
       ADR-076 Accepted (app text at the iOS default text size)
 
@@ -597,7 +564,9 @@ Cap 37 — File name in the "…" half-sheet
 - Presentation Metadata: lib/domain/presentation/,
   PhotoLibraryApi.requestPresentationMetadata /
   requestPresentationFileSize (Cap 8.3 `79dc3bc` / ADR-015; Live still
-  size ADR-018); Overlay + dual-gate + session cache: Cap 8.5 `f33c99e`
+  size ADR-018); PhotoLibraryApi.requestPresentationFileName and
+  ios/Runner/Platform/AssetDisplayFileName.swift (Cap 37 `779722e` /
+  ADR-079); Overlay + dual-gate + session cache: Cap 8.5 `f33c99e`
   (`lib/features/main_browse/media_info_overlay.dart`,
   `feed_activation_coordinator.dart`); provider:
   lib/features/library_smoke/presentation_providers.dart
