@@ -231,8 +231,21 @@
       persists across launches, default unmuted; functional and icon
       visual acceptance passed on iPhone 13 Pro and iPhone 17;
       PHASE_HISTORY)
-- [ ] V2 — album search in Add to Album and Build a Pool (candidate)
+- [ ] Cap 37 — File name in the "…" half-sheet
       <-- YOU ARE HERE
+      (V2; adds a File name block above File size in the Action Column
+      "…" half-sheet, showing the current item's name without its
+      extension, matching the iOS Photos info page. The naming rule is
+      one reusable Swift function, to be reused later by the lock-screen
+      playback box of the listen-to-video feature. Lock screen is out of
+      this Cap.)
+- [ ] V2 — listen to videos (placeholder)
+      (owner's next focus after Cap 37: play video audio continuously
+      in the background, with a lock-screen player. Scope undecided;
+      no phases until discussed. The V3 backlog entry "Background
+      Audio, lock-screen playback, system media controls" is
+      unchanged.)
+- [ ] V2 — album search in Add to Album and Build a Pool (candidate)
 - [ ] V2 — Open the current item in the All / Oldest-first timeline
       (candidate; from the current item's "…" half-sheet, switch to
       the built-in All source, apply Oldest first, land on the same
@@ -378,39 +391,59 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Capability Roadmap Cap 36 (Mute) is closed. The next
-Capability Roadmap item is V2 — album search in Add to Album and
-Build a Pool (candidate). Numbered phases are awaiting owner scope /
-kickoff review; do not invent phases here.
+Cap 37 — File name in the "…" half-sheet
+
+- [ ] 37.1 Implementation
+      Goal: show the current item's file name in the "…" half-sheet,
+      between the zero-height Location slot and File size.
+      Naming rule (one reusable Swift function): photos and Live Photos
+      use the `.photo` resource; videos use the `.video` resource;
+      edited items keep the original resource, never `.fullSizePhoto` /
+      `.fullSizeVideo`; remove only the last extension, and only when it
+      is a system-declared file type; missing resource or empty name →
+      nil; unreadable names such as UUIDs are shown unchanged.
+      Fetch: a separate Pigeon method, called only when "…" opens, for
+      the current item; `PHAssetResource.assetResources(for:)` runs off
+      the main thread; no iCloud download, no cache, no Layer 2 refresh.
+      UI: title `File name` / `文件名`, same style and spacing as File
+      size; one line with trailing ellipsis; blank while loading; "—"
+      when unavailable or failed. Order: Location → File name → File
+      size → Saved time → Add to Album → Delete. 50% max height unchanged.
+      Key acceptance: Swift and Flutter tests listed for 37.1 pass; full
+      `flutter test` and `RunnerTests` pass; existing Cap 24 / Cap 26
+      half-sheet assertions unchanged. On a 375×667 simulator, check
+      once, together with the end-of-phase `RunnerTests`: zh-Hans UI, a
+      file name mixing Chinese and English, every row shown, and the
+      sheet content cannot be scrolled. The widget test that asserts a
+      zero scroll extent stays in place; it uses the test font and does
+      not reflect real Chinese font line height, and the margin is only
+      about 1.5pt.
+      Stop: if the 375×667 sheet with every row scrolls, stop and report;
+      do not change spacing or font size on your own. If an existing
+      half-sheet assertion would need to change, stop and report.
+      Out: lock screen, rename, copy, filename search, main-screen
+      display, existing share naming code.
+- [ ] 37.2 Device acceptance and close-out
+      Key acceptance: on device, compare File name with the iOS Photos
+      info page for photos, videos, Live Photos, edited items, and
+      AirDropped videos with Mac names; check English and zh-Hans titles.
+      Stop: if the displayed name differs from Photos, change only the
+      naming function; if that cannot match it, stop and report.
+      Close-out: docs commit records the new ADR for the row order and
+      naming rule.
 
 ## Now working on (describe ONLY the in-progress item)
-- Goal (one line): none — Cap 36 closed; next Capability Roadmap item
-      (V2 — album search in Add to Album and Build a Pool) awaits
-      owner kickoff
-- Sub-steps done: Cap 36 closed (Mute implementation `fe64bd1`;
-      functional and icon visual acceptance passed on iPhone 13 Pro and
-      iPhone 17; ADR-078 Accepted)
-- Next step: owner kickoff / scope for the next Capability Roadmap
-      item; do not invent numbered phases until then
-- Related decisions: ADR-078 Accepted (Mute silences WakeTok audio and
-      lets other apps' audio continue); ADR-019 Decision 9 (shared mute
-      preference, default unmuted; narrowly supplemented by ADR-078);
-      ADR-032 Decision 5 (transition
-      mute does not change user mute); ADR-042 Decision 8 (Action
-      Column hidden while unsettled or under transition cover);
-      ADR-054 (Action Column cover-visible dimming);
-      ADR-077 Accepted (one feed physics type for every
-      queue length, single-item rubber band);
-      ADR-076 Accepted (app text at the iOS default
-      text size, Bold Text off — debt **491**); ADR-075 Accepted (in-app third-party licences
-      page, Material Icons notice); ADR-072 Accepted (Privacy Policy
-      link, export key); ADR-073 Accepted (animated stills keep original bytes in
-      the Layer 2 temp); ADR-074 Accepted (sqlite3 privacy manifest
-      build phase); ADR-062 Accepted (system-only language, English
-      permission prompt); ADR-064 Accepted (still share without
-      location; video unchanged — debt **484**); ADR-070 Accepted
-      (iPhone-only v1); ADR-028 (portrait-only); ADR-007 (iOS 18.0
-      floor — debt **416**)
+- Goal (one line): Cap 37.1 — show the current item's file name in the
+      "…" half-sheet, above File size
+- Sub-steps done: owner locked the naming rule, fetch method, layout,
+      and phases 37.1 / 37.2; 37.1 implementation plan approved;
+      implementation not started
+- Next step: implement 37.1
+- Related decisions: ADR-052 Decision 7 ("…" row order Location →
+      File size → Saved time → Add to Album → Delete; to be revised by
+      the planned Cap 37 ADR); ADR-064 (share still file uses the
+      original filename stem; unchanged); ADR-078 Accepted (Mute);
+      ADR-076 Accepted (app text at the iOS default text size)
 
 ## Contract pointers (don't memorize, go read the source)
 - **BrowseSession ↔ Origin (ADR-057 D6):** `BrowseSessionNotifier` must
