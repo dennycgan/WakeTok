@@ -392,74 +392,70 @@ Session rule: turning Mute on switches to `ambient` at once. Turning
 Mute off switches to `soloAmbient` at once only while a video is
 playing; otherwise the session stays unchanged until just before the
 next video `play()`. Live never switches it to `soloAmbient`.
+A video counts as playing when its player's `timeControlStatus` is
+`.playing` or `.waitingToPlayAtSpecifiedRate`. It counts as not
+playing only when the status is `.paused`, there is no player, or the
+player does not belong to the current item.
 
-- [ ] 36.1 Device probe — audio session behaviour only; probe code
-      stays off `main`. A temporary Mute toggle on the Browse screen is
-      required, because the existing debug toggle is reached through
-      Settings and the video has stopped by the time it is used.
-      Cases: (a) Mute on + `ambient`: video playback does not interrupt
-      podcast; (b) turn Mute off while a video plays: podcast stops
-      immediately in all four speaker / AirPods × system silent mode
-      on / off combinations, and whether the video is audible follows
-      the gate rule; (c) turn Mute on while a
-      video plays, then manually resume podcast: current and later
-      videos do not interrupt it; (d) Live with Mute on is silent with
-      motion unchanged, including long-press replay; Live with Mute off
-      keeps current behaviour and does not interrupt podcast;
-      (e1) turn Mute off on a photo or Live after cold start, before
-      any video has played: podcast keeps playing; (e2) same after a
-      muted video has played: podcast keeps playing; (f) turn Mute off
-      while a video is paused: podcast keeps playing, and is
-      interrupted when playback resumes; (g) with Mute on and with Mute
-      off, switch system silent mode and disconnect AirPods during
-      browsing: Mute on stays silent; Mute off with system silent mode
-      on does not play through the speaker after AirPods disconnect.
-      Confirm when the interruption occurs relative to playback start.
-      Stop: if any case violates the locked behaviour, stop and report;
-      do not start 36.2. If the probe overturns the locked audio
-      session switching rules, stop and report.
-- [ ] 36.2 Audio session and Mute state — one Host-side owner of the
-      audio session, following the session rule
-      above; all three `player.play()` paths check the session first; reuse
-      `sharedMuteProvider` and both `setMute` channels; move only
-      `sharedMuteProvider` from `lib/features/library_smoke/` to
-      `lib/features/main_browse/`; persist Mute across launches,
-      default unmuted, and treat a failed read as unmuted without
-      blocking launch; applied before the first video plays on cold
-      start, locked by automated tests; Cap 15.11 transition mute
-      unchanged and does not switch the audio session; automated tests
-      for the switching rules, the three playback entry points, and no
-      repeated category set when unchanged. Device check in a Debug
-      build with the existing `kDebugMode` Settings toggle, limited to
-      (a), (d), and returning to Browse after switching in Settings.
-      Draft ADR-078 in chat after 36.1 passes and before 36.2 code.
+- [ ] 36.1 Mute implementation — audio session, persistence, and the
+      Action Column icon. No separate device probe and no spike branch.
+      - Step 1, minimum working version: one Host-side owner of the
+        audio session following the session rule; session check before
+        all three `player.play()` paths; production Mute icon at Action
+        Column index 3 with tap to toggle. No tests and no commit.
+        Stop and hand the owner a Profile build for iPhone 13 Pro.
+        Owner checks, both starting with Mute on, podcast playing in
+        the background, and the video playing silently: (1) turn Mute
+        off while the video plays: podcast stops immediately and the
+        video follows the gate rule; (2) pause the video, then turn
+        Mute off: podcast keeps playing, and stops when video playback
+        resumes. If the podcast does not stop, first try an explicit
+        `setActive(true)` after the category change. If it still does
+        not stop, stop and report the behaviour and options; do not
+        change the session category on your own.
+      - Step 2, only after the owner confirms step 1 passed: persist
+        Mute across launches, default unmuted, failed read treated as
+        unmuted without blocking launch, applied before the first video
+        plays on cold start; move only `sharedMuteProvider` from
+        `lib/features/library_smoke/` to `lib/features/main_browse/`;
+        reuse it and both `setMute` channels; accessibility labels;
+        en / zh-Hans copy; layout notes; automated tests for the
+        switching rules and order, the three playback entry points,
+        buffering wait switching the session at once, no repeated
+        category set when unchanged, transition mute leaving user Mute
+        and the session unchanged, persistence, and icon position,
+        states, tappability and hiding with the column. Run full
+        `flutter test` and `RunnerTests`.
+      Icon constraints: speaker / speaker with slash; shown on photos,
+      videos and Live; never dimmed or disabled by actionable, cover or
+      Layer 2 state; hidden with the column while the feed is unsettled
+      or under transition cover; the icon shows Mute only.
+      Draft ADR-078 in chat after the owner confirms step 1 passed.
       Stop: if the saved state cannot apply before the first video
-      plays, transition mute changes user Mute or the session, or
-      device results differ from 36.1, stop and report.
-- [ ] 36.3 Action Column Mute icon — index 3 above the album icon;
-      speaker / speaker with slash; shown on photos, videos and Live;
-      never dimmed or disabled by actionable, cover or Layer 2 state;
-      hidden with the column while the feed is unsettled or under
-      transition cover; the icon shows Mute only; accessibility labels;
-      en / zh-Hans copy; layout notes update; tests; check four-icon
-      height on small screens and conflicts with gestures and
-      first-launch guidance. Before 36.4: device check with the
-      production icon in a Profile or Release build for (b), (c),
-      (e1), (e2), (f), and the first video after cold start with saved
-      Mute on.
-      Stop: if small-screen overlap or a gesture / guidance conflict
-      needs a change to the locked position or a closed Cap's layout,
-      or a closed-Cap guard test fails on an asserted value, stop and
-      report. If the device check fails, do not start 36.4.
-- [ ] 36.4 Device acceptance and close-out — iPhone 13 Pro (Ring/Silent
-      switch) and iPhone 17 (system silent mode); speaker and AirPods;
-      cold start; background/foreground; alternating video and Live;
-      switching system silent mode leaves the icon and Mute state
-      unchanged; disconnecting AirPods matches the gate rule. With Mute
-      off, behaviour matches the current version.
-      First-install default unmuted is verified by automated tests and
-      the simulator; do not delete the app on device. Close Cap 36
-      under the two-commit rule, with the PHASE_HISTORY snapshot.
+      plays, transition mute changes user Mute or the session, a
+      small-screen overlap or gesture / guidance conflict needs a
+      change to the locked position or a closed Cap's layout, or a
+      closed-Cap guard test fails on an asserted value, stop and
+      report.
+- [ ] 36.2 Device acceptance and close-out — owner device checks.
+      iPhone 13 Pro: (1) Mute on, browse several videos and Live
+      including Live long-press replay: all silent and podcast keeps
+      playing, once with speaker + system silent mode off and once with
+      AirPods + system silent mode on; (2) Mute off, swipe to a video:
+      podcast is interrupted, as in the current version; (3) with Mute
+      off and podcast interrupted by a video, turn Mute on during
+      playback and manually resume podcast: later videos do not
+      interrupt it; (4) after a muted video, stop on a photo and turn
+      Mute off: podcast keeps playing and is interrupted only at the
+      next video; (5) turn Mute on, force-quit and reopen with a video
+      first: silent and podcast keeps playing; (6) Mute on, go to
+      background and return: still silent and podcast keeps playing;
+      (7) switch system silent mode: icon and Mute state unchanged.
+      iPhone 17: only (1) with AirPods + system silent mode on, and
+      (2). Small-screen layout and first-install default unmuted are
+      verified on the simulator and by automated tests; do not delete
+      the app on device. Close Cap 36 under the two-commit rule, with
+      the PHASE_HISTORY snapshot.
       Stop: if any acceptance item fails, report and do not close
       Cap 36.
 
@@ -468,9 +464,9 @@ next video `play()`. Live never switches it to `soloAmbient`.
       Live Photo audio while other apps' background audio keeps playing
 - Sub-steps done: owner locked product behaviour, the Mute × system
       silent mode relationship, the audio session switching rules, and
-      the phase split 36.1–36.4
-- Next step: 36.1 device probe of audio session behaviour; stop and
-      report if any case violates the locked behaviour
+      the phase split 36.1–36.2 (separate device probe cancelled)
+- Next step: 36.1 step 1 minimum working version; then stop and hand
+      the owner a Profile build for the iPhone 13 Pro checks
 - Related decisions: ADR-019 Decision 9 (shared mute preference,
       default unmuted, Mute UI later); ADR-032 Decision 5 (transition
       mute does not change user mute); ADR-042 Decision 8 (Action
