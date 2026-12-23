@@ -21,13 +21,28 @@ import '../authorization/permission_ui_test_harness.dart';
 /// Required on every Coding Task that touches still cover /
 /// `magnification_surface` / feed still tree (see `00-workflow-gates.mdc`).
 void main() {
+  late Directory continuityTempDir;
+
+  String continuityPath(String fileName) =>
+      '${continuityTempDir.path}/$fileName';
+
   setUpAll(() {
     // Minimal JPEG so Image stays in tree (errorBuilder → ColoredBox).
-    final jpeg = File('/tmp/waketok_continuity_seed.jpg');
+    continuityTempDir =
+        Directory.systemTemp.createTempSync('waketok_continuity_');
+    final jpeg = File(continuityPath('waketok_continuity_seed.jpg'));
     if (!jpeg.existsSync()) {
       jpeg.writeAsBytesSync(const <int>[
         0xFF, 0xD8, 0xFF, 0xD9,
       ]);
+    }
+  });
+
+  tearDownAll(() {
+    try {
+      continuityTempDir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Ignore cleanup failures such as Windows file locks.
     }
   });
 
@@ -43,21 +58,21 @@ void main() {
     (tester) async {
       final repo = ControllablePhotosAuthorizationRepository(PhotosAccess.full);
       final display = FakeMediaDisplayRepository();
-      display.previewsById['a1'] = const DisplayAsset(
+      display.previewsById['a1'] = DisplayAsset(
         assetIdentifier: 'a1',
         mediaKind: PlaybackMediaKind.image,
-        localFilePath: '/tmp/waketok_continuity_l1.jpg',
+        localFilePath: continuityPath('waketok_continuity_l1.jpg'),
       );
-      display.displaysById['a1'] = const DisplayAsset(
+      display.displaysById['a1'] = DisplayAsset(
         assetIdentifier: 'a1',
         mediaKind: PlaybackMediaKind.image,
-        localFilePath: '/tmp/waketok_continuity_l2.jpg',
+        localFilePath: continuityPath('waketok_continuity_l2.jpg'),
       );
-      File('/tmp/waketok_continuity_l1.jpg').writeAsBytesSync(
-        File('/tmp/waketok_continuity_seed.jpg').readAsBytesSync(),
+      File(continuityPath('waketok_continuity_l1.jpg')).writeAsBytesSync(
+        File(continuityPath('waketok_continuity_seed.jpg')).readAsBytesSync(),
       );
-      File('/tmp/waketok_continuity_l2.jpg').writeAsBytesSync(
-        File('/tmp/waketok_continuity_seed.jpg').readAsBytesSync(),
+      File(continuityPath('waketok_continuity_l2.jpg')).writeAsBytesSync(
+        File(continuityPath('waketok_continuity_seed.jpg')).readAsBytesSync(),
       );
       display.displayGates['a1'] = Completer<void>();
 
@@ -114,13 +129,13 @@ void main() {
       // (prepare at n-2), or a reused head id duplicates still keys.
       const pool = ['a1', 'a2', 'a3', 'a4', 'a5'];
       for (final id in pool) {
-        final l1 = '/tmp/waketok_continuity_${id}_l1.jpg';
-        final l2 = '/tmp/waketok_continuity_${id}_l2.jpg';
+        final l1 = continuityPath('waketok_continuity_${id}_l1.jpg');
+        final l2 = continuityPath('waketok_continuity_${id}_l2.jpg');
         File(l1).writeAsBytesSync(
-          File('/tmp/waketok_continuity_seed.jpg').readAsBytesSync(),
+          File(continuityPath('waketok_continuity_seed.jpg')).readAsBytesSync(),
         );
         File(l2).writeAsBytesSync(
-          File('/tmp/waketok_continuity_seed.jpg').readAsBytesSync(),
+          File(continuityPath('waketok_continuity_seed.jpg')).readAsBytesSync(),
         );
         display.previewsById[id] = DisplayAsset(
           assetIdentifier: id,
