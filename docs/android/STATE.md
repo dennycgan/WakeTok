@@ -29,44 +29,41 @@
 - Distribution: signed APK on GitHub Releases.
 
 ## Capability Roadmap (top to bottom = execution order)
-- [~] Cap A0: Build settings, guards, CI and read-only device survey
-      <-- YOU ARE HERE
-- [ ] Cap A1: Proof of concept for playback, swiping, moving and deleting
+- [x] Cap A0: Build settings, guards, CI and read-only device survey
+      (PHASE_HISTORY)
+- [ ] Cap A1: Proof of concept for playback and swiping
       (separate branch, not merged)
+      <-- YOU ARE HERE
 - [ ] Cap A2: Contracts, capabilities, permissions, All / Photos / Videos
 - [ ] Cap A3: Browse, playback and gestures
 - [ ] Cap A4: Folder sources, Build a Pool, Saved pools
+      (the owner first decides how Camera and Screenshots folders are
+      recognised; see the device survey)
 - [ ] Cap A5: "…" half-sheet, Move to Album, permanent delete
+      (starts with a data-safety test on generated files)
 - [ ] Cap A6: Favourites (test first, owner decides, then build)
 - [ ] Cap A7: Share, Settings, first-launch guidance, app icon and copy
 - [ ] Cap A8: Layout, partial access and stability checks
 - [ ] Cap A9: Signed release
 
 ## Phase Roadmap (active capability only)
-Cap A0: owner-approved phases. Each code phase is a work commit, then a docs
-commit after the owner accepts it. ADR-A003 is written in A0.5.
+Cap A1: owner-approved phases, simplified on 2026-12-24. One question: can a
+Flutter feed with native Android video scroll fast and stably enough on
+Device-B? There is no fixed sample, no comparison of dwell values (it starts at
+80 ms) and no test of moving or deleting, which goes to the start of Cap A5.
+ADR-A004 records the result and these changes to ADR-A001.
 Legend: [x] done  [~] in progress  [ ] todo
 
-- [x] A0.1 Build settings: minSdk 29, separate debug and profile application
-      ids, backup and device transfer off, release packaging blocked without
-      release signing. Work: `3c894d9`
-- [x] A0.2 Android guards and CI: package, device-model, dependency and
-      manifest guards with failing samples, including a check of the merged
-      release manifest, and a workflow that runs on pushes to `android`.
-      Work: `1683b75`, `ac6287b`
-- [x] A0.3 Shared guard: a test that stops new platform checks in
-      `lib/features/`, with exact counts for the three files that already have
-      them. Merged to `main` in pull request #4, which also updated the
-      checkout action in `flutter_test.yml`. Work: `e4af396`, `2b40105`
-- [x] A0.4 Read-only device survey of Device-A and Device-B; only summary
-      figures are published. Report: `docs/android/device-survey.md`
-- [ ] A0.5 Close-out: debug build installed on both devices, sample list for
-      Cap A1, ADR-A003 and the PHASE_HISTORY entry
+- [ ] A1.1 Test page on a separate branch: vertical feed of the phone's own
+      photos and videos, one ExoPlayer drawn into a Flutter texture, and a
+      simple log of first-frame times and results
+- [ ] A1.2 Owner swipes on Device-B (internal storage and SD card) and Device-A
+      in a profile build, then decides; ADR-A004 and a short report
 
 ## Now working on
-- Goal: Cap A0, build settings, guards, CI and read-only device survey.
-- Done: A0.1, A0.2, A0.3, A0.4.
-- Next step: A0.5 close-out.
+- Goal: Cap A1, proof of concept for playback and swiping.
+- Done: Cap A0.
+- Next step: A1.1 test page.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart and Swift;
@@ -77,6 +74,7 @@ Legend: [x] done  [~] in progress  [ ] todo
 - Android CI: `.github/workflows/android.yml` (full `flutter test`, debug APK
   and guards).
 - Device survey: `docs/android/device-survey.md`.
+- Build settings, guards and CI: ADR-A003.
 
 ## Do NOT touch
 - `ios/`, `docs/STATE.md`, `docs/DECISIONS.md` and `docs/PHASE_HISTORY.md`,

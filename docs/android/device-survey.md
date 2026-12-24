@@ -5,7 +5,7 @@ Date: 2026-12-24.
 Method: read-only MediaStore queries over adb, including folder names and
 folder paths. File names were not queried. Full file paths were read only for
 the nine videos in the speed test and are not published. Video codec and frame
-rate are left to Cap A1.
+rate were not read.
 
 Working set: `is_pending=0`. On Device-B, `is_trashed=0` as well. Pending and
 trashed counts were 0 on both phones.
@@ -168,5 +168,4 @@ at least three eligible videos.
 - Favourites can be counted from MediaStore on Device-B and are unavailable as a column on Device-A.
 - Matching only the name Camera misses Device-B camera photos and finds only videos; the owner must decide the rule before sources are built.
 - A full read of a 10 GB video from the SD card took about 12 minutes, so a cross-storage move needs progress and cancel.
-- The A1 sample plan needs adjustment: Device-B's SD card has only 16 photos, and Device-A has 93 items in total.
-- A1 needs to check whether WMV, AVI, MPEG-TS, Matroska and WebM can play; Device-B has all of these.
+- Device-B has WMV, AVI, MPEG-TS, Matroska and WebM videos; Cap A3 must show a clear message for any that cannot play.

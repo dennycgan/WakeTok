@@ -192,3 +192,79 @@
   - Shared changes go to `main` as small pull requests and are checked on iOS.
   - Any further dependency, permission or SDK change needs owner approval and a
     new entry.
+
+---
+
+## ADR-A003: Android build settings, architecture guards and CI
+
+- Status: Accepted (2026-12-24)
+- Commit/PR anchor: `3c894d9` (build settings), `1683b75` and `ac6287b`
+  (Android guards and CI), `e4af396` and `2b40105` (shared guard and
+  `flutter_test.yml`, pull request #4)
+- Plain summary (owner reads this):
+  Debug, profile and release builds can be installed side by side, app data is
+  never backed up, and a release package cannot be built without the owner's
+  signing key. Tests stop code that breaks the agreed structure, and every push
+  to `android` runs them.
+- Context / what problem forced this:
+  The generated Flutter scaffold signed release builds with the debug key,
+  allowed system backup and gave every build type the same application id. The
+  rules in ADR-A002 were only written down, so nothing stopped later code from
+  breaking them.
+- Decision (what was chosen):
+  1. **Build types.** Debug adds `.debug` to the application id and profile adds
+     `.profile`. ADR-A002 named only the debug suffix. Profile needs its own
+     because the Flutter plugin copies it from debug before the debug suffix is
+     set; without one it would take the release application id.
+  2. **Release signing.** Packaging a release APK or bundle fails when release
+     signing is missing or uses the debug key. The check is attached to
+     packaging only, so debug and profile builds, tests and manifest merging
+     need no signing setup. CI never handles a key.
+  3. **Backup.** `allowBackup="false"` covers Android 10 and 11. From Android
+     12 some phones still transfer app data between devices, so data extraction
+     rules exclude all nine storage domains from cloud backup and device
+     transfer. `fullBackupContent` is not needed.
+  4. **Kotlin guards.** JUnit tests read the source files. Only `host` may use
+     generated code, which goes in `com.dennycgan.waketok.generated`. The
+     feature packages (`permission`, `library`, `image`, `playback`, `mutation`,
+     `share`) may not use each other or `host`; they may use classes in the root
+     package. Code may not read the device model, manufacturer, brand or similar
+     identity fields.
+  5. **Dependency guard.** The app module may declare only the libraries
+     approved in ADR-A002, at the exact versions.
+  6. **Manifest guard.** Source manifests and the merged release manifest share
+     one permission allowlist, taken from ADR-A002; only the debug and profile
+     manifests may add `INTERNET`. The main and merged release manifests must
+     disable backup. The merged release manifest must also have the release
+     application id, minSdk 29 and targetSdk 36. A source manifest may use
+     `tools:node="remove"` to drop a permission that a library adds. The merged
+     release manifest may also contain the app-private signature permission that
+     AndroidX adds,
+     `com.dennycgan.waketok.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+  7. **Shared guard.** `lib/features/` may not gain platform checks. The three
+     files that already have them are listed with exact counts, so a lower
+     count must also be written down and cannot grow back.
+  8. **CI.** `.github/workflows/android.yml` runs on pushes to `android`, with
+     two separate jobs: the full `flutter test`, and a debug APK followed by the
+     Kotlin tests and guards. `flutter_test.yml` still runs only for `main`.
+- Rejected alternatives (why not):
+  - Extending `flutter_test.yml` to the `android` branch, as first planned: it
+    would change the CI that iOS depends on.
+  - A separate Gradle task for the merged manifest: a JUnit test shares the
+    rules with the source check and can prove that a violation fails.
+  - Fixing compileSdk and targetSdk in the build file: they follow Flutter, and
+    the guard reports any change of targetSdk.
+  - A maximum instead of an exact count in the shared guard: a removed check
+    could come back unnoticed.
+- Consequences / constraints accepted:
+  - No release package can be built until the owner adds signing in Cap A9.
+    Performance checks use profile builds.
+  - A new library, version or permission needs owner approval, a new entry and
+    a change to the guard.
+  - `media3-exoplayer` 1.11.2 adds `ACCESS_NETWORK_STATE` and `WAKE_LOCK`,
+    which ADR-A002 does not allow. Cap A1 checks that playback works with both
+    removed. If it does not, the owner decides.
+  - When iOS work removes a platform check from `lib/features/`, the count in
+    the shared guard must be lowered in the same change.
+  - The guards catch mistakes, not deliberate workarounds. Review still
+    matters.
