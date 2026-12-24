@@ -54,16 +54,18 @@ Device-B? There is no fixed sample, no comparison of dwell values (it starts at
 ADR-A004 records the result and these changes to ADR-A001.
 Legend: [x] done  [~] in progress  [ ] todo
 
-- [ ] A1.1 Test page on a separate branch: vertical feed of the phone's own
-      photos and videos, one ExoPlayer drawn into a Flutter texture, and a
-      simple log of first-frame times and results
+- [x] A1.1 Test page on branch `android-poc-a1` (not merged): vertical feed of
+      the phone's own photos and videos, one ExoPlayer drawn into a Flutter
+      texture, and a simple log of first-frame times and results — work
+      `7d13174`
 - [ ] A1.2 Owner swipes on Device-B (internal storage and SD card) and Device-A
       in a profile build, then decides; ADR-A004 and a short report
 
 ## Now working on
 - Goal: Cap A1, proof of concept for playback and swiping.
-- Done: Cap A0.
-- Next step: A1.1 test page.
+- Done: Cap A0; A1.1.
+- Next step: A1.2, the owner's decision on Device-B, then ADR-A004 and a short
+  report.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart and Swift;
