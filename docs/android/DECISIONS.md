@@ -268,3 +268,74 @@
     the shared guard must be lowered in the same change.
   - The guards catch mistakes, not deliberate workarounds. Review still
     matters.
+
+---
+
+## ADR-A004: Video playback in the Android feed, decided by Cap A1
+
+- Status: Accepted (2026-12-24)
+- Commit/PR anchor: docs-only decision; this commit. Experiment: `7d13174` on
+  branch `android-poc-a1`, not merged. Report:
+  [`poc/cap-a1-playback.md`](poc/cap-a1-playback.md)
+- Plain summary (owner reads this):
+  A Flutter feed with native Android video is fast and stable enough on
+  Device-B, so Android keeps this architecture. Video is drawn into a Flutter
+  texture. Videos on an SD card start more slowly, and that is accepted.
+- Context / what problem forced this:
+  ADR-001 requires the Android media layer to pass its own proof of concept,
+  and ADR-A002 left the video surface to Cap A1. The owner simplified Cap A1 to
+  one question: can a Flutter feed with native Android video scroll fast and
+  stably enough on Device-B?
+- Decision (what was chosen):
+  1. **Architecture.** Keep Flutter with a Kotlin media layer. The owner
+     accepts the feel of swiping on Device-B. Device-A works.
+  2. **Video surface.** A Flutter texture. On Android 10 it is a
+     `SurfaceTexture`; from Android 11 it is a `SurfaceProducer`. The choice
+     depends on the system version only.
+  3. **One player, one texture per video.** A single ExoPlayer is reused. Each
+     video gets a new texture, and the previous texture is released as soon as
+     the player uses the new one. The cover stays underneath until the first
+     frame of the current request arrives.
+  4. **Switching.** Leaving a page stops playback at once. The new texture is
+     set only after the dwell, when the player is normally idle.
+  5. **Rotation.** With a `SurfaceProducer` Flutter must rotate the video. The
+     size reported by `VideoSize` is already rotated and must not be swapped
+     again.
+  6. **Decoder fallback is on.** If the first decoder cannot start, Media3 tries
+     the next one.
+  7. **Dwell.** 80 ms for video. Other values were not compared.
+  8. **First-frame target.** p90 below 500 ms, from binding the player to the
+     first frame, for videos on internal storage. It does not apply to SD cards.
+  9. **Libraries and permissions.** `media3-exoplayer` 1.11.2 builds and plays
+     with `ACCESS_NETWORK_STATE` and `WAKE_LOCK` removed. With it,
+     `exifinterface`, `core-ktx` and `kotlinx-coroutines-android` still resolve
+     to the versions approved in ADR-A002. They are first used directly in later
+     Caps.
+- Changes to earlier decisions:
+  - **ADR-A001:** Cap A1 did not compare 0, 80 and 300 ms. Decision 7 above
+    replaces that comparison.
+  - **ADR-A002, Decision 6:** the video surface is decided here. ADR-A002 stays
+    Proposed until the Cap A2 code lands.
+  - The tests of moving and deleting files, first planned for Cap A1, move to
+    the start of Cap A5.
+- Rejected alternatives (why not):
+  - A native platform view: only needed if textures failed, and they did not.
+  - `SurfaceProducer` on Android 10: the hardware decoder on Device-A refuses
+    the number of buffers it needs, and the software decoder then shows a green
+    strip because cropping is not applied.
+  - One shared texture for all videos: it still holds the last picture, so the
+    previous video flashed for one frame.
+  - Waiting a fixed number of frames before removing the cover: it only hides
+    the timing problem.
+  - A second player that prepares the next video: internal storage does not
+    need it. On the SD card the wait is for reading the file, and a second
+    player would compete for the same slow card.
+- Consequences / constraints accepted:
+  - Memory was checked by design, not by a long test. At most one finished
+    texture is kept, and releasing it frees its buffers. Long scrolling in the
+    real app is checked in Cap A8.
+  - On Device-A, setting a new texture blocked the interface thread for more
+    than 16 ms in 20 of 43 cases, up to 117 ms. The owner saw no stutter.
+    Cap A3 must avoid this in production code.
+  - Photos were shown as thumbnails only. Sharp photos belong to Cap A3.
+  - Android 12 and later were not tested.

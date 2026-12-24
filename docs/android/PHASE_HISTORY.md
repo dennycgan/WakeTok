@@ -37,3 +37,26 @@ passed.
 Docs close-out (STATE, PHASE_HISTORY and DECISIONS): this commit.
 Related ADR: ADR-A003 Accepted.
 Known debt during Cap A0: no rows added.
+
+---
+
+## Cap A1 — Proof of concept for playback and swiping — completed 2026-12-24
+
+Contract: decide whether a Flutter feed with native Android video is fast and
+stable enough on Device-B. Experiment code stays on `android-poc-a1` and is not
+merged.
+Legend: [x] done  [~] in progress  [ ] todo
+
+- [x] A1.1 Test page: vertical feed of the phone's own photos and videos, one
+      ExoPlayer drawn into a Flutter texture, and a simple log of first-frame
+      times and results — work `7d13174`, docs `e6f8a8a`
+- [x] A1.2 Owner accepted Device-B; Device-A works. Slower starts from the SD
+      card are accepted. The memory check was changed from a long test to a
+      design check, with long scrolling left to Cap A8.
+
+Tests on the experiment branch: full `flutter test`, 1407 passed; Android unit
+tests, 50 passed.
+Report: `docs/android/poc/cap-a1-playback.md`.
+Docs close-out (STATE, PHASE_HISTORY and DECISIONS): this commit.
+Related ADR: ADR-A004 Accepted.
+Known debt during Cap A1: no rows added.

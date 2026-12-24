@@ -31,11 +31,12 @@
 ## Capability Roadmap (top to bottom = execution order)
 - [x] Cap A0: Build settings, guards, CI and read-only device survey
       (PHASE_HISTORY)
-- [ ] Cap A1: Proof of concept for playback and swiping
-      (separate branch, not merged)
-      <-- YOU ARE HERE
+- [x] Cap A1: Proof of concept for playback and swiping
+      (experiment branch, not merged; PHASE_HISTORY)
 - [ ] Cap A2: Contracts, capabilities, permissions, All / Photos / Videos
+      <-- YOU ARE HERE
 - [ ] Cap A3: Browse, playback and gestures
+      (video follows ADR-A004)
 - [ ] Cap A4: Folder sources, Build a Pool, Saved pools
       (the owner first decides how Camera and Screenshots folders are
       recognised; see the device survey)
@@ -44,28 +45,17 @@
 - [ ] Cap A6: Favourites (test first, owner decides, then build)
 - [ ] Cap A7: Share, Settings, first-launch guidance, app icon and copy
 - [ ] Cap A8: Layout, partial access and stability checks
+      (includes memory after long scrolling)
 - [ ] Cap A9: Signed release
 
 ## Phase Roadmap (active capability only)
-Cap A1: owner-approved phases, simplified on 2026-12-24. One question: can a
-Flutter feed with native Android video scroll fast and stably enough on
-Device-B? There is no fixed sample, no comparison of dwell values (it starts at
-80 ms) and no test of moving or deleting, which goes to the start of Cap A5.
-ADR-A004 records the result and these changes to ADR-A001.
+Cap A2: phases not planned yet. The owner approves the design first.
 Legend: [x] done  [~] in progress  [ ] todo
 
-- [x] A1.1 Test page on branch `android-poc-a1` (not merged): vertical feed of
-      the phone's own photos and videos, one ExoPlayer drawn into a Flutter
-      texture, and a simple log of first-frame times and results — work
-      `7d13174`
-- [ ] A1.2 Owner swipes on Device-B (internal storage and SD card) and Device-A
-      in a profile build, then decides; ADR-A004 and a short report
-
 ## Now working on
-- Goal: Cap A1, proof of concept for playback and swiping.
-- Done: Cap A0; A1.1.
-- Next step: A1.2, the owner's decision on Device-B, then ADR-A004 and a short
-  report.
+- Goal: Cap A2, contracts, capabilities, permissions and All / Photos / Videos.
+- Done: Cap A0, Cap A1.
+- Next step: design for Cap A2, for the owner's approval.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart and Swift;
@@ -77,6 +67,7 @@ Legend: [x] done  [~] in progress  [ ] todo
   and guards).
 - Device survey: `docs/android/device-survey.md`.
 - Build settings, guards and CI: ADR-A003.
+- Video surface, playback rules and first-frame target: ADR-A004.
 
 ## Do NOT touch
 - `ios/`, `docs/STATE.md`, `docs/DECISIONS.md` and `docs/PHASE_HISTORY.md`,
