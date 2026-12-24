@@ -276,12 +276,14 @@
       (expires 2027-10-10, auto-renew on, WHOIS privacy on); no
       published URL uses it yet; migration timing undecided (V2 or
       V3).)
-- [ ] Android — port V2 as shipped on iOS
-      (planned after V2; distribution TBD: GitHub APK or Google Play.
-      Open Android-specific STATE and decision records when work
-      starts, after owner-approved rule changes define authority,
-      decision numbering, and conflict handling for shared domain
-      behaviour.)
+- [ ] Android — first version, developed in parallel on the `android`
+      branch
+      (feature scope: iOS behaviour at `c5406d5`; V2 is not included;
+      distribution: signed APK on GitHub Releases. Android state, history
+      and decisions are in `docs/android/` on that branch, numbered Cap A0
+      and ADR-A001 onwards. Shared domain behaviour stays governed by
+      docs/DECISIONS.md; Android differs only where an Android ADR says
+      so.)
 - [ ] V2.1 — location information for the current item
       (candidate; resumes debt **401**)
 - [ ] V2.1 — Hide the current item in Photos
