@@ -24,7 +24,8 @@
 - Native Android code: none yet. `android/` is the generated Flutter scaffold
   with the A0.1 build settings, so the app cannot get past the photo
   permission check.
-- Test baseline at `c5406d5`: full `flutter test`, 1385 passed, 0 failed.
+- Test baseline: full `flutter test`, 1385 passed at `c5406d5` and 1396 at
+  `5610010`, 0 failed.
 - Distribution: signed APK on GitHub Releases.
 
 ## Capability Roadmap (top to bottom = execution order)
@@ -53,8 +54,10 @@ Legend: [x] done  [~] in progress  [ ] todo
       manifest guards with failing samples, including a check of the merged
       release manifest, and a workflow that runs on pushes to `android`.
       Work: `1683b75`, `ac6287b`
-- [ ] A0.3 Shared guard: a test that stops new platform checks in
-      `lib/features/` (small pull request to `main`)
+- [x] A0.3 Shared guard: a test that stops new platform checks in
+      `lib/features/`, with exact counts for the three files that already have
+      them. Merged to `main` in pull request #4, which also updated the
+      checkout action in `flutter_test.yml`. Work: `e4af396`, `2b40105`
 - [ ] A0.4 Read-only device survey of Device-A and Device-B; only summary
       figures are published
 - [ ] A0.5 Close-out: debug build installed on both devices, sample list for
@@ -62,8 +65,8 @@ Legend: [x] done  [~] in progress  [ ] todo
 
 ## Now working on
 - Goal: Cap A0, build settings, guards, CI and read-only device survey.
-- Done: A0.1, A0.2.
-- Next step: A0.3 shared guard against new platform checks.
+- Done: A0.1, A0.2, A0.3.
+- Next step: A0.4 read-only device survey.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart and Swift;
