@@ -40,6 +40,10 @@
   "@permissionBlockedBody": {
     "description": "Blocked screen body for denied or restricted access"
   },
+  "permissionBlockedBodyAppPermissions": "WakeTok needs access to your photos and videos to work. In Settings, tap Permissions and allow access.",
+  "@permissionBlockedBodyAppPermissions": {
+    "description": "Blocked screen body when Settings requires an extra Permissions step"
+  },
   "permissionOpenSettings": "Open Settings",
   "@permissionOpenSettings": {
     "description": "Button that opens the iOS Settings app"

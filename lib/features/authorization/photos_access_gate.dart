@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/access_scope_resume_check.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/features/authorization/permission_blocked_page.dart';
@@ -42,6 +43,9 @@ class _PhotosAccessGateState extends ConsumerState<PhotosAccessGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      unawaited(ref.read(accessScopeResumeCheckProvider).recordOnPaused());
+    }
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshAfterResume());
     }
@@ -54,12 +58,16 @@ class _PhotosAccessGateState extends ConsumerState<PhotosAccessGate>
     }
     // Cap 14.6: do not publish `.limited` from currentStatus while the first
     // grant picker is still up — that starts an empty All resolve too early.
-    if (!ref
+    final requestInFlight = ref
         .read(photosAuthorizationProvider.notifier)
-        .isRequestAccessInFlight) {
+        .isRequestAccessInFlight;
+    if (!requestInFlight) {
       ref.invalidate(photosAuthorizationProvider);
     }
     ref.invalidate(libraryTotalsProvider);
+    if (!requestInFlight) {
+      await ref.read(accessScopeResumeCheckProvider).compareAfterResume();
+    }
   }
 
   @override

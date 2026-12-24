@@ -159,6 +159,12 @@ abstract class AppLocalizations {
   /// **'WakeTok needs access to your photos and videos to work. You can turn it on in Settings.'**
   String get permissionBlockedBody;
 
+  /// Blocked screen body when Settings requires an extra Permissions step
+  ///
+  /// In en, this message translates to:
+  /// **'WakeTok needs access to your photos and videos to work. In Settings, tap Permissions and allow access.'**
+  String get permissionBlockedBodyAppPermissions;
+
   /// Button that opens the iOS Settings app
   ///
   /// In en, this message translates to:
