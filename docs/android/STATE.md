@@ -14,17 +14,22 @@
 - Feature scope: iOS behaviour at `c5406d5`, with the differences in ADR-A001.
 - Architecture: Flutter interface and shared Dart rules, Kotlin media layer,
   Pigeon in between (ADR-A002).
-- Application id: `com.dennycgan.waketok`.
+- Application id: `com.dennycgan.waketok`; debug builds add `.debug` and
+  profile builds add `.profile`.
+- SDK levels: minSdk 29. compileSdk and targetSdk follow Flutter, which sets
+  both to 36 in 3.41.9.
+- Release packaging fails until the owner adds release signing (Cap A9).
 - Test devices: Device-B (Android 11, first priority) and Device-A
   (Android 10).
-- Native Android code: none yet. `android/` is the generated Flutter scaffold,
-  so the app cannot get past the photo permission check.
+- Native Android code: none yet. `android/` is the generated Flutter scaffold
+  with the A0.1 build settings, so the app cannot get past the photo
+  permission check.
 - Test baseline at `c5406d5`: full `flutter test`, 1385 passed, 0 failed.
 - Distribution: signed APK on GitHub Releases.
 
 ## Capability Roadmap (top to bottom = execution order)
-- [ ] Cap A0: Build settings, guards, CI and read-only device survey
-      <-- YOU ARE HERE (not started; waiting for owner confirmation)
+- [~] Cap A0: Build settings, guards, CI and read-only device survey
+      <-- YOU ARE HERE
 - [ ] Cap A1: Proof of concept for playback, swiping, moving and deleting
       (separate branch, not merged)
 - [ ] Cap A2: Contracts, capabilities, permissions, All / Photos / Videos
@@ -37,11 +42,27 @@
 - [ ] Cap A9: Signed release
 
 ## Phase Roadmap (active capability only)
-None. Cap A0 phases are added after the owner approves its design.
+Cap A0: owner-approved phases. Each code phase is a work commit, then a docs
+commit after the owner accepts it. ADR-A003 is written in A0.5.
+Legend: [x] done  [~] in progress  [ ] todo
+
+- [x] A0.1 Build settings: minSdk 29, separate debug and profile application
+      ids, backup and device transfer off, release packaging blocked without
+      release signing. Work: `3c894d9`
+- [ ] A0.2 Android guards and CI: package, device-model, dependency and
+      manifest guards, a release manifest check, and a workflow that runs on
+      pushes to `android`
+- [ ] A0.3 Shared guard: a test that stops new platform checks in
+      `lib/features/` (small pull request to `main`)
+- [ ] A0.4 Read-only device survey of Device-A and Device-B; only summary
+      figures are published
+- [ ] A0.5 Close-out: debug build installed on both devices, sample list for
+      Cap A1, ADR-A003 and the PHASE_HISTORY entry
 
 ## Now working on
-- Goal: none. Preparation documents only.
-- Next step: owner confirms the scope and approves the Cap A0 design.
+- Goal: Cap A0, build settings, guards, CI and read-only device survey.
+- Done: A0.1.
+- Next step: A0.2 Android guards and CI.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart and Swift;
