@@ -69,3 +69,34 @@ tasks.named { it in setOf("packageRelease", "packageReleaseBundle", "signRelease
 flutter {
     source = "../.."
 }
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
+// The guards read these files directly, so Gradle must treat them as inputs.
+// Otherwise a changed manifest could be reported as up to date and not checked.
+tasks.withType<Test>().configureEach {
+    inputs.file("build.gradle.kts")
+    inputs.dir("src")
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+
+// The release manifest guard checks the merged result, including everything
+// that plugins and libraries add. Merging needs no signing.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val merged = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        tasks.withType<Test>().configureEach {
+            inputs.file(merged)
+            jvmArgumentProviders.add(
+                CommandLineArgumentProvider {
+                    listOf("-Dwaketok.releaseManifest=${merged.get().asFile.absolutePath}")
+                },
+            )
+        }
+    }
+}
