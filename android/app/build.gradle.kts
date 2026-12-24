@@ -24,20 +24,47 @@ android {
         applicationId = "com.dennycgan.waketok"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = 29
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
     buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+        // The Flutter plugin copies "profile" from "debug" before the suffix
+        // above is set, so profile needs its own. Without it, a profile build
+        // would take the release application id.
+        getByName("profile") {
+            applicationIdSuffix = ".profile"
         }
     }
 }
+
+// A release package must never be unsigned or signed with the debug key. The
+// check is attached to release packaging only, so debug and profile builds,
+// tests and manifest merging need no signing setup. The owner's signing config
+// is added in Cap A9.
+val releaseSigning = android.buildTypes.getByName("release").signingConfig
+val releaseSigningReady =
+    releaseSigning != null && releaseSigning != android.signingConfigs.getByName("debug")
+
+val checkReleaseSigning = tasks.register("checkReleaseSigning") {
+    val ready = releaseSigningReady
+    doLast {
+        if (!ready) {
+            throw GradleException(
+                "Release signing is not configured. Only the owner builds signed " +
+                    "releases. Use a debug or profile build instead.",
+            )
+        }
+    }
+}
+
+tasks.named { it in setOf("packageRelease", "packageReleaseBundle", "signReleaseBundle") }
+    .configureEach { dependsOn(checkReleaseSigning) }
 
 flutter {
     source = "../.."
