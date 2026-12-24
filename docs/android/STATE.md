@@ -49,9 +49,10 @@ Legend: [x] done  [~] in progress  [ ] todo
 - [x] A0.1 Build settings: minSdk 29, separate debug and profile application
       ids, backup and device transfer off, release packaging blocked without
       release signing. Work: `3c894d9`
-- [ ] A0.2 Android guards and CI: package, device-model, dependency and
-      manifest guards, a release manifest check, and a workflow that runs on
-      pushes to `android`
+- [x] A0.2 Android guards and CI: package, device-model, dependency and
+      manifest guards with failing samples, including a check of the merged
+      release manifest, and a workflow that runs on pushes to `android`.
+      Work: `1683b75`, `ac6287b`
 - [ ] A0.3 Shared guard: a test that stops new platform checks in
       `lib/features/` (small pull request to `main`)
 - [ ] A0.4 Read-only device survey of Device-A and Device-B; only summary
@@ -61,13 +62,17 @@ Legend: [x] done  [~] in progress  [ ] todo
 
 ## Now working on
 - Goal: Cap A0, build settings, guards, CI and read-only device survey.
-- Done: A0.1.
-- Next step: A0.2 Android guards and CI.
+- Done: A0.1, A0.2.
+- Next step: A0.3 shared guard against new platform checks.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart and Swift;
   Kotlin output is added in Cap A2).
 - Architecture tests: `test/architecture/`.
+- Android guards: `android/app/src/test/kotlin/com/dennycgan/waketok/guards/`.
+  Run them with `:app:testDebugUnitTest`.
+- Android CI: `.github/workflows/android.yml` (full `flutter test`, debug APK
+  and guards).
 
 ## Do NOT touch
 - `ios/`, `docs/STATE.md`, `docs/DECISIONS.md` and `docs/PHASE_HISTORY.md`,
