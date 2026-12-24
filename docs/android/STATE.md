@@ -21,11 +21,12 @@
 - Release packaging fails until the owner adds release signing (Cap A9).
 - Test devices: Device-B (Android 11, first priority) and Device-A
   (Android 10).
-- Native Android code: generated Pigeon Kotlin only
-  (`WaketokPlatformApis.g.kt`). There is no Kotlin implementation yet, so
-  the app cannot get past the photo permission check.
+- Native Android code: permission flow and All / Photos / Videos library
+  access are in place. Browse still shows a load failure on every page
+  until Cap A3. Open Settings on the refused page works only from A2.3.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
-  `5610010` and 1398 at `9893e78`, 0 failed.
+  `5610010` and 1398 at `9893e78`, 0 failed. Android unit tests: 76
+  passed, including 50 guards.
 - Distribution: signed APK on GitHub Releases.
 
 ## Capability Roadmap (top to bottom = execution order)
@@ -53,18 +54,18 @@ Cap A2: contracts, capabilities, permissions, All / Photos / Videos.
 Legend: [x] done  [~] in progress  [ ] todo
 - [x] A2.1 Pigeon: generate Kotlin and add the Android platform API —
       work `9893e78`, pull request #5. Mac check is in A2.4.
-- [ ] A2.2 Kotlin: permissions, media library queries and API
-      implementation
+- [x] A2.2 Kotlin: permissions, media library queries and API
+      implementation — work `8cf4b4b`. Device-A and Device-B accepted.
 - [ ] A2.3 Dart: capability injection, authorisation flow and copy
 - [ ] A2.4 Mac check of both shared pull requests, then close-out docs
 
 ## Now working on
 - Goal: Cap A2, contracts, capabilities, permissions and All / Photos / Videos.
 - Done: Cap A0, Cap A1, A2.1 (Pigeon Kotlin output and `AndroidPlatformApi`;
-  `9893e78`, pull request #5). The Mac check of both shared pull requests
-  is in A2.4.
-- Next step: A2.2, Kotlin permissions, media library queries and API
-  implementation.
+  `9893e78`, pull request #5), A2.2 (permissions and All / Photos / Videos;
+  `8cf4b4b`; Device-A and Device-B accepted). The Mac check of both shared
+  pull requests is in A2.4.
+- Next step: A2.3, Dart capability injection, authorisation flow and copy.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -74,6 +75,9 @@ Legend: [x] done  [~] in progress  [ ] todo
 - Architecture tests: `test/architecture/`.
 - Android guards: `android/app/src/test/kotlin/com/dennycgan/waketok/guards/`.
   Run them with `:app:testDebugUnitTest`.
+- Kotlin host: `android/app/src/main/kotlin/com/dennycgan/waketok/host/`.
+- Kotlin permission: `android/app/src/main/kotlin/com/dennycgan/waketok/permission/`.
+- Kotlin library: `android/app/src/main/kotlin/com/dennycgan/waketok/library/`.
 - Android CI: `.github/workflows/android.yml` (full `flutter test`, debug APK
   and guards).
 - Device survey: `docs/android/device-survey.md`.
