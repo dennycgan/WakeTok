@@ -21,11 +21,11 @@
 - Release packaging fails until the owner adds release signing (Cap A9).
 - Test devices: Device-B (Android 11, first priority) and Device-A
   (Android 10).
-- Native Android code: none yet. `android/` is the generated Flutter scaffold
-  with the A0.1 build settings, so the app cannot get past the photo
-  permission check.
-- Test baseline: full `flutter test`, 1385 passed at `c5406d5` and 1396 at
-  `5610010`, 0 failed.
+- Native Android code: generated Pigeon Kotlin only
+  (`WaketokPlatformApis.g.kt`). There is no Kotlin implementation yet, so
+  the app cannot get past the photo permission check.
+- Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
+  `5610010` and 1398 at `9893e78`, 0 failed.
 - Distribution: signed APK on GitHub Releases.
 
 ## Capability Roadmap (top to bottom = execution order)
@@ -49,17 +49,28 @@
 - [ ] Cap A9: Signed release
 
 ## Phase Roadmap (active capability only)
-Cap A2: phases not planned yet. The owner approves the design first.
+Cap A2: contracts, capabilities, permissions, All / Photos / Videos.
 Legend: [x] done  [~] in progress  [ ] todo
+- [x] A2.1 Pigeon: generate Kotlin and add the Android platform API —
+      work `9893e78`, pull request #5. Mac check is in A2.4.
+- [ ] A2.2 Kotlin: permissions, media library queries and API
+      implementation
+- [ ] A2.3 Dart: capability injection, authorisation flow and copy
+- [ ] A2.4 Mac check of both shared pull requests, then close-out docs
 
 ## Now working on
 - Goal: Cap A2, contracts, capabilities, permissions and All / Photos / Videos.
-- Done: Cap A0, Cap A1.
-- Next step: design for Cap A2, for the owner's approval.
+- Done: Cap A0, Cap A1, A2.1 (Pigeon Kotlin output and `AndroidPlatformApi`;
+  `9893e78`, pull request #5). The Mac check of both shared pull requests
+  is in A2.4.
+- Next step: A2.2, Kotlin permissions, media library queries and API
+  implementation.
 
 ## Contract pointers
-- Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart and Swift;
-  Kotlin output is added in Cap A2).
+- Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
+  and Kotlin). Kotlin output:
+  `android/app/src/main/kotlin/com/dennycgan/waketok/generated/WaketokPlatformApis.g.kt`.
+  Commit the Dart, Swift and Kotlin outputs together.
 - Architecture tests: `test/architecture/`.
 - Android guards: `android/app/src/test/kotlin/com/dennycgan/waketok/guards/`.
   Run them with `:app:testDebugUnitTest`.
