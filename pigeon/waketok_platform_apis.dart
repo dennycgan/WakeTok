@@ -3,6 +3,9 @@
 /// PhotoLibraryApi + PlaybackApi + LivePhotoApi (Cap 9). ClipExportApi is
 /// deferred. Spike contracts under pigeon/spikes/ are reference-only — never
 /// copy here.
+///
+/// AndroidPlatformApi is Android-only. This file also generates Kotlin to
+/// android/app/src/main/kotlin/com/dennycgan/waketok/generated/.
 library;
 
 import 'package:pigeon/pigeon.dart';
@@ -11,6 +14,9 @@ import 'package:pigeon/pigeon.dart';
   PigeonOptions(
     dartOut: 'lib/platform/generated/waketok_platform_apis.g.dart',
     swiftOut: 'ios/Runner/Platform/Generated/WaketokPlatformApis.g.swift',
+    kotlinOut:
+        'android/app/src/main/kotlin/com/dennycgan/waketok/generated/WaketokPlatformApis.g.kt',
+    kotlinOptions: KotlinOptions(package: 'com.dennycgan.waketok.generated'),
     dartPackageName: 'waketok',
   ),
 )
@@ -801,4 +807,13 @@ abstract class LivePhotoFlutterApi {
   /// sent for a play already ended by [LivePhotoApi.stopPlayback] /
   /// [LivePhotoApi.cancel] or superseded by a new start / surface.
   void onLivePhotoPlaybackEnded(String assetIdentifier);
+}
+
+/// Android-only operations (ADR-A002, recorded on the `android` branch in
+/// docs/android/DECISIONS.md). iOS generates this protocol but does not
+/// implement or register it.
+@HostApi()
+abstract class AndroidPlatformApi {
+  /// Opens the system settings page of this app.
+  void openAppSettings();
 }

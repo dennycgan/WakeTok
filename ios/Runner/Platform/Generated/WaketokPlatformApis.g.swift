@@ -2927,3 +2927,35 @@ class LivePhotoFlutterApi: LivePhotoFlutterApiProtocol {
     }
   }
 }
+/// Android-only operations (ADR-A002, recorded on the `android` branch in
+/// docs/android/DECISIONS.md). iOS generates this protocol but does not
+/// implement or register it.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol AndroidPlatformApi {
+  /// Opens the system settings page of this app.
+  func openAppSettings() throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class AndroidPlatformApiSetup {
+  static var codec: FlutterStandardMessageCodec { WaketokPlatformApisPigeonCodec.shared }
+  /// Sets up an instance of `AndroidPlatformApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: AndroidPlatformApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    /// Opens the system settings page of this app.
+    let openAppSettingsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.waketok.AndroidPlatformApi.openAppSettings\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openAppSettingsChannel.setMessageHandler { _, reply in
+        do {
+          try api.openAppSettings()
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      openAppSettingsChannel.setMessageHandler(nil)
+    }
+  }
+}
