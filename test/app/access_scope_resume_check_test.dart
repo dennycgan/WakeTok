@@ -26,6 +26,7 @@ import 'package:waketok/features/library_smoke/live_photo_providers.dart';
 import 'package:waketok/features/library_smoke/playback_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
 import 'package:waketok/features/main_browse/main_browse_providers.dart';
+import 'package:waketok/features/main_browse/main_browse_shell_page.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 
 import '../domain/library/fake_waketok_album_store.dart';
@@ -399,25 +400,89 @@ void main() {
   );
 
   testWidgets(
-    'android resume still restarts once if the app pauses again within 300ms',
+    'android resume still restarts once if the app pauses again before compare finishes',
     (tester) async {
-      final repo = ControllablePhotosAuthorizationRepository(
-        PhotosAccess.limited,
-      );
+      final repo = _HoldingCurrentStatusRepository(PhotosAccess.limited);
       final sources = sourcesWith(const ['a1']);
       await pumpGate(tester, repo: repo, sources: sources);
       final before = roundEpochOf(tester);
 
       await sendPaused(tester);
       sources.allIds = const ['a1', 'a2'];
+      repo.holdNextCurrentStatus();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(repo.currentStatusHeld, isTrue);
+      expect(roundEpochOf(tester), before);
+
       await sendPaused(tester);
+      repo.releaseCurrentStatus();
+      await pumpFrames(tester);
       await sendResumed(tester);
 
       expect(roundEpochOf(tester), before + 1);
+    },
+  );
+
+  testWidgets(
+    'android capabilities leave the refused page on resume without waiting 300ms',
+    (tester) async {
+      final repo = ControllablePhotosAuthorizationRepository(PhotosAccess.denied);
+      final sources = sourcesWith(const ['a1']);
+      await pumpGate(
+        tester,
+        repo: repo,
+        sources: sources,
+        capabilities: PlatformCapabilities.android,
+      );
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+      expect(find.text(l10n.permissionBlockedTitleDenied), findsOneWidget);
+
+      await sendPaused(tester);
+      repo.status = PhotosAccess.full;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(MainBrowseShellPage), findsOneWidget);
+      expect(find.text(l10n.permissionBlockedTitleDenied), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'default capabilities keep the refused page until the 300ms resume wait ends',
+    (tester) async {
+      final repo = ControllablePhotosAuthorizationRepository(PhotosAccess.denied);
+      final sources = sourcesWith(const ['a1']);
+      await pumpGate(
+        tester,
+        repo: repo,
+        sources: sources,
+        capabilities: null,
+      );
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+      expect(find.text(l10n.permissionBlockedTitleDenied), findsOneWidget);
+
+      await sendPaused(tester);
+      repo.status = PhotosAccess.full;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 299));
+
+      expect(find.text(l10n.permissionBlockedTitleDenied), findsOneWidget);
+      expect(find.byType(MainBrowseShellPage), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(MainBrowseShellPage), findsOneWidget);
+      expect(find.text(l10n.permissionBlockedTitleDenied), findsNothing);
     },
   );
 }

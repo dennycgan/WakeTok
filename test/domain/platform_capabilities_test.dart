@@ -21,6 +21,10 @@ void main() {
       capabilities.hasLeftSwipeAddToAlbum,
       PlatformCapabilities.ios.hasLeftSwipeAddToAlbum,
     );
+    expect(
+      capabilities.accessStatusMayLagOnResume,
+      PlatformCapabilities.ios.accessStatusMayLagOnResume,
+    );
   });
 
   test('ios and android capability fields', () {
@@ -28,6 +32,7 @@ void main() {
     expect(PlatformCapabilities.ios.settingsRequiresAppPermissionsStep, isFalse);
     expect(PlatformCapabilities.ios.accessScopeMayChangeWhileRunning, isFalse);
     expect(PlatformCapabilities.ios.hasLeftSwipeAddToAlbum, isTrue);
+    expect(PlatformCapabilities.ios.accessStatusMayLagOnResume, isTrue);
 
     expect(PlatformCapabilities.android.followsSystemLocale, isFalse);
     expect(
@@ -39,5 +44,6 @@ void main() {
       isTrue,
     );
     expect(PlatformCapabilities.android.hasLeftSwipeAddToAlbum, isFalse);
+    expect(PlatformCapabilities.android.accessStatusMayLagOnResume, isFalse);
   });
 }

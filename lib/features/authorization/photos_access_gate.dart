@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/access_scope_resume_check.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/features/authorization/permission_blocked_page.dart';
@@ -52,7 +53,9 @@ class _PhotosAccessGateState extends ConsumerState<PhotosAccessGate>
   }
 
   Future<void> _refreshAfterResume() async {
-    await Future<void>.delayed(_resumeRefreshDelay);
+    if (ref.read(platformCapabilitiesProvider).accessStatusMayLagOnResume) {
+      await Future<void>.delayed(_resumeRefreshDelay);
+    }
     if (!mounted) {
       return;
     }

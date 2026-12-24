@@ -7,6 +7,7 @@ class PlatformCapabilities {
     required this.settingsRequiresAppPermissionsStep,
     required this.accessScopeMayChangeWhileRunning,
     required this.hasLeftSwipeAddToAlbum,
+    required this.accessStatusMayLagOnResume,
   });
 
   /// iOS defaults. Unoverridden providers keep today's behaviour.
@@ -15,6 +16,7 @@ class PlatformCapabilities {
     settingsRequiresAppPermissionsStep: false,
     accessScopeMayChangeWhileRunning: false,
     hasLeftSwipeAddToAlbum: true,
+    accessStatusMayLagOnResume: true,
   );
 
   /// Android values for Cap A2.
@@ -23,6 +25,7 @@ class PlatformCapabilities {
     settingsRequiresAppPermissionsStep: true,
     accessScopeMayChangeWhileRunning: true,
     hasLeftSwipeAddToAlbum: false,
+    accessStatusMayLagOnResume: false,
   );
 
   /// When true, the UI follows the device language. When false, it stays English.
@@ -36,4 +39,7 @@ class PlatformCapabilities {
 
   /// When true, a left swipe can add the current item to the WakeTok album.
   final bool hasLeftSwipeAddToAlbum;
+
+  /// When true, Photos access can still be stale briefly after returning to the foreground.
+  final bool accessStatusMayLagOnResume;
 }
