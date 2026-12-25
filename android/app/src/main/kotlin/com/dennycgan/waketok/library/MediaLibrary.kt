@@ -33,6 +33,9 @@ class MediaLibrary(
 
     fun listVideos(): List<LibraryAsset> = sortLibraryAssets(queryAssets(false, true))
 
+    fun videoUri(id: MediaId): Uri =
+        ContentUris.withAppendedId(collectionUri(id.volumeName, isVideo = true), id.id)
+
     fun exists(id: MediaId): Boolean {
         val volumes = volumeNames()
         if (id.volumeName !in volumes) {

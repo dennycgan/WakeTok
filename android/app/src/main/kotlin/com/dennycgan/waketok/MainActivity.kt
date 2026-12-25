@@ -15,7 +15,17 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         hostBindings?.unregister(flutterEngine.dartExecutor.binaryMessenger)
-        hostBindings = HostBindings.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        hostBindings = HostBindings.register(this, flutterEngine.dartExecutor.binaryMessenger, flutterEngine.renderer)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        hostBindings?.playbackLifecycle(true)
+    }
+
+    override fun onStop() {
+        hostBindings?.playbackLifecycle(false)
+        super.onStop()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
