@@ -131,8 +131,9 @@
 
 ## ADR-A002: Android architecture and technology stack
 
-- Status: Proposed
-- Commit/PR anchor: to be filled when the Cap A2 code lands
+- Status: Accepted (2026-12-25)
+- Commit/PR anchor: `9893e78` (pull request #5), `8cf4b4b`, `47536f1` and
+  `292d8b0` (pull request #6)
 - Plain summary (owner reads this):
   Android reuses the Flutter interface and all product rules. Only the native
   media layer is new, written in Kotlin. Differences between the platforms are
@@ -339,3 +340,78 @@
     Cap A3 must avoid this in production code.
   - Photos were shown as thumbnails only. Sharp photos belong to Cap A3.
   - Android 12 and later were not tested.
+
+---
+
+## ADR-A005: Photo access, library order and platform capabilities on Android
+
+- Status: Accepted (2026-12-25)
+- Commit/PR anchor: `9893e78` (contract, pull request #5), `8cf4b4b` (Kotlin),
+  `47536f1` and `292d8b0` (shared Dart, pull request #6)
+- Plain summary (owner reads this):
+  WakeTok can ask for photo access on Android and always leaves a way forward
+  after a refusal. All, Photos and Videos match the phone's media library,
+  newest first. If the user changes access in system settings and returns,
+  the feed follows. Nothing changes on iOS.
+- Context / what problem forced this:
+  Android does not say whether a permission was never requested or can no
+  longer be requested. Most photos on the test devices have no capture time.
+  The shared code assumes iOS rules for language, settings and returning from
+  system settings.
+- Decision (what was chosen):
+  1. **Access states.** No new enum values. Full access is `authorized`.
+     Only photos or only videos (from Android 13), or selected items only
+     (from Android 14), is `limited`. `restricted` is never reported.
+  2. **Refusal.** While the system can still show its dialog, the request page
+     stays. When it cannot, the refused page opens and leads to the app's
+     system settings. Kotlin keeps one flag, "a request finished without
+     access", and clears it as soon as access is seen. Access itself is never
+     stored; it is checked every time.
+  3. **Permissions declared.** `READ_EXTERNAL_STORAGE` (to API 32),
+     `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` and
+     `READ_MEDIA_VISUAL_USER_SELECTED`. The other permissions in ADR-A002 wait
+     for Cap A5.
+  4. **Library contents.** Photos and videos on every external storage volume,
+     without pending items and, from Android 11, without trashed items. Totals,
+     lists and existence checks share one filter. A failed query is an error,
+     never an empty library. Without access every library call reports
+     `unauthorized`.
+  5. **Order.** Newest first by the time in ADR-A001 Decision 10. Items without
+     any valid time come last. Equal times are ordered by volume and id, so the
+     order is stable. Sorting is done in Kotlin memory, not in the query.
+  6. **Identifiers.** Media is `volume:id` and a folder is `volume:bucket_id`,
+     split at the last colon and never containing `|`. The volume is part of
+     the identifier because queries and content addresses need it.
+  7. **Capabilities.** `lib/main.dart` checks the platform once and injects
+     values and implementations. The defaults are the iOS values. A Cap adds a
+     capability only when it uses it.
+  8. **Returning from system settings.** Differs from ADR-058 Decision 4 and
+     ADR-059 Decision 4, on Android only. The app records access when it goes
+     to the background, and the visible items when access is partial. If either
+     differs on return, the current round reloads through the existing
+     access-scope authority. Full access is not compared item by item, so new
+     photos do not interrupt browsing. Android also refreshes access at once on
+     return; iOS still waits 300 ms.
+  9. **Contract changes.** The Pigeon source generates Dart, Swift and Kotlin.
+     All three outputs are committed together. The generated Kotlin is on
+     `main`.
+- Rejected alternatives (why not):
+  - Opening the refused page after the first refusal: the system still allows
+    one more request.
+  - Sorting in the MediaStore query: the allowed expressions differ between
+    system versions, and the rule could not be unit tested.
+  - `TargetPlatform.android` as a switch: Flutter tests report Android by
+    default.
+  - Following ADR-058 unchanged: Android can change access without closing the
+    app, so old content would stay on screen.
+  - Reporting which media types are visible: no screen uses it yet.
+- Consequences / constraints accepted:
+  - Closing the system dialog without choosing looks the same as a request the
+    system no longer shows, so it can open the refused page. Settings still
+    works from there.
+  - With only photos or only videos allowed on Android 13, a new item reloads
+    the round on return.
+  - Partial access was checked on an API 37 emulator. Android 13 and 14 are
+    checked in Cap A8.
+  - `listAssetSources` is synchronous in the shared contract. Cap A4 must
+    decide how to list folders without blocking the interface thread.

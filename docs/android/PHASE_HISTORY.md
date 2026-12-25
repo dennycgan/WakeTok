@@ -60,3 +60,29 @@ Report: `docs/android/poc/cap-a1-playback.md`.
 Docs close-out (STATE, PHASE_HISTORY and DECISIONS): this commit.
 Related ADR: ADR-A004 Accepted.
 Known debt during Cap A1: no rows added.
+
+---
+
+## Cap A2 — Contracts, capabilities, permissions, All / Photos / Videos — completed 2026-12-25
+
+Contract: Android can complete photo access and read the correct All, Photos
+and Videos counts. Platform differences are injected at app start. Pictures
+and playback are not included.
+Legend: [x] done  [~] in progress  [ ] todo
+
+- [x] A2.1 Pigeon: generate Kotlin and add the Android platform API —
+      work `9893e78`, pull request #5.
+- [x] A2.2 Kotlin: permissions, media library queries and API
+      implementation — work `8cf4b4b`. Device-A and Device-B accepted.
+- [x] A2.3 Dart: capability injection, authorisation flow and copy —
+      work `47536f1` and `292d8b0`, pull request #6. Device-A and
+      Device-B accepted.
+- [x] A2.4 Mac check of pull request #5 and pull request #6 on 2026-12-25:
+      regeneration left no diff, and two iPhones and one Chinese simulator
+      all passed.
+
+Tests at close-out: full `flutter test`, 1424 passed; Android unit tests, 76
+passed.
+Docs close-out (STATE, PHASE_HISTORY and DECISIONS): this commit.
+Related ADR: ADR-A002 and ADR-A005 Accepted.
+Known debt during Cap A2: no rows added.
