@@ -8,6 +8,7 @@ class PlatformCapabilities {
     required this.accessScopeMayChangeWhileRunning,
     required this.hasLeftSwipeAddToAlbum,
     required this.accessStatusMayLagOnResume,
+    this.preservesDelayedReleaseVelocity = false,
   });
 
   /// iOS defaults. Unoverridden providers keep today's behaviour.
@@ -26,6 +27,7 @@ class PlatformCapabilities {
     accessScopeMayChangeWhileRunning: true,
     hasLeftSwipeAddToAlbum: false,
     accessStatusMayLagOnResume: false,
+    preservesDelayedReleaseVelocity: true,
   );
 
   /// When true, the UI follows the device language. When false, it stays English.
@@ -42,4 +44,7 @@ class PlatformCapabilities {
 
   /// When true, Photos access can still be stale briefly after returning to the foreground.
   final bool accessStatusMayLagOnResume;
+
+  /// Preserve recent scroll velocity when the last move precedes a late up.
+  final bool preservesDelayedReleaseVelocity;
 }
