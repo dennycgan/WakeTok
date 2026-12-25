@@ -39,6 +39,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get permissionBlockedBody => 'WakeTok 需要访问你的照片和视频才能正常使用。你可以在设置中开启。';
 
   @override
+  String get permissionBlockedBodyAppPermissions =>
+      'WakeTok needs access to your photos and videos to work. In Settings, tap Permissions and allow access.';
+
+  @override
   String get permissionOpenSettings => '打开设置';
 
   @override
@@ -993,6 +997,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get permissionBlockedBody => 'WakeTok 需要访问你的照片和视频才能正常使用。你可以在设置中开启。';
+
+  @override
+  String get permissionBlockedBodyAppPermissions =>
+      'WakeTok 需要访问你的照片和视频才能正常使用。请在设置中点“权限”并允许访问。';
 
   @override
   String get permissionOpenSettings => '打开设置';

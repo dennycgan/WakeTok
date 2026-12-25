@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/features/authorization/open_app_settings.dart';
@@ -46,7 +47,14 @@ class PermissionBlockedPage extends ConsumerWidget {
                     const SizedBox(height: kPermissionAppNameToHeadlineGap),
                     Text(title, style: style.headline),
                     const SizedBox(height: kPermissionHeadlineToBodyGap),
-                    Text(l10n.permissionBlockedBody, style: style.body),
+                    Text(
+                      ref
+                              .watch(platformCapabilitiesProvider)
+                              .settingsRequiresAppPermissionsStep
+                          ? l10n.permissionBlockedBodyAppPermissions
+                          : l10n.permissionBlockedBody,
+                      style: style.body,
+                    ),
                     const SizedBox(height: kPermissionTextToButtonGap),
                     FilledButton(
                       style: style.button,
