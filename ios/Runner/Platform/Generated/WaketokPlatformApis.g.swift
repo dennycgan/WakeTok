@@ -1187,6 +1187,70 @@ struct AssetFavoriteStatusDto: Hashable, CustomStringConvertible {
   }
 }
 
+/// Android video texture and its display geometry.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct AndroidVideoSurfaceDto: Hashable, CustomStringConvertible {
+  var assetIdentifier: String
+  var textureId: Int64
+  /// Upright dimensions. The display rectangle must not swap these again.
+  var width: Int64
+  var height: Int64
+  var pixelWidthHeightRatio: Double
+  /// Remaining clockwise rotation, or zero when the surface rotates itself.
+  var rotationDegrees: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> AndroidVideoSurfaceDto? {
+    let assetIdentifier = pigeonVar_list[0] as! String
+    let textureId = pigeonVar_list[1] as! Int64
+    let width = pigeonVar_list[2] as! Int64
+    let height = pigeonVar_list[3] as! Int64
+    let pixelWidthHeightRatio = pigeonVar_list[4] as! Double
+    let rotationDegrees = pigeonVar_list[5] as! Int64
+
+    return AndroidVideoSurfaceDto(
+      assetIdentifier: assetIdentifier,
+      textureId: textureId,
+      width: width,
+      height: height,
+      pixelWidthHeightRatio: pixelWidthHeightRatio,
+      rotationDegrees: rotationDegrees
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      assetIdentifier,
+      textureId,
+      width,
+      height,
+      pixelWidthHeightRatio,
+      rotationDegrees,
+    ]
+  }
+  static func == (lhs: AndroidVideoSurfaceDto, rhs: AndroidVideoSurfaceDto) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return WaketokPlatformApisPigeonInternal.deepEquals(lhs.assetIdentifier, rhs.assetIdentifier) && WaketokPlatformApisPigeonInternal.deepEquals(lhs.textureId, rhs.textureId) && WaketokPlatformApisPigeonInternal.deepEquals(lhs.width, rhs.width) && WaketokPlatformApisPigeonInternal.deepEquals(lhs.height, rhs.height) && WaketokPlatformApisPigeonInternal.deepEquals(lhs.pixelWidthHeightRatio, rhs.pixelWidthHeightRatio) && WaketokPlatformApisPigeonInternal.deepEquals(lhs.rotationDegrees, rhs.rotationDegrees)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("AndroidVideoSurfaceDto")
+    WaketokPlatformApisPigeonInternal.deepHash(value: assetIdentifier, hasher: &hasher)
+    WaketokPlatformApisPigeonInternal.deepHash(value: textureId, hasher: &hasher)
+    WaketokPlatformApisPigeonInternal.deepHash(value: width, hasher: &hasher)
+    WaketokPlatformApisPigeonInternal.deepHash(value: height, hasher: &hasher)
+    WaketokPlatformApisPigeonInternal.deepHash(value: pixelWidthHeightRatio, hasher: &hasher)
+    WaketokPlatformApisPigeonInternal.deepHash(value: rotationDegrees, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "AndroidVideoSurfaceDto(assetIdentifier: \(String(describing: assetIdentifier)), textureId: \(String(describing: textureId)), width: \(String(describing: width)), height: \(String(describing: height)), pixelWidthHeightRatio: \(String(describing: pixelWidthHeightRatio)), rotationDegrees: \(String(describing: rotationDegrees)))"
+  }
+}
+
 private class WaketokPlatformApisPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -1274,6 +1338,8 @@ private class WaketokPlatformApisPigeonCodecReader: FlutterStandardReader {
       return AlbumCoverThumbnailDto.fromList(self.readValue() as! [Any?])
     case 154:
       return AssetFavoriteStatusDto.fromList(self.readValue() as! [Any?])
+    case 155:
+      return AndroidVideoSurfaceDto.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -1359,6 +1425,9 @@ private class WaketokPlatformApisPigeonCodecWriter: FlutterStandardWriter {
       super.writeValue(value.toList())
     } else if let value = value as? AssetFavoriteStatusDto {
       super.writeByte(154)
+      super.writeValue(value.toList())
+    } else if let value = value as? AndroidVideoSurfaceDto {
+      super.writeByte(155)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -2956,6 +3025,63 @@ class AndroidPlatformApiSetup {
       }
     } else {
       openAppSettingsChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Android-only playback events from Kotlin to Dart.
+///
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol AndroidPlaybackFlutterApiProtocol {
+  /// A null surface clears the current texture.
+  func onVideoSurfaceChanged(surface surfaceArg: AndroidVideoSurfaceDto?, completion: @escaping (Result<Void, PigeonError>) -> Void)
+  func onPlaybackStoppedBySystem(assetIdentifier assetIdentifierArg: String, completion: @escaping (Result<Void, PigeonError>) -> Void)
+}
+class AndroidPlaybackFlutterApi: AndroidPlaybackFlutterApiProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: WaketokPlatformApisPigeonCodec {
+    return WaketokPlatformApisPigeonCodec.shared
+  }
+  /// A null surface clears the current texture.
+  func onVideoSurfaceChanged(surface surfaceArg: AndroidVideoSurfaceDto?, completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.waketok.AndroidPlaybackFlutterApi.onVideoSurfaceChanged\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage([surfaceArg] as [Any?]) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+  func onPlaybackStoppedBySystem(assetIdentifier assetIdentifierArg: String, completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.waketok.AndroidPlaybackFlutterApi.onPlaybackStoppedBySystem\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage([assetIdentifierArg] as [Any?]) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
     }
   }
 }

@@ -48,6 +48,9 @@ class MainBrowseShellPage extends ConsumerWidget {
     ref.watch(browseAllPrefetchBinderProvider);
 
     final destination = ref.watch(mainBrowseDestinationProvider);
+    final handleSettingsBack =
+        ref.watch(platformCapabilitiesProvider).hasSystemBack &&
+        destination == MainBrowseDestination.settings;
     final immersiveContent = destination != MainBrowseDestination.settings;
     final ambientTheme = Theme.of(context);
 
@@ -89,7 +92,7 @@ class MainBrowseShellPage extends ConsumerWidget {
     // Browse is forced dark, so it overrides the app-root baseline. Keep this
     // region unconditional: wrapping only on Browse would change this slot's
     // widget type and dispose the whole stack on every destination switch.
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    final page = AnnotatedRegion<SystemUiOverlayStyle>(
       key: const Key('mainBrowseStatusBarStyle'),
       value: statusBarStyleFor(
         immersiveContent ? Brightness.dark : ambientTheme.brightness,
@@ -117,6 +120,17 @@ class MainBrowseShellPage extends ConsumerWidget {
           ],
         ),
       ),
+    );
+    return PopScope<void>(
+      canPop: !handleSettingsBack,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && handleSettingsBack) {
+          ref
+              .read(mainBrowseDestinationProvider.notifier)
+              .select(MainBrowseDestination.browse);
+        }
+      },
+      child: page,
     );
   }
 }
