@@ -21,13 +21,15 @@
 - Release packaging fails until the owner adds release signing (Cap A9).
 - Test devices: Device-B (Android 11, first priority) and Device-A
   (Android 10).
-- Native Android code: permission flow and All / Photos / Videos library
-  access are in place. Open Settings on the refused page works. The
-  interface stays English. Left swipe is off. Browse still shows a load
-  failure on every page until Cap A3.
+- Native Android code: permission flow, All / Photos / Videos library
+  access, photos, video covers and media details are in place. Open Settings
+  on the refused page works. The interface stays English. Left swipe is off.
+  Back in Browse moves the app to the background. Videos show their cover and
+  then a failure message until A3.3.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
-  `5610010`, 1398 at `9893e78` and 1424 at `292d8b0`, 0 failed. Android
-  unit tests: 76 passed, including 50 guards.
+  `5610010`, 1398 at `9893e78`, 1424 at `292d8b0` and 1448 at `d2dce4c`,
+  0 failed. Android unit tests: 100 passed at `1051d68`, including 50 guards.
+- Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
 ## Capability Roadmap (top to bottom = execution order)
@@ -53,13 +55,56 @@
 - [ ] Cap A9: Signed release
 
 ## Phase Roadmap (active capability only)
-Cap A3: browse, playback and gestures. Not planned yet.
+Cap A3: browse, playback and gestures on Device-A and Device-B.
+Legend: [x] done  [~] in progress  [ ] todo
+
+The phases run in this order, one at a time. Each one ends with a code
+review, the owner's check on the phones where it applies, passing CI and an
+update of this file.
+
+- [x] A3.1 Photos, media details and Back — work `1051d68`. Previews, sharp
+      photos, moving GIFs, video covers, date and file size. Device-A and
+      Device-B accepted.
+- [x] A3.1b Swipe velocity (shared) — work `d2dce4c`, pull request #7. Quick
+      swipes no longer snap back when the phone reports the lift late.
+      Device-A and Device-B accepted. Mac check is in A3.5.
+- [ ] A3.2 Video surface and contract (shared, own pull request)
+      - Scope: Android-only Pigeon callbacks for the video surface and for
+        playback stopped by the system; an injected video surface with
+        magnification; Back in Settings returns to Browse; Back in the order
+        half-sheet means Cancel.
+      - Done when: existing tests pass unchanged, new tests cover the surface,
+        magnification and Back, and iOS behaviour stays the same.
+- [ ] A3.3 Playback core
+      - Scope: `media3-exoplayer` 1.11.2, one player on its own thread, first
+        frame, rotation, loop, errors, background and return, screen kept on
+        while playing.
+      - Done when: about 50 videos on each phone show no black frame, wrong
+        picture or leftover sound; first frame p90 is below 500 ms on internal
+        storage; changing the surface blocks the interface thread for at most
+        16 ms on Device-A over at least 40 changes; the log has no uncaught
+        `PlaybackApi` error.
+- [ ] A3.4 Controls and sound
+      - Scope: scrubbing with preview frames, Mute, audio focus, unplugged
+        headphones and short interruptions.
+      - Done when: scrubbing is accurate, both Mute states are checked against
+        another app playing music, and one tap resumes after headphones are
+        unplugged.
+- [ ] A3.5 Acceptance and close-out
+      - Scope: the full Cap A3 checklist on both phones; a read-only check of
+        the videos that cannot play, such as WMV, with a recommendation for
+        the owner; the Mac check of the shared pull requests; ADR-A006 and
+        PHASE_HISTORY.
+      - Done when: the owner accepts the Cap and Cap A3 is marked done.
 
 ## Now working on
 - Goal: Cap A3, browse, playback and gestures.
-- Done: Cap A0, Cap A1 and Cap A2 (contracts, capabilities, permissions and
-  All / Photos / Videos; PHASE_HISTORY).
-- Next step: Cap A3 design.
+- Done: A3.1 (`1051d68`) and A3.1b (`d2dce4c`, pull request #7), both accepted
+  on Device-A and Device-B.
+- Next step: A3.2, video surface and contract. The Mac does not change Pigeon
+  until A3.2 is merged into `main`.
+- Related decisions: ADR-A004 (playback) and ADR-A005 (capabilities). ADR-A006
+  is written in A3.5.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -78,6 +123,10 @@ Cap A3: browse, playback and gestures. Not planned yet.
   ADR-A005.
 - Kotlin library: `android/app/src/main/kotlin/com/dennycgan/waketok/library/`.
   ADR-A005.
+- Kotlin images: `android/app/src/main/kotlin/com/dennycgan/waketok/image/`
+  (previews, sharp photos and temporary files).
+- Late release velocity: `lib/core/gestures/delayed_release_scroll_behavior.dart`,
+  switched by `preservesDelayedReleaseVelocity` in the platform capabilities.
 - Android CI: `.github/workflows/android.yml` (full `flutter test`, debug APK
   and guards).
 - Device survey: `docs/android/device-survey.md`.
