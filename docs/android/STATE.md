@@ -22,15 +22,20 @@
 - Test devices: Device-B (Android 11, first priority) and Device-A
   (Android 10).
 - Native Android code: permission flow, All / Photos / Videos library
-  access, photos, video covers and media details are in place. Open Settings
-  on the refused page works. The interface stays English. Left swipe is off.
+  access, photos, video covers, video playback and media details are in
+  place. Open Settings on the refused page works. The interface stays
+  English. Left swipe is off.
   Back in Browse moves the app to the background, Back in Settings returns to
-  Browse, and Back in the order half-sheet means Cancel. Videos show their
-  cover and then a failure message until A3.3.
+  Browse, and Back in the order half-sheet means Cancel. Scrubbing has no
+  preview frame, and sound mixes with other apps, until A3.4.
+- Videos that cannot play: the nine WMV files on Device-B fail with
+  `unsupportedMedia`, because the player does not read that container. They
+  show the message with Retry. Most have no cover, probably because the
+  system gives no thumbnail. Follow-up is in A3.5.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c` and
-  1458 at `19e0133`, 0 failed. Android unit tests: 100 passed at `1051d68`,
-  including 50 guards.
+  1458 at `19e0133`, 0 failed. Android unit tests: 100 passed at `1051d68`
+  and 119 at `a23f8b8`, including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -75,19 +80,18 @@ update of this file.
       magnification, a play button after the system stops playback, and Back
       in Settings and the order half-sheet. The phone check of Back is in
       A3.3. Mac check is in A3.5.
-- [ ] A3.3 Playback core
-      - Scope: `media3-exoplayer` 1.11.2, one player on its own thread, first
-        frame, rotation, loop, errors, background and return, screen kept on
-        while playing.
-      - Done when: about 50 videos on each phone show no black frame, wrong
-        picture or leftover sound; first frame p90 is below 500 ms on internal
-        storage; changing the surface blocks the interface thread for at most
-        16 ms on Device-A over at least 40 changes; the log has no uncaught
-        `PlaybackApi` error; Back in Settings and the order half-sheet works on
-        both phones.
+- [x] A3.3 Playback core — work `a23f8b8`. One player on its own thread, a
+      new texture for each video, first frame, rotation, loop, errors and
+      recovery, background and return, screen kept on while playing, basic
+      seek and Mute. Accepted on Device-A and Device-B with a profile build.
+      First frame p90 on internal storage: 441 ms on Device-A (75 videos) and
+      174 ms on Device-B (105 videos). SD card: 485 ms (30 videos). Longest
+      time on the interface thread for one load: 8.9 ms on Device-A over 81
+      loads. No crash and no uncaught `PlaybackApi` error.
 - [ ] A3.4 Controls and sound
-      - Scope: scrubbing with preview frames, Mute, audio focus, unplugged
-        headphones and short interruptions.
+      - Scope: scrubbing with preview frames, Mute together with other apps,
+        audio focus, unplugged headphones and short interruptions. Basic seek
+        and Mute are already in place.
       - Done when: scrubbing is accurate, both Mute states are checked against
         another app playing music, and one tap resumes after headphones are
         unplugged.
@@ -101,8 +105,9 @@ update of this file.
 ## Now working on
 - Goal: Cap A3, browse, playback and gestures.
 - Done: A3.1 (`1051d68`) and A3.1b (`d2dce4c`, pull request #7), both accepted
-  on Device-A and Device-B; A3.2 (`19e0133`, pull request #8).
-- Next step: A3.3, playback core.
+  on Device-A and Device-B; A3.2 (`19e0133`, pull request #8);
+  A3.3 (`a23f8b8`), accepted on both phones.
+- Next step: A3.4, controls and sound.
 - Related decisions: ADR-A004 (playback) and ADR-A005 (capabilities). ADR-A006
   is written in A3.5.
 
@@ -125,6 +130,10 @@ update of this file.
   ADR-A005.
 - Kotlin images: `android/app/src/main/kotlin/com/dennycgan/waketok/image/`
   (previews, sharp photos and temporary files).
+- Kotlin playback: `android/app/src/main/kotlin/com/dennycgan/waketok/playback/`
+  (`PlaybackSession` holds the state on the interface thread, `VideoPlayer`
+  runs the player on its own thread). Log tag `WakeTokPlayback`, one line for
+  each load.
 - Video surface: `lib/app/android_video_surface.dart`, injected through
   `lib/app/video_surface_providers.dart`; events arrive in
   `lib/platform/android_playback_gateway.dart` from `AndroidPlaybackFlutterApi`.
