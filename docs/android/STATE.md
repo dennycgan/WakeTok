@@ -24,11 +24,13 @@
 - Native Android code: permission flow, All / Photos / Videos library
   access, photos, video covers and media details are in place. Open Settings
   on the refused page works. The interface stays English. Left swipe is off.
-  Back in Browse moves the app to the background. Videos show their cover and
-  then a failure message until A3.3.
+  Back in Browse moves the app to the background, Back in Settings returns to
+  Browse, and Back in the order half-sheet means Cancel. Videos show their
+  cover and then a failure message until A3.3.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
-  `5610010`, 1398 at `9893e78`, 1424 at `292d8b0` and 1448 at `d2dce4c`,
-  0 failed. Android unit tests: 100 passed at `1051d68`, including 50 guards.
+  `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c` and
+  1458 at `19e0133`, 0 failed. Android unit tests: 100 passed at `1051d68`,
+  including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -68,13 +70,11 @@ update of this file.
 - [x] A3.1b Swipe velocity (shared) — work `d2dce4c`, pull request #7. Quick
       swipes no longer snap back when the phone reports the lift late.
       Device-A and Device-B accepted. Mac check is in A3.5.
-- [ ] A3.2 Video surface and contract (shared, own pull request)
-      - Scope: Android-only Pigeon callbacks for the video surface and for
-        playback stopped by the system; an injected video surface with
-        magnification; Back in Settings returns to Browse; Back in the order
-        half-sheet means Cancel.
-      - Done when: existing tests pass unchanged, new tests cover the surface,
-        magnification and Back, and iOS behaviour stays the same.
+- [x] A3.2 Video surface and contract (shared) — work `19e0133`, pull request
+      #8. Android-only Pigeon callbacks, an injected video surface with
+      magnification, a play button after the system stops playback, and Back
+      in Settings and the order half-sheet. The phone check of Back is in
+      A3.3. Mac check is in A3.5.
 - [ ] A3.3 Playback core
       - Scope: `media3-exoplayer` 1.11.2, one player on its own thread, first
         frame, rotation, loop, errors, background and return, screen kept on
@@ -83,7 +83,8 @@ update of this file.
         picture or leftover sound; first frame p90 is below 500 ms on internal
         storage; changing the surface blocks the interface thread for at most
         16 ms on Device-A over at least 40 changes; the log has no uncaught
-        `PlaybackApi` error.
+        `PlaybackApi` error; Back in Settings and the order half-sheet works on
+        both phones.
 - [ ] A3.4 Controls and sound
       - Scope: scrubbing with preview frames, Mute, audio focus, unplugged
         headphones and short interruptions.
@@ -100,9 +101,8 @@ update of this file.
 ## Now working on
 - Goal: Cap A3, browse, playback and gestures.
 - Done: A3.1 (`1051d68`) and A3.1b (`d2dce4c`, pull request #7), both accepted
-  on Device-A and Device-B.
-- Next step: A3.2, video surface and contract. The Mac does not change Pigeon
-  until A3.2 is merged into `main`.
+  on Device-A and Device-B; A3.2 (`19e0133`, pull request #8).
+- Next step: A3.3, playback core.
 - Related decisions: ADR-A004 (playback) and ADR-A005 (capabilities). ADR-A006
   is written in A3.5.
 
@@ -125,6 +125,9 @@ update of this file.
   ADR-A005.
 - Kotlin images: `android/app/src/main/kotlin/com/dennycgan/waketok/image/`
   (previews, sharp photos and temporary files).
+- Video surface: `lib/app/android_video_surface.dart`, injected through
+  `lib/app/video_surface_providers.dart`; events arrive in
+  `lib/platform/android_playback_gateway.dart` from `AndroidPlaybackFlutterApi`.
 - Late release velocity: `lib/core/gestures/delayed_release_scroll_behavior.dart`,
   switched by `preservesDelayedReleaseVelocity` in the platform capabilities.
 - Android CI: `.github/workflows/android.yml` (full `flutter test`, debug APK
