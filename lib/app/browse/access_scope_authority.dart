@@ -20,6 +20,9 @@ import 'package:waketok/features/main_browse/main_browse_providers.dart';
 /// - Out of Cap 28.5: user changes Photos access in **iOS Settings** then
 ///   resumes the app — existing [PhotosAccessGate] auth refresh path only;
 ///   do **not** mark dirty here.
+/// - Android exception: returning from system Settings may call
+///   [notifyAccessScopePossiblyChanged] when access scope changed. That path
+///   still must not call [BrowseSessionNotifier.restartSession] directly.
 /// - Debt **421** Limited manage UI must call through
 ///   [PhotosAuthorizationNotifier.presentLimitedLibraryPicker] (or this
 ///   API directly after dismiss) — do not invent a parallel restart path.

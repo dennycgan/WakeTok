@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:waketok/app/cap19_left_swipe_providers.dart';
 import 'package:waketok/app/cap30_first_launch_guide_providers.dart';
 import 'package:waketok/app/mute_preferences_providers.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/app/saved_pool_providers.dart';
 import 'package:waketok/app/third_party_licenses.dart';
 import 'package:waketok/app/waketok_album_providers.dart';
@@ -20,6 +23,12 @@ import 'package:waketok/data/preferences/cap30_first_launch_guide_preferences_st
 import 'package:waketok/data/preferences/mute_preferences_store.dart';
 import 'package:waketok/data/preferences/new_round_toast_preferences_store.dart';
 import 'package:waketok/data/preferences/waketok_album_preferences_store.dart';
+import 'package:waketok/domain/library/cap19_left_swipe_preferences.dart';
+import 'package:waketok/domain/library/disabled_left_swipe_preferences.dart';
+import 'package:waketok/domain/live_photo/live_photo_repository.dart';
+import 'package:waketok/domain/live_photo/unsupported_live_photo_repository.dart';
+import 'package:waketok/domain/platform/platform_capabilities.dart';
+import 'package:waketok/features/authorization/open_app_settings.dart';
 import 'package:waketok/features/authorization/photos_access_gate.dart';
 import 'package:waketok/features/authorization/photos_authorization_notifier.dart';
 import 'package:waketok/features/library_smoke/album_cover_providers.dart';
@@ -34,6 +43,7 @@ import 'package:waketok/features/library_smoke/playback_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 import 'package:waketok/l10n/locale_resolution.dart';
+import 'package:waketok/platform/android_platform_gateway.dart';
 import 'package:waketok/platform/live_photo_gateway.dart';
 import 'package:waketok/platform/photo_library_gateway.dart';
 import 'package:waketok/platform/playback_gateway.dart';
@@ -53,11 +63,16 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
   ]);
+  final isAndroid = Platform.isAndroid;
   final gateway = PhotoLibraryGateway();
   final playback = PlaybackGateway();
-  final livePhoto = LivePhotoGateway();
+  final LivePhotoRepository livePhoto = isAndroid
+      ? const UnsupportedLivePhotoRepository()
+      : LivePhotoGateway();
   final wakeTokAlbumStore = WakeTokAlbumPreferencesStore();
-  final cap19LeftSwipePreferences = Cap19LeftSwipePreferencesStore();
+  final Cap19LeftSwipePreferences cap19LeftSwipePreferences = isAndroid
+      ? const DisabledLeftSwipePreferences()
+      : Cap19LeftSwipePreferencesStore();
   final cap30FirstLaunchGuidePreferences =
       Cap30FirstLaunchGuidePreferencesStore();
   final newRoundToastPreferences = NewRoundToastPreferencesStore();
@@ -104,6 +119,14 @@ Future<void> main() async {
         presentationMetadataRepositoryProvider.overrideWithValue(gateway),
         playbackRepositoryProvider.overrideWithValue(playback),
         livePhotoRepositoryProvider.overrideWithValue(livePhoto),
+        if (isAndroid) ...[
+          platformCapabilitiesProvider.overrideWithValue(
+            PlatformCapabilities.android,
+          ),
+          openAppSettingsProvider.overrideWithValue(
+            AndroidPlatformGateway().openAppSettings,
+          ),
+        ],
       ],
       child: const WakeTokApp(),
     ),
@@ -111,18 +134,24 @@ Future<void> main() async {
 }
 
 /// Root app: l10n + theme (ADR-U / ADR-009) + Riverpod (ADR-010).
-class WakeTokApp extends StatelessWidget {
+class WakeTokApp extends ConsumerWidget {
   const WakeTokApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final followsSystemLocale = ref
+        .watch(platformCapabilitiesProvider)
+        .followsSystemLocale;
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      localeListResolutionCallback: (locales, supportedLocales) {
-        return resolveAppLocale(locales);
-      },
+      locale: followsSystemLocale ? null : const Locale('en'),
+      localeListResolutionCallback: followsSystemLocale
+          ? (locales, supportedLocales) {
+              return resolveAppLocale(locales);
+            }
+          : null,
       theme: waketokTheme(Brightness.light),
       darkTheme: waketokTheme(Brightness.dark),
       themeMode: ThemeMode.system,

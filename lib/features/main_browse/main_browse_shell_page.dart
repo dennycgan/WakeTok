@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/core/theme/status_bar_style.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
@@ -377,13 +378,13 @@ class _OrderActionCell extends StatelessWidget {
   }
 }
 
-class _SettingsStubPane extends StatelessWidget {
+class _SettingsStubPane extends ConsumerWidget {
   const _SettingsStubPane({required this.access});
 
   final PhotosAccess access;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final tokens = Theme.of(context).extension<WakeTokTokens>()!;
 
@@ -398,8 +399,12 @@ class _SettingsStubPane extends StatelessWidget {
           // ListView children — do not unwrap SafeArea (29.1 / 29.2 exit).
           const PhotosAccessSettingsSection(),
           const SizedBox(height: kSettingsSectionGap),
-          const Cap19GesturesSettingsSection(),
-          const SizedBox(height: kSettingsSectionGap),
+          if (ref
+              .watch(platformCapabilitiesProvider)
+              .hasLeftSwipeAddToAlbum) ...[
+            const Cap19GesturesSettingsSection(),
+            const SizedBox(height: kSettingsSectionGap),
+          ],
           const BrowseDisplaySettingsSection(),
           const SizedBox(height: kSettingsSectionGap),
           const BrowseNotificationsSettingsSection(),

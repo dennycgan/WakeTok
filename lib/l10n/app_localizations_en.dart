@@ -43,6 +43,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'WakeTok needs access to your photos and videos to work. You can turn it on in Settings.';
 
   @override
+  String get permissionBlockedBodyAppPermissions =>
+      'WakeTok needs access to your photos and videos to work. In Settings, tap Permissions and allow access.';
+
+  @override
   String get permissionOpenSettings => 'Open Settings';
 
   @override
