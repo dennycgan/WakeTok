@@ -14,6 +14,7 @@ import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/app/saved_pool_providers.dart';
 import 'package:waketok/app/third_party_licenses.dart';
 import 'package:waketok/app/waketok_album_providers.dart';
+import 'package:waketok/core/gestures/delayed_release_scroll_behavior.dart';
 import 'package:waketok/core/theme/app_text_baseline.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/data/local/drift_saved_pool_repository.dart';
@@ -139,10 +140,12 @@ class WakeTokApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final followsSystemLocale = ref
-        .watch(platformCapabilitiesProvider)
-        .followsSystemLocale;
+    final capabilities = ref.watch(platformCapabilitiesProvider);
+    final followsSystemLocale = capabilities.followsSystemLocale;
     return MaterialApp(
+      scrollBehavior: capabilities.preservesDelayedReleaseVelocity
+          ? const DelayedReleaseScrollBehavior()
+          : null,
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
