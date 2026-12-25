@@ -1,34 +1,67 @@
 package com.dennycgan.waketok.host
 
+import android.os.CancellationSignal
 import com.dennycgan.waketok.MediaId
 import com.dennycgan.waketok.generated.AssetAvailabilityDto
 import com.dennycgan.waketok.generated.AssetSourceAvailabilityDto
 import com.dennycgan.waketok.generated.AssetSourceDto
 import com.dennycgan.waketok.generated.AssetSourceKind
 import com.dennycgan.waketok.generated.AuthStatus
+import com.dennycgan.waketok.generated.DisplayAssetDto
+import com.dennycgan.waketok.generated.FileSizeSemantics
 import com.dennycgan.waketok.generated.LibraryAssetDto
 import com.dennycgan.waketok.generated.LibraryPageDto
 import com.dennycgan.waketok.generated.LibraryTotalsDto
 import com.dennycgan.waketok.generated.MediaKind
 import com.dennycgan.waketok.generated.PhotoLibraryApi
+import com.dennycgan.waketok.generated.PlayableVideoDto
+import com.dennycgan.waketok.generated.PresentationFileSizeDto
+import com.dennycgan.waketok.generated.PresentationMetadataDto
 import com.dennycgan.waketok.generated.ResolvedSourceDto
 import com.dennycgan.waketok.generated.SourceReferenceDto
+import com.dennycgan.waketok.image.DisplayImages
+import com.dennycgan.waketok.image.ImageFiles
+import com.dennycgan.waketok.image.PixelSize
+import com.dennycgan.waketok.image.PreviewSource
+import com.dennycgan.waketok.image.RenderedImage
 import com.dennycgan.waketok.library.LibraryAsset
 import com.dennycgan.waketok.library.LibraryUnauthorizedException
+import com.dennycgan.waketok.library.MediaDetails
 import com.dennycgan.waketok.library.MediaLibrary
 import com.dennycgan.waketok.permission.LibraryAccess
 import com.dennycgan.waketok.permission.PermissionController
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class PhotoLibraryHost(
+internal class PhotoLibraryHost(
     private val permission: PermissionController,
     private val library: MediaLibrary,
     private val scope: CoroutineScope,
+    private val images: DisplayImages,
+    private val screenBounds: () -> PixelSize,
 ) : PhotoLibraryApi {
+    private val previews = imageRequests(images.files.previews)
+    private val displays = imageRequests(images.files.displays)
+    private val playable = AssetRequests<PlayableVideoDto>(scope, replaceSameAsset = false)
+    private val metadata = AssetRequests<PresentationMetadataDto>(scope, replaceSameAsset = false)
+    private val sizes = AssetRequests<PresentationFileSizeDto>(scope, replaceSameAsset = false)
+
+    fun cancelAssetRequests() {
+        previews.cancelAll()
+        displays.cancelAll()
+        playable.cancelAll()
+        metadata.cancelAll()
+        sizes.cancelAll()
+    }
+
     override fun authorizationStatus(): AuthStatus = mapAuth(permission.currentAccess())
 
     override fun requestAuthorization(callback: (Result<AuthStatus>) -> Unit) {
@@ -152,45 +185,73 @@ class PhotoLibraryHost(
 
     override fun requestDisplayAsset(
         assetIdentifier: String,
-        callback: (Result<com.dennycgan.waketok.generated.DisplayAssetDto>) -> Unit,
+        callback: (Result<DisplayAssetDto>) -> Unit,
     ) {
-        failUnavailable("requestDisplayAsset", callback)
+        val bounds = screenBounds()
+        displays.load(assetIdentifier, callback) { asset, _ ->
+            if (asset.isVideo) throw flutterError(WireNames.UNSUPPORTED_MEDIA, "Not a photo")
+            images.display(asset.uri, asset.mimeType, bounds).toDto(assetIdentifier, asset)
+        }
     }
 
-    override fun cancelDisplayAsset(assetIdentifier: String) = Unit
+    override fun cancelDisplayAsset(assetIdentifier: String) = displays.cancel(assetIdentifier)
 
     override fun requestPlayableVideo(
         assetIdentifier: String,
-        callback: (Result<com.dennycgan.waketok.generated.PlayableVideoDto>) -> Unit,
+        callback: (Result<PlayableVideoDto>) -> Unit,
     ) {
-        failUnavailable("requestPlayableVideo", callback)
+        playable.load(assetIdentifier, callback) { asset, _ ->
+            if (!asset.isVideo) throw flutterError(WireNames.UNSUPPORTED_MEDIA, "Not a video")
+            PlayableVideoDto(assetIdentifier, asset.durationMs?.div(1000.0))
+        }
     }
 
     override fun cancelPlayableVideo(assetIdentifier: String) = Unit
 
     override fun requestPreview(
         assetIdentifier: String,
-        callback: (Result<com.dennycgan.waketok.generated.DisplayAssetDto>) -> Unit,
+        callback: (Result<DisplayAssetDto>) -> Unit,
     ) {
-        failUnavailable("requestPreview", callback)
+        previews.load(assetIdentifier, callback) { asset, signal ->
+            val source = PreviewSource(asset.uri, asset.isVideo, asset.width, asset.height, asset.orientation)
+            images.preview(source, signal).toDto(assetIdentifier, asset)
+        }
     }
 
-    override fun cancelPreview(assetIdentifier: String) = Unit
+    override fun cancelPreview(assetIdentifier: String) = previews.cancel(assetIdentifier)
 
-    override fun releasePreview(assetIdentifier: String) = Unit
+    override fun releasePreview(assetIdentifier: String) {
+        previews.cancel(assetIdentifier)
+        images.files.previews.release(assetIdentifier)
+    }
 
     override fun requestPresentationMetadata(
         assetIdentifier: String,
-        callback: (Result<com.dennycgan.waketok.generated.PresentationMetadataDto>) -> Unit,
+        callback: (Result<PresentationMetadataDto>) -> Unit,
     ) {
-        failUnavailable("requestPresentationMetadata", callback)
+        metadata.load(assetIdentifier, callback) { asset, _ ->
+            PresentationMetadataDto(
+                assetIdentifier = assetIdentifier,
+                mediaKind = asset.kind,
+                creationDateMs = asset.timeMs,
+                isAnimated = !asset.isVideo &&
+                    images.isAnimated(asset.uri, asset.mimeType, currentCoroutineContext().job),
+            )
+        }
     }
 
     override fun requestPresentationFileSize(
         assetIdentifier: String,
-        callback: (Result<com.dennycgan.waketok.generated.PresentationFileSizeDto>) -> Unit,
+        callback: (Result<PresentationFileSizeDto>) -> Unit,
     ) {
-        failUnavailable("requestPresentationFileSize", callback)
+        sizes.load(assetIdentifier, callback) { asset, _ ->
+            val semantics = when {
+                asset.sizeBytes == null -> null
+                asset.isVideo -> FileSizeSemantics.LOCAL_VIDEO_URL
+                else -> FileSizeSemantics.CURRENT_IMAGE_REPRESENTATION
+            }
+            PresentationFileSizeDto(assetIdentifier, asset.sizeBytes, semantics)
+        }
     }
 
     override fun requestPresentationFileName(
@@ -261,6 +322,39 @@ class PhotoLibraryHost(
     override fun presentShareSheet(assetIdentifier: String, callback: (Result<Unit>) -> Unit) {
         failUnavailable("presentShareSheet", callback)
     }
+
+    private fun imageRequests(files: ImageFiles) = AssetRequests<DisplayAssetDto>(
+        scope,
+        publish = { id, dto -> files.publish(id, File(dto.localFilePath)) },
+        discard = { dto -> files.discard(File(dto.localFilePath)) },
+    )
+
+    private fun <T : Any> AssetRequests<T>.load(
+        id: String,
+        callback: (Result<T>) -> Unit,
+        read: suspend (MediaDetails, CancellationSignal) -> T,
+    ) {
+        val signal = CancellationSignal()
+        val stop = { Dispatchers.IO.asExecutor().execute { signal.cancel() } }
+        start(id, callback, stop) {
+            requireLibraryAccess()
+            val asset = MediaId.parse(id)?.let { library.details(it, signal) }
+                ?: throw flutterError(WireNames.ASSET_UNAVAILABLE, "Asset not found")
+            currentCoroutineContext().ensureActive()
+            read(asset, signal)
+        }
+    }
+
+    private val MediaDetails.kind: MediaKind
+        get() = if (isVideo) MediaKind.VIDEO else MediaKind.IMAGE
+
+    private fun RenderedImage.toDto(id: String, asset: MediaDetails) = DisplayAssetDto(
+        assetIdentifier = id,
+        mediaKind = asset.kind,
+        localFilePath = file.absolutePath,
+        pixelWidth = size.width.toLong(),
+        pixelHeight = size.height.toLong(),
+    )
 
     private fun requireLibraryAccess() {
         if (!permission.hasLibraryAccess()) {

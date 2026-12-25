@@ -7,6 +7,9 @@ package com.dennycgan.waketok.host
 internal object WireNames {
     const val UNAUTHORIZED = "unauthorized"
     const val ASSET_UNAVAILABLE = "assetUnavailable"
+    const val UNSUPPORTED_MEDIA = "unsupportedMedia"
+    const val INSUFFICIENT_STORAGE = "insufficientStorage"
+    const val OPERATION_CANCELLED = "operationCancelled"
     const val ALBUM_UNAVAILABLE = "albumUnavailable"
     const val UNKNOWN = "unknown"
 

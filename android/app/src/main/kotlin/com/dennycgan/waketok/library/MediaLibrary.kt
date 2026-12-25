@@ -1,10 +1,12 @@
 package com.dennycgan.waketok.library
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.provider.MediaStore
 import com.dennycgan.waketok.MediaId
 
@@ -37,6 +39,42 @@ class MediaLibrary(
             return false
         }
         return existsIn(id, isVideo = false) || existsIn(id, isVideo = true)
+    }
+
+    internal fun details(id: MediaId, signal: CancellationSignal): MediaDetails? {
+        if (id.volumeName !in volumeNames()) return null
+        val type = MediaStore.Files.FileColumns.MEDIA_TYPE
+        query(
+            MediaStore.Files.getContentUri(id.volumeName),
+            DETAIL_PROJECTION,
+            "${MediaStore.MediaColumns._ID}=? AND $type IN (?,?) AND (${LibraryQuery.selection(sdkInt)})",
+            arrayOf(
+                id.id.toString(),
+                MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
+            ),
+            signal,
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            fun number(column: String) = longOrNull(cursor, cursor.getColumnIndex(column))
+            val isVideo = cursor.getInt(cursor.getColumnIndexOrThrow(type)) ==
+                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+            return MediaDetails(
+                uri = ContentUris.withAppendedId(collectionUri(id.volumeName, isVideo), id.id),
+                isVideo = isVideo,
+                timeMs = mediaTimeMs(
+                    number(MediaStore.MediaColumns.DATE_TAKEN),
+                    number(MediaStore.MediaColumns.DATE_MODIFIED),
+                    number(MediaStore.MediaColumns.DATE_ADDED),
+                ),
+                sizeBytes = number(MediaStore.MediaColumns.SIZE)?.takeIf { it > 0 },
+                durationMs = number(MediaStore.MediaColumns.DURATION)?.takeIf { it >= 0 },
+                width = number(MediaStore.MediaColumns.WIDTH)?.toInt(),
+                height = number(MediaStore.MediaColumns.HEIGHT)?.toInt(),
+                orientation = number(MediaStore.MediaColumns.ORIENTATION)?.toInt(),
+                mimeType = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)),
+            )
+        }
     }
 
     private fun queryAssets(
@@ -111,10 +149,11 @@ class MediaLibrary(
         projection: Array<String>,
         selection: String,
         selectionArgs: Array<String>?,
+        signal: CancellationSignal? = null,
     ): Cursor {
         val cursor =
             try {
-                resolver.query(uri, projection, selection, selectionArgs, null)
+                resolver.query(uri, projection, selection, selectionArgs, null, signal)
             } catch (_: SecurityException) {
                 throw LibraryUnauthorizedException()
             }
@@ -155,6 +194,16 @@ class MediaLibrary(
                 MediaStore.MediaColumns.DATE_TAKEN,
                 MediaStore.MediaColumns.DATE_MODIFIED,
                 MediaStore.MediaColumns.DATE_ADDED,
+            )
+        private val DETAIL_PROJECTION =
+            ASSET_PROJECTION + arrayOf(
+                MediaStore.Files.FileColumns.MEDIA_TYPE,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DURATION,
+                MediaStore.MediaColumns.WIDTH,
+                MediaStore.MediaColumns.HEIGHT,
+                MediaStore.MediaColumns.ORIENTATION,
+                MediaStore.MediaColumns.MIME_TYPE,
             )
     }
 }
