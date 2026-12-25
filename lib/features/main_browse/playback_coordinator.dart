@@ -19,14 +19,20 @@ import 'package:waketok/features/main_browse/playback_activation_source.dart';
 /// leave-time latch (runtime snapshot) — ADR-023 D6 only covers a still-
 /// pooled same-asset player, not durable playhead after eviction.
 class PlaybackCoordinator extends ChangeNotifier {
-  PlaybackCoordinator({required PlaybackRepository playback})
+  PlaybackCoordinator({
+    required PlaybackRepository playback,
+    Stream<String> systemStops = const Stream.empty(),
+  })
       : _playback = playback {
     _runtimeSub = _playback.runtimeEvents.listen(_onRuntimeEvent);
+    _systemStopSub = systemStops.listen(_onSystemStop);
   }
 
   final PlaybackRepository _playback;
   Future<void> _chain = Future<void>.value();
   StreamSubscription<PlaybackRuntimeEvent>? _runtimeSub;
+  late final StreamSubscription<String> _systemStopSub;
+  bool _disposed = false;
 
   String? _lastIntentSyncAssetId;
   int? _lastIntentSyncDisplayGeneration;
@@ -66,6 +72,8 @@ class PlaybackCoordinator extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    unawaited(_systemStopSub.cancel());
     unawaited(_runtimeSub?.cancel());
     _runtimeSub = null;
     super.dispose();
@@ -390,6 +398,16 @@ class PlaybackCoordinator extends ChangeNotifier {
   /// L1→L2 become-current under the cover cannot re-arm nav activation.
   Future<void> onBrowseCoverOpened() {
     return _enqueue(() async {
+      _setUserIntentWantsPlay(false);
+      await _playback.pause();
+    });
+  }
+
+  Future<void> _onSystemStop(String assetIdentifier) {
+    return _enqueue(() async {
+      if (_disposed || assetIdentifier != _lastIntentSyncAssetId) {
+        return;
+      }
       _setUserIntentWantsPlay(false);
       await _playback.pause();
     });

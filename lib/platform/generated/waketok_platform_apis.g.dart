@@ -1275,6 +1275,79 @@ class AssetFavoriteStatusDto {
   }
 }
 
+/// Android video texture and its display geometry.
+class AndroidVideoSurfaceDto {
+  AndroidVideoSurfaceDto({
+    required this.assetIdentifier,
+    required this.textureId,
+    required this.width,
+    required this.height,
+    required this.pixelWidthHeightRatio,
+    required this.rotationDegrees,
+  });
+
+  String assetIdentifier;
+
+  int textureId;
+
+  /// Upright dimensions. The display rectangle must not swap these again.
+  int width;
+
+  int height;
+
+  double pixelWidthHeightRatio;
+
+  /// Remaining clockwise rotation, or zero when the surface rotates itself.
+  int rotationDegrees;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      assetIdentifier,
+      textureId,
+      width,
+      height,
+      pixelWidthHeightRatio,
+      rotationDegrees,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidVideoSurfaceDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidVideoSurfaceDto(
+      assetIdentifier: result[0]! as String,
+      textureId: result[1]! as int,
+      width: result[2]! as int,
+      height: result[3]! as int,
+      pixelWidthHeightRatio: result[4]! as double,
+      rotationDegrees: result[5]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidVideoSurfaceDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(assetIdentifier, other.assetIdentifier) && _deepEquals(textureId, other.textureId) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(pixelWidthHeightRatio, other.pixelWidthHeightRatio) && _deepEquals(rotationDegrees, other.rotationDegrees);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidVideoSurfaceDto(assetIdentifier: $assetIdentifier, textureId: $textureId, width: $width, height: $height, pixelWidthHeightRatio: $pixelWidthHeightRatio, rotationDegrees: $rotationDegrees)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -1361,6 +1434,9 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is AssetFavoriteStatusDto) {
       buffer.putUint8(154);
       writeValue(buffer, value.encode());
+    }    else if (value is AndroidVideoSurfaceDto) {
+      buffer.putUint8(155);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -1429,6 +1505,8 @@ class _PigeonCodec extends StandardMessageCodec {
         return AlbumCoverThumbnailDto.decode(readValue(buffer)!);
       case 154:
         return AssetFavoriteStatusDto.decode(readValue(buffer)!);
+      case 155:
+        return AndroidVideoSurfaceDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -2941,5 +3019,61 @@ class AndroidPlatformApi {
         isNullValid: true,
     )
     ;
+  }
+}
+
+/// Android-only playback events from Kotlin to Dart.
+abstract class AndroidPlaybackFlutterApi {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  /// A null surface clears the current texture.
+  void onVideoSurfaceChanged(AndroidVideoSurfaceDto? surface);
+
+  void onPlaybackStoppedBySystem(String assetIdentifier);
+
+  static void setUp(AndroidPlaybackFlutterApi? api, {BinaryMessenger? binaryMessenger, String messageChannelSuffix = '',}) {
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.waketok.AndroidPlaybackFlutterApi.onVideoSurfaceChanged$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final AndroidVideoSurfaceDto? arg_surface = args[0] as AndroidVideoSurfaceDto?;
+          try {
+            api.onVideoSurfaceChanged(arg_surface);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.waketok.AndroidPlaybackFlutterApi.onPlaybackStoppedBySystem$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_assetIdentifier = args[0]! as String;
+          try {
+            api.onPlaybackStoppedBySystem(arg_assetIdentifier);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/session/order_policy.dart';
@@ -132,8 +133,16 @@ class _OrderControlHalfSheetState extends ConsumerState<OrderControlHalfSheet> {
           color: tokens.onMedia,
         );
 
-    return PopScope(
+    final hasSystemBack = ref.watch(platformCapabilitiesProvider).hasSystemBack;
+    return PopScope<void>(
       canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (hasSystemBack &&
+            !didPop &&
+            (ModalRoute.isCurrentOf(context) ?? false)) {
+          _onCancel();
+        }
+      },
       child: KeyedSubtree(
         key: const Key('orderControlHalfSheet'),
         child: SingleChildScrollView(

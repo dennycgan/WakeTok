@@ -1279,6 +1279,69 @@ data class AssetFavoriteStatusDto (
     return "AssetFavoriteStatusDto(assetIdentifier=$assetIdentifier, isFavorite=$isFavorite)"
   }
 }
+
+/**
+ * Android video texture and its display geometry.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidVideoSurfaceDto (
+  val assetIdentifier: String,
+  val textureId: Long,
+  /** Upright dimensions. The display rectangle must not swap these again. */
+  val width: Long,
+  val height: Long,
+  val pixelWidthHeightRatio: Double,
+  /** Remaining clockwise rotation, or zero when the surface rotates itself. */
+  val rotationDegrees: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidVideoSurfaceDto {
+      val assetIdentifier = pigeonVar_list[0] as String
+      val textureId = pigeonVar_list[1] as Long
+      val width = pigeonVar_list[2] as Long
+      val height = pigeonVar_list[3] as Long
+      val pixelWidthHeightRatio = pigeonVar_list[4] as Double
+      val rotationDegrees = pigeonVar_list[5] as Long
+      return AndroidVideoSurfaceDto(assetIdentifier, textureId, width, height, pixelWidthHeightRatio, rotationDegrees)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      assetIdentifier,
+      textureId,
+      width,
+      height,
+      pixelWidthHeightRatio,
+      rotationDegrees,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidVideoSurfaceDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.assetIdentifier, other.assetIdentifier) && WaketokPlatformApisPigeonUtils.deepEquals(this.textureId, other.textureId) && WaketokPlatformApisPigeonUtils.deepEquals(this.width, other.width) && WaketokPlatformApisPigeonUtils.deepEquals(this.height, other.height) && WaketokPlatformApisPigeonUtils.deepEquals(this.pixelWidthHeightRatio, other.pixelWidthHeightRatio) && WaketokPlatformApisPigeonUtils.deepEquals(this.rotationDegrees, other.rotationDegrees)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.assetIdentifier)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.textureId)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.width)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.height)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.pixelWidthHeightRatio)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.rotationDegrees)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidVideoSurfaceDto(assetIdentifier=$assetIdentifier, textureId=$textureId, width=$width, height=$height, pixelWidthHeightRatio=$pixelWidthHeightRatio, rotationDegrees=$rotationDegrees)"
+  }
+}
 private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -1412,6 +1475,11 @@ private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
           AssetFavoriteStatusDto.fromList(it)
         }
       }
+      155.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidVideoSurfaceDto.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -1519,6 +1587,10 @@ private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
       }
       is AssetFavoriteStatusDto -> {
         stream.write(154)
+        writeValue(stream, value.toList())
+      }
+      is AndroidVideoSurfaceDto -> {
+        stream.write(155)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -3132,6 +3204,54 @@ interface AndroidPlatformApi {
           channel.setMessageHandler(null)
         }
       }
+    }
+  }
+}
+/**
+ * Android-only playback events from Kotlin to Dart.
+ *
+ * Generated class from Pigeon that represents Flutter messages that can be called from Kotlin.
+ */
+class AndroidPlaybackFlutterApi(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by AndroidPlaybackFlutterApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      WaketokPlatformApisPigeonCodec()
+    }
+  }
+  /** A null surface clears the current texture. */
+  fun onVideoSurfaceChanged(surfaceArg: AndroidVideoSurfaceDto?, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.waketok.AndroidPlaybackFlutterApi.onVideoSurfaceChanged$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(surfaceArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(WaketokPlatformApisPigeonUtils.createConnectionError(channelName)))
+      } 
+    }
+  }
+  fun onPlaybackStoppedBySystem(assetIdentifierArg: String, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.waketok.AndroidPlaybackFlutterApi.onPlaybackStoppedBySystem$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(assetIdentifierArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(WaketokPlatformApisPigeonUtils.createConnectionError(channelName)))
+      } 
     }
   }
 }

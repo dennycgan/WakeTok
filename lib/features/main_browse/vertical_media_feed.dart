@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/video_surface_providers.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
 import 'package:waketok/core/errors/app_error.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
@@ -5768,6 +5769,7 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
                 child: VideoMagnificationTransform(
                   apply: false,
                   child: _VideoPage(
+                    surfaceBuilder: ref.watch(videoSurfaceBuilderProvider),
                     assetIdentifier: media.videoAssetId!,
                     guardCovering: ref
                         .read(pvTransitionGuardProvider)
@@ -6721,11 +6723,14 @@ class _LiveBadge extends StatelessWidget {
 
 class _VideoPage extends StatefulWidget {
   const _VideoPage({
+    required this.surfaceBuilder,
     required this.assetIdentifier,
     required this.guardCovering,
     required this.hasPoster,
     required this.onSurfaceReady,
   });
+
+  final VideoSurfaceBuilder? surfaceBuilder;
 
   final String assetIdentifier;
   final bool guardCovering;
@@ -6752,6 +6757,13 @@ class _VideoPageState extends State<_VideoPage> {
 
   @override
   Widget build(BuildContext context) {
+    final surfaceBuilder = widget.surfaceBuilder;
+    if (surfaceBuilder != null) {
+      return KeyedSubtree(
+        key: Key('mainBrowseFeedVideo_${widget.assetIdentifier}'),
+        child: IgnorePointer(child: surfaceBuilder(widget.assetIdentifier)),
+      );
+    }
     // Empty gestureRecognizers (same as library_smoke probe): do NOT use
     // EagerGestureRecognizer — it steals vertical drags and freezes PageView.
     // IgnorePointer keeps platform-view touches from competing with Manual swipe.
