@@ -817,3 +817,35 @@ abstract class AndroidPlatformApi {
   /// Opens the system settings page of this app.
   void openAppSettings();
 }
+
+/// Android video texture and its display geometry.
+class AndroidVideoSurfaceDto {
+  AndroidVideoSurfaceDto({
+    required this.assetIdentifier,
+    required this.textureId,
+    required this.width,
+    required this.height,
+    required this.pixelWidthHeightRatio,
+    required this.rotationDegrees,
+  });
+
+  String assetIdentifier;
+  int textureId;
+
+  /// Upright dimensions. The display rectangle must not swap these again.
+  int width;
+  int height;
+  double pixelWidthHeightRatio;
+
+  /// Remaining clockwise rotation, or zero when the surface rotates itself.
+  int rotationDegrees;
+}
+
+/// Android-only playback events from Kotlin to Dart.
+@FlutterApi()
+abstract class AndroidPlaybackFlutterApi {
+  /// A null surface clears the current texture.
+  void onVideoSurfaceChanged(AndroidVideoSurfaceDto? surface);
+
+  void onPlaybackStoppedBySystem(String assetIdentifier);
+}

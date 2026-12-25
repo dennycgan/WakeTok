@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/android_video_surface.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/app/browse/snapshot_invalidating_album_mutation_repository.dart';
 import 'package:waketok/app/cap19_left_swipe_providers.dart';
@@ -13,6 +14,7 @@ import 'package:waketok/app/new_round_toast_providers.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/app/saved_pool_providers.dart';
 import 'package:waketok/app/third_party_licenses.dart';
+import 'package:waketok/app/video_surface_providers.dart';
 import 'package:waketok/app/waketok_album_providers.dart';
 import 'package:waketok/core/gestures/delayed_release_scroll_behavior.dart';
 import 'package:waketok/core/theme/app_text_baseline.dart';
@@ -45,6 +47,7 @@ import 'package:waketok/features/library_smoke/presentation_providers.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 import 'package:waketok/l10n/locale_resolution.dart';
 import 'package:waketok/platform/android_platform_gateway.dart';
+import 'package:waketok/platform/android_playback_gateway.dart';
 import 'package:waketok/platform/live_photo_gateway.dart';
 import 'package:waketok/platform/photo_library_gateway.dart';
 import 'package:waketok/platform/playback_gateway.dart';
@@ -66,7 +69,8 @@ Future<void> main() async {
   ]);
   final isAndroid = Platform.isAndroid;
   final gateway = PhotoLibraryGateway();
-  final playback = PlaybackGateway();
+  final androidPlayback = isAndroid ? AndroidPlaybackGateway() : null;
+  final playback = androidPlayback ?? PlaybackGateway();
   final LivePhotoRepository livePhoto = isAndroid
       ? const UnsupportedLivePhotoRepository()
       : LivePhotoGateway();
@@ -120,6 +124,18 @@ Future<void> main() async {
         presentationMetadataRepositoryProvider.overrideWithValue(gateway),
         playbackRepositoryProvider.overrideWithValue(playback),
         livePhotoRepositoryProvider.overrideWithValue(livePhoto),
+        if (androidPlayback != null) ...[
+          videoSurfaceBuilderProvider.overrideWithValue(
+            (assetIdentifier) => AndroidVideoSurface(
+              assetIdentifier: assetIdentifier,
+              surface: androidPlayback.surface,
+              magnification: androidPlayback.magnification,
+            ),
+          ),
+          playbackSystemStopsProvider.overrideWithValue(
+            androidPlayback.systemStops,
+          ),
+        ],
         if (isAndroid) ...[
           platformCapabilitiesProvider.overrideWithValue(
             PlatformCapabilities.android,

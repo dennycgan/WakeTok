@@ -9,6 +9,7 @@ class PlatformCapabilities {
     required this.hasLeftSwipeAddToAlbum,
     required this.accessStatusMayLagOnResume,
     this.preservesDelayedReleaseVelocity = false,
+    this.hasSystemBack = false,
   });
 
   /// iOS defaults. Unoverridden providers keep today's behaviour.
@@ -28,6 +29,7 @@ class PlatformCapabilities {
     hasLeftSwipeAddToAlbum: false,
     accessStatusMayLagOnResume: false,
     preservesDelayedReleaseVelocity: true,
+    hasSystemBack: true,
   );
 
   /// When true, the UI follows the device language. When false, it stays English.
@@ -47,4 +49,7 @@ class PlatformCapabilities {
 
   /// Preserve recent scroll velocity when the last move precedes a late up.
   final bool preservesDelayedReleaseVelocity;
+
+  /// Handle system Back in Settings and the order sheet.
+  final bool hasSystemBack;
 }
