@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/video_surface_providers.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/core/errors/app_error.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
@@ -6039,6 +6040,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
             runtimeEvents: playbackRepository.runtimeEvents,
             onScrubComplete: onScrubComplete,
             requestPreview: playbackRepository.requestScrubPreviewFrame,
+            ignoresScrubLiftJitter: ref
+                .watch(platformCapabilitiesProvider)
+                .ignoresScrubLiftJitter,
           ),
         if (coverlessLiveBadgeLabel != null &&
             still == null &&

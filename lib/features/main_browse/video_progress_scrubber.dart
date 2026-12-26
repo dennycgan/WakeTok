@@ -22,6 +22,8 @@ typedef ScrubPreviewRequest =
 /// bubble label second (post-frame), not an unpainted final onUpdate sample.
 /// Cap 19.8: while dragging, solid live ghost (idle played color) under a
 /// translucent brandGold finger-target fill so both stay readable.
+/// A3.4b: with [ignoresScrubLiftJitter], release keeps the second the finger
+/// rested on when lifting only jittered it ([scrubberLiftJitterCommit]).
 ///
 /// Host null / latency gaps show a solid placeholder only — no user-facing
 /// unavailable copy (technical failures are not actionable while scrubbing).
@@ -34,6 +36,8 @@ class VideoProgressScrubber extends StatefulWidget {
     this.onScrubBegin,
     required this.onScrubComplete,
     required this.requestPreview,
+    this.ignoresScrubLiftJitter = false,
+    this.clockMs,
   });
 
   final String assetIdentifier;
@@ -44,6 +48,13 @@ class VideoProgressScrubber extends StatefulWidget {
   final VoidCallback? onScrubBegin;
   final void Function(double positionSeconds) onScrubComplete;
   final ScrubPreviewRequest requestPreview;
+
+  /// Injected capability (ADR-A002). False keeps the Cap 19.8 release rule.
+  final bool ignoresScrubLiftJitter;
+
+  /// Milliseconds clock for lift-jitter timing; tests replace it. Defaults to a
+  /// monotonic stopwatch.
+  final int Function()? clockMs;
 
   @override
   State<VideoProgressScrubber> createState() => _VideoProgressScrubberState();
@@ -203,6 +214,13 @@ class _VideoProgressScrubberState extends State<VideoProgressScrubber> {
   double? _probeLastUpdateLocalX;
   double? _probePrevUpdateRatio;
   double? _probeLastUpdateRatio;
+  /// A3.4b: painted bubble seconds this drag (only with the capability on).
+  List<ScrubPaintedSecond> _paintedSeconds = const [];
+  final Stopwatch _liftClock = Stopwatch()..start();
+
+  int _nowMs() => widget.clockMs?.call() ?? _liftClock.elapsedMilliseconds;
+
+  double? get _fingerLocalX => _probeLastUpdateLocalX ?? _dragAnchorLocalX;
 
   void _onHorizontalDragStart(DragStartDetails details) {
     if (widget.frozen) {
@@ -229,6 +247,7 @@ class _VideoProgressScrubberState extends State<VideoProgressScrubber> {
       _seekProbeBubbleSeconds = null;
       _paintedBubbleSeekSec = null;
       _paintedBubbleFrameScheduled = false;
+      _paintedSeconds = const [];
       _probePrevUpdateLocalX = null;
       _probeLastUpdateLocalX = null;
       _probePrevUpdateRatio = null;
@@ -309,10 +328,20 @@ class _VideoProgressScrubberState extends State<VideoProgressScrubber> {
         : _positionSeconds;
     // Cap 19.8 Bug B: "where we go" = last painted bubble label; fallback when
     // no frame has painted yet this drag.
-    final commitSec = scrubberReleaseCommitSeconds(
+    final paintedRuleSec = scrubberReleaseCommitSeconds(
       paintedBubbleSeekSec: _paintedBubbleSeekSec,
       liveRatioSeekSec: liveRatioSeekSec,
     );
+    // A3.4b: on Android, a lift that only jitters the finger keeps the rest.
+    final lift = widget.ignoresScrubLiftJitter
+        ? scrubberLiftJitterCommit(
+            history: _paintedSeconds,
+            releaseMs: _nowMs(),
+            releaseFingerX: _fingerLocalX,
+            currentRuleSeconds: paintedRuleSec,
+          )
+        : null;
+    final commitSec = lift?.commitSeconds ?? paintedRuleSec;
     final shouldSeek = commitSeek && _dragCommitted;
     final preDragSeconds = _positionSeconds;
     setState(() {
@@ -338,13 +367,14 @@ class _VideoProgressScrubberState extends State<VideoProgressScrubber> {
           'liveRatioSec=${liveRatioSeekSec.toStringAsFixed(0)} '
           'preDragSec=${preDragSeconds.toStringAsFixed(2)}',
         );
-        _logLiftJitterProbe(releaseSeekSec: commitSec);
+        _logLiftJitterProbe(releaseSeekSec: commitSec, lift: lift);
       }
       _dragging = false;
       _dragCommitted = false;
       _dragAnchorLocalX = null;
       _paintedBubbleSeekSec = null;
       _paintedBubbleFrameScheduled = false;
+      _paintedSeconds = const [];
       _previewBytes = null;
       _previewBucketSeconds = null;
       _previewInFlight = false;
@@ -374,6 +404,15 @@ class _VideoProgressScrubberState extends State<VideoProgressScrubber> {
         return;
       }
       _paintedBubbleSeekSec = captured;
+      final fingerX = _fingerLocalX;
+      if (widget.ignoresScrubLiftJitter && fingerX != null) {
+        _paintedSeconds = scrubberRecordPaintedSecond(
+          history: _paintedSeconds,
+          seconds: captured,
+          nowMs: _nowMs(),
+          fingerX: fingerX,
+        );
+      }
     });
   }
 
@@ -382,7 +421,10 @@ class _VideoProgressScrubberState extends State<VideoProgressScrubber> {
   }
 
   /// Cap 19.8: last-two-update finger delta vs linear sec/px (lift-jitter).
-  void _logLiftJitterProbe({required double releaseSeekSec}) {
+  void _logLiftJitterProbe({
+    required double releaseSeekSec,
+    ScrubLiftDecision? lift,
+  }) {
     final duration = _effectiveDuration;
     final hitWidth = _hitWidth;
     final innerWidth = scrubberTrackInnerWidth(hitWidth);
@@ -435,8 +477,16 @@ class _VideoProgressScrubberState extends State<VideoProgressScrubber> {
       'deltaSeekSec=${deltaSeekSec ?? 'na'} '
       'releaseSeekSec=${releaseSeekSec.toStringAsFixed(0)} '
       'lastPreviewBucket=${lastPreviewBucket?.toStringAsFixed(0) ?? 'na'} '
-      'previewInFlight=$_previewInFlight',
+      'previewInFlight=$_previewInFlight'
+      '${lift == null ? '' : _liftProbeSuffix(lift)}',
     );
+  }
+
+  String _liftProbeSuffix(ScrubLiftDecision lift) {
+    return ' restSec=${lift.restSeconds?.toStringAsFixed(0) ?? 'na'} '
+        'restLeftMs=${lift.sinceRestMs ?? 'na'} '
+        'restMovedPx=${lift.movedPx?.toStringAsFixed(2) ?? 'na'} '
+        'restUsed=${lift.usedRest}';
   }
 
   void _logResidentAfterStart({
