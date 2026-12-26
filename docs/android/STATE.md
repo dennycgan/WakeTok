@@ -29,11 +29,12 @@
   Browse, and Back in the order half-sheet means Cancel. Scrubbing shows a
   preview frame. With Mute off, a video with sound stops music from other
   apps; with Mute on, or without an audio track, it does not.
-- Old video formats on Device-B (debt A-001): some WMV files fail with
-  `unsupportedMedia` and show the message with Retry; at least one plays. Two
-  AVI files play in full. One AVI of 1.46 GB stops at 1:27:43 of 1:58:19 while
-  the progress bar goes on. In the owner's check, every WMV and AVI file that
-  the phone's own gallery could play also played in WakeTok. ADR-A008.
+- Old video formats on Device-B (debt A-001): the content decides, not the file
+  name. The nine videos with WMV content fail with `unsupportedMedia` and show
+  the message with Retry. The one video with AVI content (1.46 GB) stops at
+  1:27:43 of 1:58:19 while the progress bar goes on. Files named WMV or AVI that
+  most likely contain MP4 play normally. In the owner's check, every such file
+  that the phone's own gallery could play also played in WakeTok. ADR-A008.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
   1458 at `19e0133` and 1479 at `e03f26e`, 0 failed. Android unit
@@ -184,4 +185,4 @@ update of this file.
 ## Known debt / intentionally deferred
 | ID | Status | Capability | Logged | Item | Reason | Picks it up | Related ADR |
 |---|---|---|---|---|---|---|---|
-| A-001 | Accepted (phase) | Browse and playback | Cap A3 | Old video formats on Device-B. **WMV:** some files do not play. **AVI:** one file of 1.46 GB stops at 1:27:43 of 1:58:19, in playback and previews, while the progress bar goes on; other large AVI files may do the same | No new library for files that the phone's own gallery cannot play either. For AVI, try `Media3Avi` (MIT licence) first | Reopen when: more such files appear, another video stops early, Media3 adds support, a reliable small parser fits the current Media3, or another feature needs FFmpeg | ADR-A008 |
+| A-001 | Accepted (phase) | Browse and playback | Cap A3 | Old video formats on Device-B. **WMV:** the nine videos with WMV content do not play. **AVI:** the one video with AVI content stops at 1:27:43 of 1:58:19, in playback and previews, while the progress bar goes on; other real AVI files with several sections may do the same | No new library for files that the phone's own gallery cannot play either. For AVI, try `Media3Avi` (MIT licence) first | Reopen when: more such files appear, another video stops early, Media3 adds support, a reliable small parser fits the current Media3, or another feature needs FFmpeg | ADR-A008 |

@@ -546,7 +546,8 @@
   This entry collects the playback rules that Cap A3 added and that are not in
   ADR-A004, ADR-A006 or ADR-A007. When Android stops a video, a play button
   appears and one tap resumes. Videos share sound politely with other apps.
-  Some WMV files and one large AVI are known exceptions for now.
+  Files with real WMV content and one real AVI file are known exceptions for
+  now.
 - Context / what problem forced this:
   ADR-A004 settled how video is drawn. Building the real feed raised questions
   that iOS does not have: other apps can take the sound away, a phone can
@@ -585,24 +586,30 @@
   10. **Old video formats (debt A-001).** No new library in this version. The
       files stay in the feed. They are not hidden, not skipped and not refused
       by file name: the player tries every file.
-      - **WMV:** some files do not play and show the message with Retry. At
-        least one plays.
-      - **AVI:** two files play in full. One file of 1.46 GB stops at 1:27:43 of
-        1:58:19, in playback and in previews, while the progress bar goes on.
-        The owner accepts this defect for this version. Media3 1.11.2 reads
-        only the first section of an AVI file, so other large files may stop
-        early too. Whether this file has several sections was not checked.
+      - **Content decides, not the name.** The owner found one file named WMV and
+        two named AVI (4.21 GB and 1.20 GB) that play in full. The media library
+        lists files of exactly these two sizes as MP4, so they are most likely
+        MP4 files with an old file name.
+      - **WMV:** the device survey lists nine videos with WMV content on
+        Device-B. Media3 has no parser for them. They do not play and show the
+        message with Retry.
+      - **AVI:** the survey lists one video with AVI content, of 1.46 GB. It
+        stops at 1:27:43 of 1:58:19, in playback and in previews, while the
+        progress bar goes on. The owner accepts this defect for this version.
+        Most likely the file has several sections, and Media3 1.11.2 reads only
+        the first. The file itself was not inspected.
       - **Comparison:** the owner opened such files in the gallery app of
-        Device-B on 2026-12-27. Every WMV and AVI file that played there also
-        played in WakeTok. The large AVI does not open there.
+        Device-B on 2026-12-27. Every one that played there also played in
+        WakeTok. The WMV files that fail in WakeTok fail there too, and the real
+        AVI file does not open there.
 - Changes to earlier decisions:
   - **ADR-040:** on iOS a system interruption does not change what the user
     wants. Decision 5 above differs, on Android only. Short interruptions are
     not affected.
 - Rejected alternatives (why not):
   - The system `MediaPlayer` for WMV: Android itself ships no parser for this
-    file type. A manufacturer can add one, but WakeTok would then need a second
-    set of playback, sound, seeking and preview code.
+    file type, and the gallery app of Device-B cannot play these files. It would
+    also need a second set of playback, sound, seeking and preview code.
   - LibVLC: the same second set of code, and a larger package. The size was not
     measured.
   - NextLib, which reads files with FFmpeg: it can read WMV and AVI files and
@@ -611,7 +618,7 @@
   - Converting files on the phone: slow, needs space and also needs FFmpeg.
   - Replacing only the AVI parser: `Media3Avi` (MIT licence) supports AVI files
     with several sections and keeps the current player. It is the first thing to
-    try if large AVI files matter more. Not now: only one such file is known,
+    try if real AVI files matter more. Not now: only one such file is known,
     its last change was in July 2025 for Media3 1.7.1, and it was not tested
     with 1.11.2.
 - Consequences / constraints accepted:
