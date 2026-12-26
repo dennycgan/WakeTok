@@ -28,6 +28,13 @@ internal interface PlaybackOutput {
     fun seek(ticket: Long, serial: Long, position: Long)
     fun volume(muted: Boolean)
     fun speed(rate: Float)
+
+    /**
+     * The user's Mute alone, without transition suppression. It decides audio focus and
+     * unplugged headphones; [volume] still receives the combined value (ADR-032).
+     * The production output must override this.
+     */
+    fun userMute(muted: Boolean) {}
 }
 
 internal interface PlaybackEvents {
@@ -54,6 +61,9 @@ internal class PlaybackSession(
         var notified = false
         var wantsPlay = false
         var fromCurrent = false
+        // At most one system-stop notice per play: Dart answers with pause(), which makes
+        // the player report the same focus loss again.
+        var stopNotified = false
     }
 
     private var nextTicket = 0L
@@ -69,6 +79,8 @@ internal class PlaybackSession(
         private set
 
     fun owns(ticket: Long) = current?.ticket == ticket
+
+    val currentAsset: String? get() = current?.asset
 
     fun load(asset: String, index: Long, done: Completion) {
         val old = current
@@ -171,6 +183,7 @@ internal class PlaybackSession(
         if (!foreground) return
         item.wantsPlay = true
         item.fromCurrent = fromCurrent
+        item.stopNotified = false
         when (item.status) {
             Status.READY -> start(item)
             Status.NEEDS_RECOVERY, Status.RECOVERY_FAILED -> recover(item)
@@ -189,6 +202,21 @@ internal class PlaybackSession(
         item.wantsPlay = false
         output.pause(item.ticket)
         emit()
+    }
+
+    /**
+     * The system stopped playback: focus lost to another app, headphones unplugged, or play
+     * refused during a phone call. Also reported while paused or in the background, so a
+     * later return does not resume over the other app. Returns whether Dart was notified.
+     */
+    fun systemStopped(ticket: Long): Boolean {
+        val item = current?.takeIf { it.ticket == ticket } ?: return false
+        if (item.stopNotified) return false
+        item.stopNotified = true
+        item.wantsPlay = false
+        emit()
+        events.systemStop(item.asset)
+        return true
     }
 
     fun lifecycle(started: Boolean) {
@@ -281,9 +309,16 @@ internal class PlaybackSession(
         callback?.invoke(error)
     }
 
+    // Muting silences before focus is released; unmuting takes focus before sound returns.
     fun mute(value: Boolean) {
         muted = value
-        output.volume(muted || suppressed)
+        if (value) {
+            output.volume(true)
+            output.userMute(true)
+        } else {
+            output.userMute(false)
+            output.volume(suppressed)
+        }
     }
 
     fun suppress(value: Boolean) {

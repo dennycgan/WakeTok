@@ -19,6 +19,7 @@ import com.dennycgan.waketok.library.MediaLibrary
 import com.dennycgan.waketok.permission.LibraryAccess
 import com.dennycgan.waketok.permission.PermissionController
 import com.dennycgan.waketok.playback.AndroidPlayback
+import com.dennycgan.waketok.playback.AndroidScrubPreviews
 import com.dennycgan.waketok.playback.Completion
 import com.dennycgan.waketok.playback.Geometry
 import com.dennycgan.waketok.playback.Phase
@@ -30,20 +31,23 @@ import io.flutter.view.TextureRegistry
 
 internal class PlaybackHost(
     private val activity: Activity, messenger: BinaryMessenger, textures: TextureRegistry,
-    permission: PermissionController, library: MediaLibrary,
+    private val permission: PermissionController, private val library: MediaLibrary,
 ) : PlaybackApi, PlaybackEvents {
     private val common = PlaybackFlutterApi(messenger)
     private val android = AndroidPlaybackFlutterApi(messenger)
-    private val engine = AndroidPlayback(activity, textures, this) { raw ->
+    private val engine = AndroidPlayback(activity, textures, this, ::videoSource)
+    private val previews = AndroidScrubPreviews(activity)
+    private val session get() = engine.session
+
+    private fun videoSource(raw: String): VideoSource? {
         when (permission.currentAccess()) {
             LibraryAccess.AUTHORIZED, LibraryAccess.LIMITED -> Unit
             else -> throw SecurityException()
         }
-        MediaId.parse(raw)?.takeIf { it.id >= 0 }?.let {
+        return MediaId.parse(raw)?.takeIf { it.id >= 0 }?.let {
             VideoSource(library.videoUri(it), it.volumeName == MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
     }
-    private val session get() = engine.session
     private var plan: PlaybackPlanDto? = null
     private var keepScreenOn = false
 
@@ -52,8 +56,10 @@ internal class PlaybackHost(
             else Result.failure(flutterError(failure.wire, "Video playback request failed")))
     }
 
-    override fun load(item: PlaybackItemDto, callback: (Result<Unit>) -> Unit) =
+    override fun load(item: PlaybackItemDto, callback: (Result<Unit>) -> Unit) {
+        if (item.assetIdentifier != session.currentAsset) previews.close()
         engine.load(item.assetIdentifier, item.feedIndex, reply(callback))
+    }
 
     override fun play() = session.play(false)
     override fun playFromCurrentPosition() = session.play(true)
@@ -75,14 +81,33 @@ internal class PlaybackHost(
     override fun clearPlaybackPool() {
         plan = null
         session.clear()
+        previews.close()
     }
-    override fun cancelInFlightPrepare(assetIdentifier: String) = session.cancel(assetIdentifier)
+    override fun cancelInFlightPrepare(assetIdentifier: String) {
+        session.cancel(assetIdentifier)
+        if (session.currentAsset == null) previews.close()
+    }
     override fun getPlaybackPoolEpoch() = session.epoch
     override fun notifyDisplaySurfaceReady(assetIdentifier: String) = session.notifySurface(assetIdentifier)
     override fun updateNowPlayingMetadata() = Unit
     override fun setDisplayMagnification(scale: Double, translationX: Double, translationY: Double) = Unit
-    override fun requestScrubPreviewFrame(positionSeconds: Double, callback: (Result<ScrubPreviewFrameDto?>) -> Unit) =
-        callback(Result.success(null))
+    // The system gives no actual time; OPTION_CLOSEST returns the frame at the requested one.
+    override fun requestScrubPreviewFrame(positionSeconds: Double, callback: (Result<ScrubPreviewFrameDto?>) -> Unit) {
+        if (!positionSeconds.isFinite() || positionSeconds < 0) {
+            callback(Result.success(null))
+            return
+        }
+        val source = session.currentAsset?.let {
+            try {
+                videoSource(it)
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
+        previews.request(source?.uri, (positionSeconds * 1000).toLong()) { jpeg ->
+            callback(Result.success(jpeg?.let { ScrubPreviewFrameDto(it, positionSeconds) }))
+        }
+    }
 
     override fun runtime(asset: String?, index: Long, phase: Phase, sample: Sample) {
         val keep = phase == Phase.PLAYING || phase == Phase.WAITING_FOR_MEDIA
@@ -107,6 +132,12 @@ internal class PlaybackHost(
         common.onPlaybackSurfaceReadyForDisplay(PlaybackSurfaceAttachedDto(asset, index, epoch)) {}
 
     override fun systemStop(asset: String) = android.onPlaybackStoppedBySystem(asset) {}
-    fun lifecycle(started: Boolean) = session.lifecycle(started)
-    fun close() = engine.close()
+    fun lifecycle(started: Boolean) {
+        session.lifecycle(started)
+        if (!started) previews.close()
+    }
+    fun close() {
+        previews.dispose()
+        engine.close()
+    }
 }

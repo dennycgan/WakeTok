@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -19,6 +20,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 
+private const val TAG = "WakeTokPlayback"
+
 internal interface PlayerCallbacks {
     fun released(texture: VideoTexture, chargedTo: Long)
     fun ready(ticket: Long, sample: Sample, time: Long)
@@ -28,10 +31,13 @@ internal interface PlayerCallbacks {
     fun decoder(ticket: Long, hardware: Boolean?)
     fun frame(ticket: Long, time: Long)
     fun failure(ticket: Long, error: PlaybackFailure, sample: Sample?, trackCodec: String? = null)
+    fun stoppedBySystem(ticket: Long, cause: StopCause)
 }
 
 @UnstableApi
-internal class VideoPlayer(private val context: Context, private val callbacks: PlayerCallbacks) {
+internal class VideoPlayer(
+    private val context: Context, private val callbacks: PlayerCallbacks, calls: CallState,
+) {
     private val thread = HandlerThread("WakeTokPlayer").apply { start() }
     private val handler = Handler(thread.looper)
     private val outputs = PlayerOutputBinding<ExoPlayer, VideoTexture>(
@@ -51,6 +57,29 @@ internal class VideoPlayer(private val context: Context, private val callbacks: 
     private var seekSerial: Long? = null
     private var seekAcknowledged = false
     private val decoders by lazy { MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos }
+
+    // Player thread only. Uses Media3's own focus and noisy handling.
+    private val audio = AudioSwitch(object : AudioSwitch.Sink {
+        override val playWhenReady get() = player?.playWhenReady == true
+
+        override fun volume(level: Float) {
+            player?.volume = level
+        }
+
+        override fun handleFocus(enabled: Boolean) {
+            val exo = player ?: return
+            exo.setAudioAttributes(AudioAttributes.DEFAULT, enabled)
+            exo.setHandleAudioBecomingNoisy(enabled)
+            Log.i(TAG, "audio focus=${if (enabled) "on" else "off"}")
+        }
+
+        override fun stopForCall() {
+            val exo = player ?: return
+            exo.pause()
+            callbacks.stoppedBySystem(current, StopCause.CALL)
+            callbacks.progress(current, exo.sample())
+        }
+    }, calls)
 
     private val tick = object : Runnable {
         override fun run() {
@@ -100,7 +129,10 @@ internal class VideoPlayer(private val context: Context, private val callbacks: 
         }
     }
 
-    fun bind(ticket: Long, uri: Uri, texture: VideoTexture, position: Long, muted: Boolean, rate: Float) {
+    fun bind(
+        ticket: Long, uri: Uri, texture: VideoTexture, position: Long, muted: Boolean, userMuted: Boolean,
+        rate: Float,
+    ) {
         handler.post {
             if (ticket != current) {
                 callbacks.released(texture, ticket)
@@ -117,7 +149,8 @@ internal class VideoPlayer(private val context: Context, private val callbacks: 
             exo.addListener(active)
             exo.addAnalyticsListener(active)
             try {
-                exo.volume = if (muted) 0f else 1f
+                // Also re-applies the switch when the binding created a new player.
+                audio.attach(muted, userMuted)
                 exo.setPlaybackSpeed(rate)
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build()
@@ -166,6 +199,11 @@ internal class VideoPlayer(private val context: Context, private val callbacks: 
     }
 
     fun play(ticket: Long, rewind: Boolean) = command(ticket) { exo ->
+        if (audio.blockedByCall()) {
+            callbacks.stoppedBySystem(ticket, StopCause.CALL)
+            callbacks.progress(ticket, exo.sample())
+            return@command
+        }
         if (needsRewind(rewind, exo.currentPosition, hasPlayed)) exo.seekTo(0)
         exo.play()
         callbacks.progress(ticket, exo.sample())
@@ -205,7 +243,8 @@ internal class VideoPlayer(private val context: Context, private val callbacks: 
         }
     }
 
-    fun volume(muted: Boolean) { handler.post { player?.volume = if (muted) 0f else 1f } }
+    fun volume(muted: Boolean) { handler.post { audio.silence(muted) } }
+    fun userMute(muted: Boolean) { handler.post { audio.userMute(muted) } }
     fun speed(rate: Float) { handler.post { player?.setPlaybackSpeed(rate) } }
 
     fun close() {
@@ -224,11 +263,13 @@ internal class VideoPlayer(private val context: Context, private val callbacks: 
         var announced = false
             private set
         private var audioDisabled = false
+        private var transientLoss = false
         var trackCodec: String? = null
             private set
 
         override fun onTracksChanged(tracks: Tracks) {
             if (listener !== this) return
+            audio.tracks(tracks.isTypeSelected(C.TRACK_TYPE_AUDIO))
             // Even if no decoder is selected, the extractor can identify a video track.
             val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
             var fallback: String? = null
@@ -262,6 +303,19 @@ internal class VideoPlayer(private val context: Context, private val callbacks: 
             callbacks.progress(ticket, exo.sample())
             handler.removeCallbacks(tick)
             if (exo.isPlaying) handler.postDelayed(tick, 250)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (listener !== this) return
+            systemStopCause(playWhenReady, reason)?.let { callbacks.stoppedBySystem(ticket, it) }
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (listener !== this) return
+            val lost = playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+            if (lost == transientLoss) return
+            transientLoss = lost
+            Log.i(TAG, "audio transient=${if (lost) "start" else "end"}")
         }
 
         override fun onVideoSizeChanged(size: VideoSize) {

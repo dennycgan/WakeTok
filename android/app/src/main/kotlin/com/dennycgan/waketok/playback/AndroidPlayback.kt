@@ -1,12 +1,16 @@
 package com.dennycgan.waketok.playback
 
 import android.content.Context
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import io.flutter.view.TextureRegistry
+
+private const val TAG = "WakeTokPlayback"
 
 internal data class VideoSource(val uri: Uri, val internalStorage: Boolean)
 
@@ -18,12 +22,17 @@ internal class AndroidPlayback(
     private val source: (String) -> VideoSource?,
 ) : PlaybackOutput, PlayerCallbacks {
     private val main = Handler(Looper.getMainLooper())
-    private val worker = VideoPlayer(context.applicationContext, this)
+    private val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
+    // Only the system phone app sets MODE_IN_CALL. Internet calls are not checked, by decision.
+    private val worker = VideoPlayer(context.applicationContext, this) {
+        audioManager?.mode == AudioManager.MODE_IN_CALL
+    }
     private val allocated = mutableSetOf<VideoTexture>()
     private var closed = false
     private var trace: PlaybackLog? = null
     private var loadStart = 0L
     private var muteValue = false
+    private var userMuteValue = false
     private var rateValue = 1f
     private var deferredSeek: Pair<Long, Long>? = null
     private var boundTicket: Long? = null
@@ -98,7 +107,7 @@ internal class AndroidPlayback(
                             return@post
                         }
                         allocated.add(texture)
-                        worker.bind(ticket, video.uri, texture, position, muteValue, rateValue)
+                        worker.bind(ticket, video.uri, texture, position, muteValue, userMuteValue, rateValue)
                         boundTicket = ticket
                         deferredSeek?.let { (serial, target) -> worker.seek(ticket, serial, target) }
                         deferredSeek = null
@@ -125,9 +134,18 @@ internal class AndroidPlayback(
         muteValue = muted
         worker.volume(muted)
     }
+    override fun userMute(muted: Boolean) {
+        userMuteValue = muted
+        worker.userMute(muted)
+    }
     override fun speed(rate: Float) {
         rateValue = rate
         worker.speed(rate)
+    }
+
+    override fun stoppedBySystem(ticket: Long, cause: StopCause) = post(ticket) {
+        val notified = session.systemStopped(ticket)
+        Log.i(TAG, "audio stop=${cause.label} notified=$notified")
     }
 
     override fun released(texture: VideoTexture, chargedTo: Long) = post(chargedTo) {
