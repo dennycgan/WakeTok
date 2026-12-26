@@ -34,8 +34,10 @@
   show the message with Retry. Most have no cover, probably because the
   system gives no thumbnail. Follow-up is in A3.5.
 - Known exception: the one AVI on Device-B (about 1.46 GB, 1:58:19) stops at
-  87:43 while the progress bar goes on. Media3 reads only the first section of
-  a large AVI. The owner decides on it together with WMV in A3.5.
+  87:43 while the progress bar goes on. The AVI parser of Media3 1.11.2 reads
+  only the first section of a file (`AviExtractor`), and the stop fits that.
+  The file itself was not inspected. The owner decides on it together with WMV
+  in A3.5.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
   1458 at `19e0133` and 1479 at `e03f26e`, 0 failed. Android unit
@@ -106,24 +108,25 @@ update of this file.
       is now 6 px, checked by a unit test with the one case that 3 px missed.
       Values and tuning: ADR-A006. Mac check is in A3.5.
 - [x] A3.4c Scrub preview test — no product code. The system frame grabber
-      was slow, and on one video with an edit list it returned a picture
-      2.5 seconds early. A second player with a hardware decoder was faster
-      and used the same timeline as the main player.
+      was slow, and on one video it returned a picture 2.5 seconds early, most
+      likely because of an edit list. A second player that stays open was faster and
+      used the same timeline as the main player.
 - [x] A3.4d Scrub previews from a second player — work `7d3762b`. A second
       ExoPlayer, paused and without sound, supplies the previews with the same
       exact seek as the main player. It opens on the first scrub of a video and
       is released when the video changes or the app leaves the foreground. The
       system frame grabber is no longer used for previews. This differs from
-      ADR-A004 Decision 3 and is recorded in ADR-A007 (A3.5). Accepted on
+      ADR-A004 Decision 3 and is recorded in ADR-A007. Accepted on
       Device-A and Device-B with a profile build. A new preview takes p50
       282 ms and p90 572 ms on Device-A (28 previews), and 68 ms and 194 ms on
       Device-B (70 previews). The end of the video is covered by unit tests.
-      A video with rotation data and HDR are checked in A3.5.
+      A video with rotation data and HDR are checked in A3.5. Background,
+      comparison with iOS and possible improvements: `scrubbing.md`.
 - [ ] A3.5 Acceptance and close-out
       - Scope: the full Cap A3 checklist on both phones; a read-only check of
         the videos that cannot play, such as WMV and the AVI, with a
         recommendation for the owner; a preview check on a video with rotation
-        data; the Mac check of the shared pull requests; ADR-A007 and
+        data and on HDR; the Mac check of the shared pull requests; ADR-A008 and
         PHASE_HISTORY.
       - Done when: the owner accepts the Cap and Cap A3 is marked done.
 
@@ -134,8 +137,9 @@ update of this file.
   A3.3 (`a23f8b8`), A3.4 (`30771cf`), A3.4b (`e03f26e`, pull request #9) and
   A3.4d (`7d3762b`), accepted on both phones.
 - Next step: A3.5, acceptance and close-out.
-- Related decisions: ADR-A004 (playback), ADR-A005 (capabilities) and ADR-A006
-  (scrub release). ADR-A007, the playback rules of Cap A3, is written in A3.5.
+- Related decisions: ADR-A004 (playback), ADR-A005 (capabilities), ADR-A006
+  (scrub release) and ADR-A007 (scrub previews). ADR-A008, the playback rules
+  of Cap A3, is written in A3.5.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -170,6 +174,8 @@ update of this file.
 - Scrub release: `scrubberLiftJitterCommit` in
   `lib/features/main_browse/scrubber_policy.dart`, switched by
   `ignoresScrubLiftJitter` in the platform capabilities. ADR-A006.
+- Scrubbing background and possible improvements:
+  `docs/android/scrubbing.md`. ADR-A006, ADR-A007.
 - Android CI: `.github/workflows/android.yml` (full `flutter test`, debug APK
   and guards).
 - Device survey: `docs/android/device-survey.md`.

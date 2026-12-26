@@ -474,3 +474,63 @@
   - The bubble can flicker during the lift.
   - Precision is limited by the width of the bar: on long videos not every
     second can be selected.
+
+---
+
+## ADR-A007: Scrub previews come from a second player
+
+- Status: Accepted (2026-12-26)
+- Commit/PR anchor: `7d3762b`; replaces the previews in `30771cf`
+- Plain summary (owner reads this):
+  The small picture shown while scrubbing now comes from a second, silent
+  player. It shows the same frame as the main player after release, also on
+  edited videos, and it appears faster. The cost is a second decoder while a
+  video is being scrubbed. Nothing changes on iOS.
+- Context / what problem forced this:
+  A3.4 used the system frame grabber. On one video of Device-A its pictures
+  were about 2.5 seconds early, most likely because the system and Media3 read
+  the edit list of a file differently. It also started a new decoder for every
+  frame, and Device-A sometimes needed more than a second. It could not open
+  the AVI file on Device-B.
+- Decision (what was chosen):
+  1. **Second player.** A second ExoPlayer supplies previews only: paused, no
+     sound, no subtitles, no audio focus. It uses the same exact seek as the
+     main player and prefers the hardware decoder, with fallback on.
+  2. **Any frame of the seek counts.** The frame shown after the seek is the
+     preview, however far it is from the target. The main player shows the same
+     one. There is no time limit.
+  3. **Reported time.** Kotlin returns the requested time, not the frame time.
+     Dart rejects pictures more than 1 second away, which would hide correct
+     pictures of screen recordings. The real difference is in the log
+     (`deltaMs`).
+  4. **Lifetime.** It opens on the first scrub of a video, at the target. It is
+     released when the video changes, the feed is cleared or the app leaves the
+     foreground. A picture in progress is stopped at once.
+  5. **Picture path.** Decoder to `SurfaceTexture`, scaled by the GPU, read
+     back, JPEG. Never `ImageReader`: a private decoder format on Device-A
+     crashes the app in native code.
+  6. **Limits.** About 1 second of media is kept ahead. One picture may take
+     3 seconds. A video that failed is not tried again until it is shown again.
+     The cache of 64 pictures stays.
+- Changes to earlier decisions:
+  - **ADR-A004, Decision 3** (a single ExoPlayer): still true for playback. The
+    second player never plays and never prepares the next video.
+  - **ADR-040, Decision 13** (Dart rejects pictures more than 1 second away):
+    has no effect on Android because of Decision 3 above. The same exact seek
+    takes its place.
+- Rejected alternatives (why not):
+  - Correcting the system pictures by a fixed offset: the offset depends on the
+    file.
+  - Keeping the system frame grabber as a fallback: it can show a wrong picture.
+    The second player already falls back to a software decoder.
+  - The Media3 `FrameExtractor`: a new dependency, its player runs on the
+    interface thread, and its source warns of crashes with hardware decoders.
+  - A decoder written by hand: more code, and it would need its own file parsing
+    to match the player.
+- Consequences / constraints accepted:
+  - Two decoders are open while a video is being scrubbed and until it changes.
+    A Cap that prepares videos in advance must consider this.
+  - Long 1080p videos on Device-A can still need more than half a second.
+  - Video covers still come from the system.
+  - The history, the comparison with iOS and possible improvements are in
+    [`scrubbing.md`](scrubbing.md).
