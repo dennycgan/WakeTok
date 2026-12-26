@@ -26,16 +26,18 @@
   place. Open Settings on the refused page works. The interface stays
   English. Left swipe is off.
   Back in Browse moves the app to the background, Back in Settings returns to
-  Browse, and Back in the order half-sheet means Cancel. Scrubbing has no
-  preview frame, and sound mixes with other apps, until A3.4.
+  Browse, and Back in the order half-sheet means Cancel. Scrubbing shows a
+  preview frame. With Mute off, a video with sound stops music from other
+  apps; with Mute on, or without an audio track, it does not.
 - Videos that cannot play: the nine WMV files on Device-B fail with
   `unsupportedMedia`, because the player does not read that container. They
   show the message with Retry. Most have no cover, probably because the
   system gives no thumbnail. Follow-up is in A3.5.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
-  `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c` and
-  1458 at `19e0133`, 0 failed. Android unit tests: 100 passed at `1051d68`
-  and 119 at `a23f8b8`, including 50 guards.
+  `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
+  1458 at `19e0133` and 1479 at `e03f26e`, 0 failed. Android unit
+  tests: 100 passed at `1051d68`, 119 at `a23f8b8` and 148 at `30771cf`,
+  including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -88,17 +90,27 @@ update of this file.
       174 ms on Device-B (105 videos). SD card: 485 ms (30 videos). Longest
       time on the interface thread for one load: 8.9 ms on Device-A over 81
       loads. No crash and no uncaught `PlaybackApi` error.
-- [ ] A3.4 Controls and sound
-      - Scope: scrubbing with preview frames, Mute together with other apps,
-        audio focus, unplugged headphones and short interruptions. Basic seek
-        and Mute are already in place.
-      - Done when: scrubbing is accurate, both Mute states are checked against
-        another app playing music, and one tap resumes after headphones are
-        unplugged.
+- [x] A3.4 Controls and sound — work `30771cf`. Audio focus with Mute,
+      unplugged headphones, short interruptions, no sound during a phone call,
+      and scrub previews that show the exact frame. Accepted on Device-A and
+      Device-B with a profile build. Unplugged headphones, short interruptions
+      and phone calls are covered by unit tests, not by a phone check; leaving
+      the app or opening the notification shade while music starts was checked
+      on Device-A only. Time to decode a new preview: p50 432 ms and p90
+      1002 ms on Device-A, 137 ms and 206 ms on Device-B.
+- [x] A3.4b Scrub release (shared) — work `e03f26e`, pull request #9. Playback
+      starts at the time the finger stopped on, even if the lift moves it a
+      little. Accepted on Device-A and Device-B with a 3 px limit. The limit
+      is now 6 px, checked by a unit test with the one case that 3 px missed.
+      Values and tuning: ADR-A006. Mac check is in A3.5.
+- [ ] A3.4c Scrub preview speed
+      - Scope: a small test on Device-A of a hardware decoder and of a decoder
+        that stays open. No product code before the owner decides.
+      - Done when: the owner has the numbers and decides whether to build it.
 - [ ] A3.5 Acceptance and close-out
       - Scope: the full Cap A3 checklist on both phones; a read-only check of
         the videos that cannot play, such as WMV, with a recommendation for
-        the owner; the Mac check of the shared pull requests; ADR-A006 and
+        the owner; the Mac check of the shared pull requests; ADR-A007 and
         PHASE_HISTORY.
       - Done when: the owner accepts the Cap and Cap A3 is marked done.
 
@@ -106,10 +118,11 @@ update of this file.
 - Goal: Cap A3, browse, playback and gestures.
 - Done: A3.1 (`1051d68`) and A3.1b (`d2dce4c`, pull request #7), both accepted
   on Device-A and Device-B; A3.2 (`19e0133`, pull request #8);
-  A3.3 (`a23f8b8`), accepted on both phones.
-- Next step: A3.4, controls and sound.
-- Related decisions: ADR-A004 (playback) and ADR-A005 (capabilities). ADR-A006
-  is written in A3.5.
+  A3.3 (`a23f8b8`), A3.4 (`30771cf`) and A3.4b (`e03f26e`, pull request #9),
+  accepted on both phones.
+- Next step: A3.4c, the scrub preview speed test.
+- Related decisions: ADR-A004 (playback), ADR-A005 (capabilities) and ADR-A006
+  (scrub release). ADR-A007, the playback rules of Cap A3, is written in A3.5.
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -132,13 +145,17 @@ update of this file.
   (previews, sharp photos and temporary files).
 - Kotlin playback: `android/app/src/main/kotlin/com/dennycgan/waketok/playback/`
   (`PlaybackSession` holds the state on the interface thread, `VideoPlayer`
-  runs the player on its own thread). Log tag `WakeTokPlayback`, one line for
-  each load.
+  runs the player on its own thread, `AudioSwitch` decides when to take audio
+  focus, `ScrubPreviews` decodes and keeps preview frames). Log tag
+  `WakeTokPlayback`, one line for each load.
 - Video surface: `lib/app/android_video_surface.dart`, injected through
   `lib/app/video_surface_providers.dart`; events arrive in
   `lib/platform/android_playback_gateway.dart` from `AndroidPlaybackFlutterApi`.
 - Late release velocity: `lib/core/gestures/delayed_release_scroll_behavior.dart`,
   switched by `preservesDelayedReleaseVelocity` in the platform capabilities.
+- Scrub release: `scrubberLiftJitterCommit` in
+  `lib/features/main_browse/scrubber_policy.dart`, switched by
+  `ignoresScrubLiftJitter` in the platform capabilities. ADR-A006.
 - Android CI: `.github/workflows/android.yml` (full `flutter test`, debug APK
   and guards).
 - Device survey: `docs/android/device-survey.md`.

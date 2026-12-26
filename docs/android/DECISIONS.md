@@ -415,3 +415,62 @@
     checked in Cap A8.
   - `listAssetSources` is synchronous in the shared contract. Cap A4 must
     decide how to list folders without blocking the interface thread.
+
+---
+
+## ADR-A006: Scrub release ignores finger-lift jitter on Android
+
+- Status: Accepted (2026-12-26)
+- Commit/PR anchor: `e03f26e` (shared Dart, pull request #9)
+- Plain summary (owner reads this):
+  When you stop on a time and lift your finger, playback starts at the time
+  you stopped on, even if the lift moves your finger a little. The time in the
+  bubble can still flicker for a moment during the lift. Nothing changes on
+  iOS. The three numbers below can be tuned after longer use.
+- Context / what problem forced this:
+  Lifting the finger moves it slightly just before the phone reports the lift.
+  One logical pixel is about 4 seconds on a 23-minute video, 20 seconds on a
+  2-hour video and 36 seconds on a 4-hour video. The Cap 19.8 rule (`b94db5f`)
+  commits the last second painted in the bubble. That is enough on iOS. On
+  Android the jitter itself is often painted, so playback started away from
+  the time the user had stopped on.
+- Decision (what was chosen):
+  1. **Rule.** On release, use the second the finger rested on when it left
+     that second only just before the lift and moved only a little. Otherwise
+     keep the Cap 19.8 rule. A drag without a rest is not changed.
+  2. **Parameters.** In `lib/features/main_browse/scrubber_policy.dart`:
+
+     | Constant | Value | Meaning | Measured on Device-A and Device-B |
+     |---|---|---|---|
+     | `kScrubRestMinShownMs` | 150 ms | A second shown this long counts as a rest | Chosen, not measured |
+     | `kScrubLiftMaxSinceRestMs` | 150 ms | Longest time from leaving the rest to the lift | Jitter: 2 to 126 ms |
+     | `kScrubLiftMaxMovePx` | 6 logical px | Longest finger travel since the rest | Jitter: 0.3 to 3.1 px |
+
+  3. **Switch.** `ignoresScrubLiftJitter` in the platform capabilities: on for
+     Android, off by default and on iOS.
+  4. **Evidence.** In the last phone check, 16 of 38 releases had jitter after
+     a rest. A 3 px limit corrected 15. The other moved 3.05 px and started
+     110 seconds away, so the limit became 6 px. A unit test covers that case.
+- How to tune:
+  - Record a log on a profile build and read the `liftJitter` lines: `restSec`,
+    `restLeftMs`, `restMovedPx` and `restUsed`.
+  - Playback starts away from the time the user stopped on, with
+    `restUsed=false`: the limit that `restLeftMs` or `restMovedPx` exceeds is
+    too small.
+  - Playback jumps back after a deliberate quick nudge, with `restUsed=true`:
+    the limits are too large. Lower `kScrubLiftMaxMovePx` first, but not below
+    the measured 3.1 px.
+  - A new value needs a new entry that names this one, with the measurements,
+    and updated unit tests.
+- Rejected alternatives (why not):
+  - The iOS rule alone: it ignores only a last move that was never painted.
+  - A 3 px limit: the measured jitter already reached 3.05 px.
+  - Showing the bubble late to hide the flicker: every drag would feel slow.
+  - Turning it on for iOS: the drift was not reported there after Cap 19.8.
+- Consequences / constraints accepted:
+  - A deliberate nudge of up to 6 px that ends within 150 ms returns to the
+    rest. On a 4-hour video that can be about 216 seconds. Pausing briefly
+    before the lift avoids it.
+  - The bubble can flicker during the lift.
+  - Precision is limited by the width of the bar: on long videos not every
+    second can be selected.
