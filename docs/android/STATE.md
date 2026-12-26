@@ -29,15 +29,11 @@
   Browse, and Back in the order half-sheet means Cancel. Scrubbing shows a
   preview frame. With Mute off, a video with sound stops music from other
   apps; with Mute on, or without an audio track, it does not.
-- Videos that cannot play: the nine WMV files on Device-B fail with
-  `unsupportedMedia`, because the player does not read that container. They
-  show the message with Retry. Most have no cover, probably because the
-  system gives no thumbnail. Follow-up is in A3.5.
-- Known exception: the one AVI on Device-B (about 1.46 GB, 1:58:19) stops at
-  87:43 while the progress bar goes on. The AVI parser of Media3 1.11.2 reads
-  only the first section of a file (`AviExtractor`), and the stop fits that.
-  The file itself was not inspected. The owner decides on it together with WMV
-  in A3.5.
+- Old video formats on Device-B (debt A-001): some WMV files fail with
+  `unsupportedMedia` and show the message with Retry; at least one plays. Two
+  AVI files play in full. One AVI of 1.46 GB stops at 1:27:43 of 1:58:19 while
+  the progress bar goes on. In the owner's check, every WMV and AVI file that
+  the phone's own gallery could play also played in WakeTok. ADR-A008.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
   1458 at `19e0133` and 1479 at `e03f26e`, 0 failed. Android unit
@@ -120,15 +116,15 @@ update of this file.
       Device-A and Device-B with a profile build. A new preview takes p50
       282 ms and p90 572 ms on Device-A (28 previews), and 68 ms and 194 ms on
       Device-B (70 previews). The end of the video is covered by unit tests.
-      A video with rotation data and HDR are checked in A3.5. Background,
+      A video with rotation data and HDR were not checked. Background,
       comparison with iOS and possible improvements: `scrubbing.md`.
-- [ ] A3.5 Acceptance and close-out
-      - Scope: the full Cap A3 checklist on both phones; a read-only check of
-        the videos that cannot play, such as WMV and the AVI, with a
-        recommendation for the owner; a preview check on a video with rotation
-        data and on HDR; the Mac check of the shared pull requests; ADR-A008 and
-        PHASE_HISTORY.
-      - Done when: the owner accepts the Cap and Cap A3 is marked done.
+- [~] A3.5 Acceptance and close-out
+      - Done: the owner accepted Cap A3 on Android from the phone checks of each
+        phase and from daily use, and waived a separate full checklist. The WMV
+        and AVI files are accepted as known exceptions (debt A-001). ADR-A008.
+      - Left: the Mac check of pull requests #7, #8 and #9, the reason for the
+        iOS release rule in ADR-040, and PHASE_HISTORY.
+      - Done when: the Mac check passes and Cap A3 is marked done.
 
 ## Now working on
 - Goal: Cap A3, browse, playback and gestures.
@@ -136,10 +132,9 @@ update of this file.
   on Device-A and Device-B; A3.2 (`19e0133`, pull request #8);
   A3.3 (`a23f8b8`), A3.4 (`30771cf`), A3.4b (`e03f26e`, pull request #9) and
   A3.4d (`7d3762b`), accepted on both phones.
-- Next step: A3.5, acceptance and close-out.
+- Next step: the Mac check of the shared pull requests, then close Cap A3.
 - Related decisions: ADR-A004 (playback), ADR-A005 (capabilities), ADR-A006
-  (scrub release) and ADR-A007 (scrub previews). ADR-A008, the playback rules
-  of Cap A3, is written in A3.5.
+  (scrub release), ADR-A007 (scrub previews) and ADR-A008 (playback rules).
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -180,7 +175,7 @@ update of this file.
   and guards).
 - Device survey: `docs/android/device-survey.md`.
 - Build settings, guards and CI: ADR-A003.
-- Video surface, playback rules and first-frame target: ADR-A004.
+- Video surface and first-frame target: ADR-A004. Playback rules: ADR-A008.
 
 ## Do NOT touch
 - `ios/`, `docs/STATE.md`, `docs/DECISIONS.md` and `docs/PHASE_HISTORY.md`,
@@ -189,3 +184,4 @@ update of this file.
 ## Known debt / intentionally deferred
 | ID | Status | Capability | Logged | Item | Reason | Picks it up | Related ADR |
 |---|---|---|---|---|---|---|---|
+| A-001 | Accepted (phase) | Browse and playback | Cap A3 | Old video formats on Device-B. **WMV:** some files do not play. **AVI:** one file of 1.46 GB stops at 1:27:43 of 1:58:19, in playback and previews, while the progress bar goes on; other large AVI files may do the same | No new library for files that the phone's own gallery cannot play either. For AVI, try `Media3Avi` (MIT licence) first | Reopen when: more such files appear, another video stops early, Media3 adds support, a reliable small parser fits the current Media3, or another feature needs FFmpeg | ADR-A008 |

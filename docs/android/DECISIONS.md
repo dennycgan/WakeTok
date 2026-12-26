@@ -534,3 +534,88 @@
   - Video covers still come from the system.
   - The history, the comparison with iOS and possible improvements are in
     [`scrubbing.md`](scrubbing.md).
+
+---
+
+## ADR-A008: Playback rules of Cap A3 on Android
+
+- Status: Accepted (2026-12-27)
+- Commit/PR anchor: `d2dce4c` (pull request #7), `19e0133` (pull request #8),
+  `a23f8b8`, `30771cf`; Decision 10: this commit
+- Plain summary (owner reads this):
+  This entry collects the playback rules that Cap A3 added and that are not in
+  ADR-A004, ADR-A006 or ADR-A007. When Android stops a video, a play button
+  appears and one tap resumes. Videos share sound politely with other apps.
+  Some WMV files and one large AVI are known exceptions for now.
+- Context / what problem forced this:
+  ADR-A004 settled how video is drawn. Building the real feed raised questions
+  that iOS does not have: other apps can take the sound away, a phone can
+  report the lift of a finger late, and setting a new picture can block the
+  interface thread.
+- Decision (what was chosen):
+  1. **Player thread.** The player runs on its own thread. The state of the
+     current video stays on the interface thread. Setting a new texture had
+     blocked the interface thread for up to 117 ms in Cap A1.
+  2. **Picture kept in the background.** From Android 11 the texture uses the
+     manual lifecycle, so the last frame stays while the app is in the
+     background. Memory is checked in Cap A8.
+  3. **Loading again starts over.** Loading a video that is already loaded
+     prepares it from the start, so an old frame never flashes. A second
+     request while it is still loading joins the first.
+  4. **Error after the video was ready.** The place is remembered. If the video
+     was playing, the play button appears. The next play, or the return to the
+     app, prepares the video once more at that place. If that fails too, the
+     play button appears again and WakeTok does not retry by itself.
+  5. **Stopped by the system.** When another app takes the sound, headphones are
+     unplugged, a mobile phone call blocks sound or an error stops playback,
+     Dart records a user pause and shows the play button. One tap resumes. For
+     audio focus, unplugged headphones and phone calls, the notice is sent at
+     most once for each play.
+  6. **Sound.** Audio focus is taken only when Mute is off and the video has an
+     audio track. Otherwise other apps keep playing. Short interruptions resume
+     by themselves. Navigation prompts lower the volume and do not pause.
+  7. **Return after another app started playing.** WakeTok shows the play
+     button instead of taking the sound back.
+  8. **Phone calls.** A video with sound does not start, and stops if unmuted,
+     during a mobile phone call. Internet calls are not checked: another app can
+     leave that state on by mistake, and videos would then never play.
+  9. **Late lift.** When the phone reports the lift 40 to 150 ms after the last
+     movement, the swipe speed is worked out again from the recorded movement
+     (`preservesDelayedReleaseVelocity`). iOS keeps the Flutter behaviour.
+  10. **Old video formats (debt A-001).** No new library in this version. The
+      files stay in the feed. They are not hidden, not skipped and not refused
+      by file name: the player tries every file.
+      - **WMV:** some files do not play and show the message with Retry. At
+        least one plays.
+      - **AVI:** two files play in full. One file of 1.46 GB stops at 1:27:43 of
+        1:58:19, in playback and in previews, while the progress bar goes on.
+        The owner accepts this defect for this version. Media3 1.11.2 reads
+        only the first section of an AVI file, so other large files may stop
+        early too. Whether this file has several sections was not checked.
+      - **Comparison:** the owner opened such files in the gallery app of
+        Device-B on 2026-12-27. Every WMV and AVI file that played there also
+        played in WakeTok. The large AVI does not open there.
+- Changes to earlier decisions:
+  - **ADR-040:** on iOS a system interruption does not change what the user
+    wants. Decision 5 above differs, on Android only. Short interruptions are
+    not affected.
+- Rejected alternatives (why not):
+  - The system `MediaPlayer` for WMV: Android itself ships no parser for this
+    file type. A manufacturer can add one, but WakeTok would then need a second
+    set of playback, sound, seeking and preview code.
+  - LibVLC: the same second set of code, and a larger package. The size was not
+    measured.
+  - NextLib, which reads files with FFmpeg: it can read WMV and AVI files and
+    decodes WMV 8 (`wmv2`) since December 2026, but not WMV 7 or WMV 9. Its
+    licence is GPL 3, which does not fit the WakeTok licence.
+  - Converting files on the phone: slow, needs space and also needs FFmpeg.
+  - Replacing only the AVI parser: `Media3Avi` (MIT licence) supports AVI files
+    with several sections and keeps the current player. It is the first thing to
+    try if large AVI files matter more. Not now: only one such file is known,
+    its last change was in July 2025 for Media3 1.7.1, and it was not tested
+    with 1.11.2.
+- Consequences / constraints accepted:
+  - Unplugged headphones, short interruptions and phone calls are covered by
+    unit tests, not by a phone check.
+  - A video that cannot play keeps its place in the feed with a message and
+    Retry.

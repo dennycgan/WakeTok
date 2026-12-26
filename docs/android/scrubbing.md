@@ -185,7 +185,8 @@ None of these is planned. Start with a measurement on Device-A.
 
 ## Known limits
 - The AVI on Device-B has previews only up to 87:43, where playback also stops.
-- Videos with rotation data and HDR were not tested. A3.5 checks them.
+- Videos with rotation data and HDR were not tested. The owner waived a separate
+  check in A3.5.
 - The way the last picture is found when the end has no frame is covered by unit
   tests only.
 - Whether Android 11 has the same offset was not tested. Its parser handles more
