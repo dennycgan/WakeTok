@@ -10,6 +10,7 @@ class PlatformCapabilities {
     required this.accessStatusMayLagOnResume,
     this.preservesDelayedReleaseVelocity = false,
     this.hasSystemBack = false,
+    this.ignoresScrubLiftJitter = false,
   });
 
   /// iOS defaults. Unoverridden providers keep today's behaviour.
@@ -30,6 +31,7 @@ class PlatformCapabilities {
     accessStatusMayLagOnResume: false,
     preservesDelayedReleaseVelocity: true,
     hasSystemBack: true,
+    ignoresScrubLiftJitter: true,
   );
 
   /// When true, the UI follows the device language. When false, it stays English.
@@ -52,4 +54,8 @@ class PlatformCapabilities {
 
   /// Handle system Back in Settings and the order sheet.
   final bool hasSystemBack;
+
+  /// On scrub release, keep the second the finger rested on when the lift only
+  /// jitters the finger by a pixel or so.
+  final bool ignoresScrubLiftJitter;
 }

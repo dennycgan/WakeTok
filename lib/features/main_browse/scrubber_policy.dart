@@ -296,6 +296,159 @@ double scrubberReleaseCommitSeconds({
   return paintedBubbleSeekSec ?? liveRatioSeekSec;
 }
 
+// A3.4b lift-jitter values: evidence and how to tune them are in ADR-A006,
+// docs/android/DECISIONS.md.
+
+/// A3.4b: a bubble second shown this long counts as a rest. Reading a label
+/// takes longer than this, while a moving finger crosses a second in one or two
+/// frames (16-33 ms) on long videos.
+const int kScrubRestMinShownMs = 150;
+
+/// A3.4b: lift jitter left the rested second 2-126 ms before release in two
+/// rounds of Device-A/B tests; 150 ms leaves a small margin.
+const int kScrubLiftMaxSinceRestMs = 150;
+
+/// A3.4b: lift jitter moved the finger 0.3-3.1 logical px in two rounds of
+/// Device-A/B tests; 6 px is about twice the largest. A quick move of up to
+/// 6 px within 150 ms of a rest, then a lift, also counts as jitter: an
+/// accepted cost.
+const double kScrubLiftMaxMovePx = 6;
+
+/// A3.4b: one whole second while it stays in the drag bubble.
+class ScrubPaintedSecond {
+  const ScrubPaintedSecond({
+    required this.seconds,
+    required this.firstPaintedMs,
+    required this.lastFingerX,
+  });
+
+  final double seconds;
+
+  /// When this second first painted.
+  final int firstPaintedMs;
+
+  /// Finger x (logical px) at the last paint that showed this second.
+  final double lastFingerX;
+}
+
+/// A3.4b: adds one painted bubble frame to [history] (oldest first; adjacent
+/// entries hold different seconds). Entries older than the most recent rest
+/// are dropped: [scrubberLiftJitterCommit] never looks past it.
+List<ScrubPaintedSecond> scrubberRecordPaintedSecond({
+  required List<ScrubPaintedSecond> history,
+  required double seconds,
+  required int nowMs,
+  required double fingerX,
+}) {
+  if (history.isNotEmpty && history.last.seconds == seconds) {
+    final last = history.last;
+    return [
+      ...history.take(history.length - 1),
+      ScrubPaintedSecond(
+        seconds: seconds,
+        firstPaintedMs: last.firstPaintedMs,
+        lastFingerX: fingerX,
+      ),
+    ];
+  }
+  var keepFrom = 0;
+  for (var i = history.length - 1; i >= 0; i--) {
+    final leftMs = i + 1 < history.length
+        ? history[i + 1].firstPaintedMs
+        : nowMs;
+    if (leftMs - history[i].firstPaintedMs >= kScrubRestMinShownMs) {
+      keepFrom = i;
+      break;
+    }
+  }
+  return [
+    ...history.skip(keepFrom),
+    ScrubPaintedSecond(
+      seconds: seconds,
+      firstPaintedMs: nowMs,
+      lastFingerX: fingerX,
+    ),
+  ];
+}
+
+/// A3.4b: the release decision, with the rest it looked at (for the log).
+class ScrubLiftDecision {
+  const ScrubLiftDecision({
+    required this.commitSeconds,
+    required this.usedRest,
+    this.restSeconds,
+    this.sinceRestMs,
+    this.movedPx,
+  });
+
+  final double commitSeconds;
+  final bool usedRest;
+
+  /// The rested second considered, if any.
+  final double? restSeconds;
+
+  /// Time from leaving [restSeconds] to release; 0 while still on it.
+  final int? sinceRestMs;
+
+  /// Finger travel from the last paint of [restSeconds] to release.
+  final double? movedPx;
+}
+
+/// A3.4b: release commit second that ignores finger-lift jitter.
+///
+/// 1. The current bubble second has shown for [kScrubRestMinShownMs]: use it.
+/// 2. Else the nearest earlier second shown that long: use it if it was left at
+///    most [kScrubLiftMaxSinceRestMs] before release and the finger moved at
+///    most [kScrubLiftMaxMovePx] since its last paint.
+/// 3. Else [currentRuleSeconds] (Cap 19.8 Bug B: last painted second).
+ScrubLiftDecision scrubberLiftJitterCommit({
+  required List<ScrubPaintedSecond> history,
+  required int releaseMs,
+  required double? releaseFingerX,
+  required double currentRuleSeconds,
+}) {
+  double? movedFrom(ScrubPaintedSecond entry) => releaseFingerX == null
+      ? null
+      : (releaseFingerX - entry.lastFingerX).abs();
+  if (history.isEmpty) {
+    return ScrubLiftDecision(
+      commitSeconds: currentRuleSeconds,
+      usedRest: false,
+    );
+  }
+  final current = history.last;
+  if (releaseMs - current.firstPaintedMs >= kScrubRestMinShownMs) {
+    return ScrubLiftDecision(
+      commitSeconds: current.seconds,
+      usedRest: true,
+      restSeconds: current.seconds,
+      sinceRestMs: 0,
+      movedPx: movedFrom(current),
+    );
+  }
+  for (var i = history.length - 2; i >= 0; i--) {
+    final rest = history[i];
+    final leftMs = history[i + 1].firstPaintedMs;
+    if (leftMs - rest.firstPaintedMs < kScrubRestMinShownMs) {
+      continue;
+    }
+    final sinceRestMs = releaseMs - leftMs;
+    final movedPx = movedFrom(rest);
+    final usedRest =
+        sinceRestMs <= kScrubLiftMaxSinceRestMs &&
+        movedPx != null &&
+        movedPx <= kScrubLiftMaxMovePx;
+    return ScrubLiftDecision(
+      commitSeconds: usedRest ? rest.seconds : currentRuleSeconds,
+      usedRest: usedRest,
+      restSeconds: rest.seconds,
+      sinceRestMs: sinceRestMs,
+      movedPx: movedPx,
+    );
+  }
+  return ScrubLiftDecision(commitSeconds: currentRuleSeconds, usedRest: false);
+}
+
 /// Cap 19.8: whole seconds shown on the resident timestamp above the track.
 ///
 /// Uses the live playhead ([positionSeconds]) unless a post-release seek-hold
