@@ -33,11 +33,14 @@
   `unsupportedMedia`, because the player does not read that container. They
   show the message with Retry. Most have no cover, probably because the
   system gives no thumbnail. Follow-up is in A3.5.
+- Known exception: the one AVI on Device-B (about 1.46 GB, 1:58:19) stops at
+  87:43 while the progress bar goes on. Media3 reads only the first section of
+  a large AVI. The owner decides on it together with WMV in A3.5.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
   1458 at `19e0133` and 1479 at `e03f26e`, 0 failed. Android unit
-  tests: 100 passed at `1051d68`, 119 at `a23f8b8` and 148 at `30771cf`,
-  including 50 guards.
+  tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at `30771cf` and
+  158 at `7d3762b`, including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -92,25 +95,35 @@ update of this file.
       loads. No crash and no uncaught `PlaybackApi` error.
 - [x] A3.4 Controls and sound — work `30771cf`. Audio focus with Mute,
       unplugged headphones, short interruptions, no sound during a phone call,
-      and scrub previews that show the exact frame. Accepted on Device-A and
-      Device-B with a profile build. Unplugged headphones, short interruptions
-      and phone calls are covered by unit tests, not by a phone check; leaving
-      the app or opening the notification shade while music starts was checked
-      on Device-A only. Time to decode a new preview: p50 432 ms and p90
-      1002 ms on Device-A, 137 ms and 206 ms on Device-B.
+      and scrub previews. Accepted on Device-A and Device-B with a profile
+      build. The previews were replaced in A3.4d. Unplugged headphones, short
+      interruptions and phone calls are covered by unit tests, not by a phone
+      check; leaving the app or opening the notification shade while music
+      starts was checked on Device-A only.
 - [x] A3.4b Scrub release (shared) — work `e03f26e`, pull request #9. Playback
       starts at the time the finger stopped on, even if the lift moves it a
       little. Accepted on Device-A and Device-B with a 3 px limit. The limit
       is now 6 px, checked by a unit test with the one case that 3 px missed.
       Values and tuning: ADR-A006. Mac check is in A3.5.
-- [ ] A3.4c Scrub preview speed
-      - Scope: a small test on Device-A of a hardware decoder and of a decoder
-        that stays open. No product code before the owner decides.
-      - Done when: the owner has the numbers and decides whether to build it.
+- [x] A3.4c Scrub preview test — no product code. The system frame grabber
+      was slow, and on one video with an edit list it returned a picture
+      2.5 seconds early. A second player with a hardware decoder was faster
+      and used the same timeline as the main player.
+- [x] A3.4d Scrub previews from a second player — work `7d3762b`. A second
+      ExoPlayer, paused and without sound, supplies the previews with the same
+      exact seek as the main player. It opens on the first scrub of a video and
+      is released when the video changes or the app leaves the foreground. The
+      system frame grabber is no longer used for previews. This differs from
+      ADR-A004 Decision 3 and is recorded in ADR-A007 (A3.5). Accepted on
+      Device-A and Device-B with a profile build. A new preview takes p50
+      282 ms and p90 572 ms on Device-A (28 previews), and 68 ms and 194 ms on
+      Device-B (70 previews). The end of the video is covered by unit tests.
+      A video with rotation data and HDR are checked in A3.5.
 - [ ] A3.5 Acceptance and close-out
       - Scope: the full Cap A3 checklist on both phones; a read-only check of
-        the videos that cannot play, such as WMV, with a recommendation for
-        the owner; the Mac check of the shared pull requests; ADR-A007 and
+        the videos that cannot play, such as WMV and the AVI, with a
+        recommendation for the owner; a preview check on a video with rotation
+        data; the Mac check of the shared pull requests; ADR-A007 and
         PHASE_HISTORY.
       - Done when: the owner accepts the Cap and Cap A3 is marked done.
 
@@ -118,9 +131,9 @@ update of this file.
 - Goal: Cap A3, browse, playback and gestures.
 - Done: A3.1 (`1051d68`) and A3.1b (`d2dce4c`, pull request #7), both accepted
   on Device-A and Device-B; A3.2 (`19e0133`, pull request #8);
-  A3.3 (`a23f8b8`), A3.4 (`30771cf`) and A3.4b (`e03f26e`, pull request #9),
-  accepted on both phones.
-- Next step: A3.4c, the scrub preview speed test.
+  A3.3 (`a23f8b8`), A3.4 (`30771cf`), A3.4b (`e03f26e`, pull request #9) and
+  A3.4d (`7d3762b`), accepted on both phones.
+- Next step: A3.5, acceptance and close-out.
 - Related decisions: ADR-A004 (playback), ADR-A005 (capabilities) and ADR-A006
   (scrub release). ADR-A007, the playback rules of Cap A3, is written in A3.5.
 
@@ -146,8 +159,9 @@ update of this file.
 - Kotlin playback: `android/app/src/main/kotlin/com/dennycgan/waketok/playback/`
   (`PlaybackSession` holds the state on the interface thread, `VideoPlayer`
   runs the player on its own thread, `AudioSwitch` decides when to take audio
-  focus, `ScrubPreviews` decodes and keeps preview frames). Log tag
-  `WakeTokPlayback`, one line for each load.
+  focus, `ScrubPreviews` queues and keeps preview frames, `PreviewPlayer`
+  decodes them on the second player). Log tag `WakeTokPlayback`: one line for
+  each load and each preview, and one for each audio focus change.
 - Video surface: `lib/app/android_video_surface.dart`, injected through
   `lib/app/video_surface_providers.dart`; events arrive in
   `lib/platform/android_playback_gateway.dart` from `AndroidPlaybackFlutterApi`.
