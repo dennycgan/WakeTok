@@ -91,7 +91,9 @@ internal class PlaybackHost(
     override fun notifyDisplaySurfaceReady(assetIdentifier: String) = session.notifySurface(assetIdentifier)
     override fun updateNowPlayingMetadata() = Unit
     override fun setDisplayMagnification(scale: Double, translationX: Double, translationY: Double) = Unit
-    // The system gives no actual time; OPTION_CLOSEST returns the frame at the requested one.
+    // The frame is the one the main player shows after the same exact seek, which can be later
+    // than the request (sparse frames) or earlier (last frame). The requested time is reported:
+    // Dart drops frames more than 1 s away, which would hide correct frames.
     override fun requestScrubPreviewFrame(positionSeconds: Double, callback: (Result<ScrubPreviewFrameDto?>) -> Unit) {
         if (!positionSeconds.isFinite() || positionSeconds < 0) {
             callback(Result.success(null))
