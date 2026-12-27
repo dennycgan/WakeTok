@@ -37,7 +37,8 @@
   that the phone's own gallery could play also played in WakeTok. ADR-A008.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
-  1458 at `19e0133`, 1479 at `e03f26e` and 1502 at `ac97030`, 0 failed.
+  1458 at `19e0133`, 1479 at `e03f26e`, 1502 at `ac97030` and 1524 at
+  `b586321`, 0 failed.
   Android unit tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at
   `30771cf` and 158 at `7d3762b`, including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
@@ -78,12 +79,12 @@ update of this file.
       Android list of system albums with its rules, naming of same-name
       folders, and a store for remembered folder names. Nothing is connected
       yet, so neither platform changes. Mac check is in A4.3.
-- [ ] A4.1b Source catalogue (shared). The Android source list and covers,
-      names with their location, reasons for missing sources, and a check that
-      drops cached sources when the media library has changed. No phone check.
-      Two small corrections also apply to iOS: the temporary pool refreshes
-      its source list when opened, and an old query no longer refills a cleared
-      cache.
+- [x] A4.1b Source catalogue (shared) — work `b586321`, pull request #12. The
+      Android source list and covers, names with their location, reasons for
+      missing sources, and a check that drops cached sources when the media
+      library has changed. Two small corrections also apply to iOS: the
+      temporary pool refreshes its source list when opened, and an old query
+      no longer refills a cleared cache. Mac check is in A4.3.
 - [ ] A4.2 Folders in Kotlin. Folder list, folder contents, covers, library
       state, and queries that survive an SD card being removed. Phone check on
       Device-A and Device-B.
@@ -93,8 +94,8 @@ update of this file.
 ## Now working on
 - Goal: Cap A4, folder sources, Build a Pool and Saved pools.
 - Done: Cap A0 to Cap A3 (PHASE_HISTORY).
-- Next step: A4.1b, on `android-shared-folder-sources` from the latest
-  `origin/main`.
+- Next step: A4.2, Kotlin only, on `android`. Until it is done, Create shows a
+  load error on Android, so no build is installed on a phone.
 - Decided for Cap A4 (ADR-A009 follows with the code): every folder with
   photos or videos in the media library is a source. Android has its own list
   of system albums, separate from iOS: Favourites (from Android 11, added in
@@ -119,8 +120,15 @@ update of this file.
 - Folder sources: `AndroidFolderApi` in the Pigeon source, its gateway
   `lib/platform/android_folder_gateway.dart`, the system albums and their rules
   in `lib/domain/source/android_system_albums.dart`, naming in
-  `lib/domain/source/android_folder_naming.dart`. The identifiers in
-  `AndroidSystemAlbumIds` are stored in Saved pools and must not change.
+  `lib/domain/source/android_folder_naming.dart`, and the source list and
+  covers in `lib/app/browse/android_asset_source_repository.dart`. The
+  identifiers in `AndroidSystemAlbumIds` are stored in Saved pools and must not
+  change.
+- Source cache: `BrowseSnapshotCache` in
+  `lib/app/browse/browse_session_providers.dart`. `clear()` changes its token,
+  so a query that started earlier cannot write back. Android injects
+  `browseLibraryStateReaderProvider`; iOS leaves it null and must not gain an
+  extra wait.
 - Android guards: `android/app/src/test/kotlin/com/dennycgan/waketok/guards/`.
   Run them with `:app:testDebugUnitTest`.
 - Kotlin host: `android/app/src/main/kotlin/com/dennycgan/waketok/host/`.
