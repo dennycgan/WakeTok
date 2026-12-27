@@ -23,7 +23,6 @@ import 'package:waketok/features/library_smoke/asset_source_providers.dart';
 import 'package:waketok/features/main_browse/browse_top_chrome.dart';
 import 'package:waketok/features/main_browse/build_pool_scaffold_page.dart';
 import 'package:waketok/features/main_browse/composition_source_labels.dart';
-import 'package:waketok/features/main_browse/smart_album_labels.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 
 import '../../domain/source/fake_saved_pool_repository.dart';
@@ -34,7 +33,7 @@ import '../authorization/permission_ui_test_harness.dart';
 AssetSource _androidFolder({
   required String id,
   required String displayName,
-  String? parentPathLabel,
+  String? parentFolderName,
   bool isVolumeRoot = false,
   bool onRemovableVolume = false,
   AssetSourceAvailability availability = AssetSourceAvailability.available,
@@ -47,7 +46,7 @@ AssetSource _androidFolder({
     estimatedCount: availability == AssetSourceAvailability.unavailable ? 0 : 2,
     availability: availability,
     canAddContent: false,
-    parentPathLabel: parentPathLabel,
+    parentFolderName: parentFolderName,
     isVolumeRoot: isVolumeRoot,
     onRemovableVolume: onRemovableVolume,
     unavailableReason: unavailableReason,
@@ -78,42 +77,62 @@ void main() {
   });
 
   group('Android source labels and missing suffixes', () {
-    test('smartAlbumDisplayLabel supports Camera subtype in EN and ZH', () {
-      expect(smartAlbumDisplayLabel(en, androidCameraSmartAlbumSubtype), 'Camera');
-      expect(smartAlbumDisplayLabel(zh, androidCameraSmartAlbumSubtype), '相机');
-    });
-
-    test('assetSourceDisplayLabel formats all Android location combinations and preserves iOS empty-name fallbacks', () {
-      expect(
-        assetSourceDisplayLabel(en, _androidFolder(id: 'p:1', displayName: 'Trips')),
-        'Trips',
-      );
+    test('assetSourceDisplayLabel formats every Android folder, SD card, root, system album, and iOS combination', () {
+      // Phone, Pictures/Trips/ -> Trips / Pictures
       expect(
         assetSourceDisplayLabel(
           en,
-          _androidFolder(id: 'p:2', displayName: 'Trips', parentPathLabel: 'Pictures'),
+          _androidFolder(
+            id: 'p:1',
+            displayName: 'Trips',
+            parentFolderName: 'Pictures',
+          ),
         ),
-        'Trips · Pictures',
+        'Trips / Pictures',
       );
+      // Phone, deeper A/B/Trips/ -> Trips / B (immediate parent only)
       expect(
         assetSourceDisplayLabel(
           en,
-          _androidFolder(id: 'sd:1', displayName: 'Trips', onRemovableVolume: true),
+          _androidFolder(
+            id: 'p:2',
+            displayName: 'Trips',
+            parentFolderName: 'B',
+          ),
         ),
-        'Trips · SD card',
+        'Trips / B',
       );
+      // Phone, top-level Movies/ -> Movies
+      expect(
+        assetSourceDisplayLabel(en, _androidFolder(id: 'p:3', displayName: 'Movies')),
+        'Movies',
+      );
+      // SD card, Pictures/Trips/ -> Trips / Pictures - SD card
+      expect(
+        assetSourceDisplayLabel(
+          en,
+          _androidFolder(
+            id: 'sd:1',
+            displayName: 'Trips',
+            parentFolderName: 'Pictures',
+            onRemovableVolume: true,
+          ),
+        ),
+        'Trips / Pictures - SD card',
+      );
+      // SD card, top-level Movies/ -> Movies - SD card
       expect(
         assetSourceDisplayLabel(
           en,
           _androidFolder(
             id: 'sd:2',
-            displayName: 'Trips',
-            parentPathLabel: 'Pictures',
+            displayName: 'Movies',
             onRemovableVolume: true,
           ),
         ),
-        'Trips · Pictures · SD card',
+        'Movies - SD card',
       );
+      // Volume roots
       expect(
         assetSourceDisplayLabel(
           en,
@@ -133,12 +152,18 @@ void main() {
         ),
         'SD card',
       );
+      // ZH SD card & root
       expect(
         assetSourceDisplayLabel(
           zh,
-          _androidFolder(id: 'sd:1', displayName: 'Trips', onRemovableVolume: true),
+          _androidFolder(
+            id: 'sd:1',
+            displayName: 'Trips',
+            parentFolderName: 'Pictures',
+            onRemovableVolume: true,
+          ),
         ),
-        'Trips · SD 卡',
+        'Trips / Pictures - SD 卡',
       );
       expect(
         assetSourceDisplayLabel(
@@ -148,7 +173,31 @@ void main() {
         '内部存储',
       );
 
-      // iOS empty displayName fallbacks: Build passes source.id, Peek defaults to "Source".
+      // System Albums stay unchanged with no suffix
+      expect(
+        assetSourceDisplayLabel(en, _smart(AndroidSystemAlbumIds.screenshots, 211)),
+        'Screenshots',
+      );
+      expect(
+        assetSourceDisplayLabel(en, _smart(AndroidSystemAlbumIds.videos, 202)),
+        'Videos',
+      );
+      expect(
+        assetSourceDisplayLabel(en, _smart(AndroidSystemAlbumIds.screenRecordings, 220)),
+        'Screen Recordings',
+      );
+
+      // iOS album and empty displayName fallbacks stay unchanged
+      const iosAlbum = AssetSource(
+        kind: AssetSourceKind.album,
+        id: 'PH-999',
+        displayName: 'Summer',
+        estimatedCount: 5,
+        availability: AssetSourceAvailability.available,
+        canAddContent: true,
+      );
+      expect(assetSourceDisplayLabel(en, iosAlbum), 'Summer');
+
       const emptyIosAlbum = AssetSource(
         kind: AssetSourceKind.album,
         id: 'PH-123',
@@ -167,18 +216,18 @@ void main() {
       );
     });
 
-    test('compositionPeekLine and suffix handle Android notFound and storageUnavailable without repeating SD card', () {
-      final sdUnavailable = _androidFolder(
-        id: 'sd:1',
-        displayName: 'Movies',
+    test('compositionPeekLine handles Android missing folders, SD card unavailable without repeating SD card, and legacy camera system album', () {
+      final sdNestedUnavailable = _androidFolder(
+        id: 'sd:nested',
+        displayName: 'Trips',
+        parentFolderName: 'Pictures',
         onRemovableVolume: true,
         availability: AssetSourceAvailability.unavailable,
         unavailableReason: AssetSourceUnavailableReason.storageUnavailable,
       );
-      final sdDupUnavailable = _androidFolder(
-        id: 'sd:2',
-        displayName: 'Trips',
-        parentPathLabel: 'Pictures',
+      final sdTopUnavailable = _androidFolder(
+        id: 'sd:1',
+        displayName: 'Movies',
         onRemovableVolume: true,
         availability: AssetSourceAvailability.unavailable,
         unavailableReason: AssetSourceUnavailableReason.storageUnavailable,
@@ -193,7 +242,7 @@ void main() {
       );
       final sdNotFound = _androidFolder(
         id: 'sd:3',
-        displayName: 'Trips',
+        displayName: 'Movies',
         onRemovableVolume: true,
         availability: AssetSourceAvailability.unavailable,
         unavailableReason: AssetSourceUnavailableReason.notFound,
@@ -201,39 +250,46 @@ void main() {
       final internalNotFound = _androidFolder(
         id: 'p:4',
         displayName: 'Trips',
+        parentFolderName: 'Pictures',
         availability: AssetSourceAvailability.unavailable,
         unavailableReason: AssetSourceUnavailableReason.notFound,
       );
+      final liveFolder = _androidFolder(
+        id: 'p:5',
+        displayName: 'Camera',
+        parentFolderName: 'DCIM',
+      );
       final catalog = [
-        sdUnavailable,
-        sdDupUnavailable,
+        sdNestedUnavailable,
+        sdTopUnavailable,
         sdRootUnavailable,
         sdNotFound,
         internalNotFound,
+        liveFolder,
       ];
 
-      // Even when Temp Pool froze "Movies · SD card", storageUnavailable omits the SD card tag.
+      expect(
+        compositionPeekLine(
+          l10n: en,
+          access: PhotosAccess.full,
+          reference: const SourceReference(kind: AssetSourceKind.album, id: 'sd:nested'),
+          catalog: catalog,
+          frozenLabel: 'Trips / Pictures - SD card',
+          usesFolderSources: true,
+        ),
+        'Trips / Pictures (SD card not available)',
+      );
+      // Even when Temp Pool froze "Movies - SD card", storageUnavailable omits the SD card tag.
       expect(
         compositionPeekLine(
           l10n: en,
           access: PhotosAccess.full,
           reference: const SourceReference(kind: AssetSourceKind.album, id: 'sd:1'),
           catalog: catalog,
-          frozenLabel: 'Movies · SD card',
+          frozenLabel: 'Movies - SD card',
           usesFolderSources: true,
         ),
         'Movies (SD card not available)',
-      );
-      expect(
-        compositionPeekLine(
-          l10n: en,
-          access: PhotosAccess.full,
-          reference: const SourceReference(kind: AssetSourceKind.album, id: 'sd:2'),
-          catalog: catalog,
-          frozenLabel: 'Trips · Pictures · SD card',
-          usesFolderSources: true,
-        ),
-        'Trips · Pictures (SD card not available)',
       );
       expect(
         compositionPeekLine(
@@ -254,7 +310,7 @@ void main() {
           catalog: catalog,
           usesFolderSources: true,
         ),
-        'Trips · SD card (Not found)',
+        'Movies - SD card (Not found)',
       );
       expect(
         compositionPeekLine(
@@ -264,7 +320,32 @@ void main() {
           catalog: catalog,
           usesFolderSources: true,
         ),
-        'Trips (Not found)',
+        'Trips / Pictures (Not found)',
+      );
+      // Legacy saved pool referencing removed 'camera' smartAlbum -> Not found;
+      // remaining live sources in the same pool still display normally.
+      expect(
+        compositionPeekLine(
+          l10n: en,
+          access: PhotosAccess.full,
+          reference: const SourceReference(
+            kind: AssetSourceKind.smartAlbum,
+            id: 'camera',
+          ),
+          catalog: catalog,
+          usesFolderSources: true,
+        ),
+        '${en.mainBrowseCompositionPeekUnknownSource} (Not found)',
+      );
+      expect(
+        compositionPeekLine(
+          l10n: en,
+          access: PhotosAccess.full,
+          reference: const SourceReference(kind: AssetSourceKind.album, id: 'p:5'),
+          catalog: catalog,
+          usesFolderSources: true,
+        ),
+        'Camera / DCIM',
       );
       // Unknown ref under Full on Android -> "Not found"; on iOS -> "Removed from Photos".
       expect(
@@ -299,7 +380,7 @@ void main() {
 
   group('BuildPoolScaffoldPage & Temp chip refresh', () {
     testWidgets(
-      'Build catalog hides unavailable folders, formats location tags, and uses injected AndroidSmartAlbumCatalog',
+      'Build catalog distinguishes three same-name folders (two internal with different parents, one SD), selects each separately with distinct Selected labels, excludes unavailable folders, and uses 3 enabled system albums',
       (tester) async {
         final fake = FakeAssetSourceRepository(
           allIds: const ['a1'],
@@ -307,26 +388,36 @@ void main() {
           videosIds: const ['v1'],
           extraSources: [
             _androidFolder(
-              id: 'p:live',
+              id: 'p:trip1',
               displayName: 'Trips',
-              parentPathLabel: 'Pictures',
+              parentFolderName: 'Pictures',
+            ),
+            _androidFolder(
+              id: 'p:trip2',
+              displayName: 'Trips',
+              parentFolderName: 'Download',
+            ),
+            _androidFolder(
+              id: 'sd:trip3',
+              displayName: 'Trips',
+              parentFolderName: 'Pictures',
+              onRemovableVolume: true,
             ),
             _androidFolder(
               id: 'sd:missing',
               displayName: 'Ghost',
+              parentFolderName: 'Archive',
               onRemovableVolume: true,
               availability: AssetSourceAvailability.unavailable,
               unavailableReason: AssetSourceUnavailableReason.storageUnavailable,
             ),
             _smart(AndroidSystemAlbumIds.favourites, SmartAlbumBoundary.favorites),
             _smart(AndroidSystemAlbumIds.screenRecordings, 220),
-            _smart(AndroidSystemAlbumIds.camera, androidCameraSmartAlbumSubtype),
             _smart(AndroidSystemAlbumIds.screenshots, 211),
             _smart(AndroidSystemAlbumIds.videos, 202),
           ],
           smartAlbumsWithContentIds: const {
             AndroidSystemAlbumIds.favourites,
-            AndroidSystemAlbumIds.camera,
             AndroidSystemAlbumIds.screenshots,
             AndroidSystemAlbumIds.videos,
             AndroidSystemAlbumIds.screenRecordings,
@@ -363,19 +454,44 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(BuildPoolScaffoldPage.pageKey), findsOneWidget);
 
-        // Live folder visible with parentPathLabel; unavailable folder excluded.
-        expect(find.text('Trips · Pictures'), findsOneWidget);
+        // All three same-name folders display distinct labels; unavailable folder excluded.
+        expect(find.text('Trips / Pictures'), findsOneWidget);
+        expect(find.text('Trips / Download'), findsOneWidget);
+        expect(find.text('Trips / Pictures - SD card'), findsOneWidget);
         expect(find.textContaining('Ghost'), findsNothing);
 
-        // Select folder and verify Selected pane uses the same unified formatter.
-        await tester.tap(find.text('Trips · Pictures'));
+        // Select all three individually and verify distinct labels in Selected pane too.
+        await tester.tap(
+          find.byKey(const Key('mainBrowseBuildPoolCatalog_album_p:trip1')),
+        );
         await tester.pumpAndSettle();
-        expect(find.text('Trips · Pictures'), findsNWidgets(2));
+        await tester.tap(
+          find.byKey(const Key('mainBrowseBuildPoolCatalog_album_p:trip2')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('mainBrowseBuildPoolCatalog_album_sd:trip3')),
+        );
+        await tester.pumpAndSettle();
 
-        // Favourites excluded on Android; Camera, Screenshots, Videos, Screen Recordings present.
+        expect(find.text('Trips / Pictures'), findsNWidgets(2));
+        expect(find.text('Trips / Download'), findsNWidgets(2));
+        expect(find.text('Trips / Pictures - SD card'), findsNWidgets(2));
+
+        // Favourites & Camera excluded from System Albums; Screenshots, Videos, Screen Recordings present.
         expect(find.text('Favourites'), findsNothing);
-        expect(find.text('Camera'), findsOneWidget);
+        expect(find.text('Camera'), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('Screenshots'),
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Screenshots'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Videos'),
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Videos'), findsWidgets);
         await tester.scrollUntilVisible(
           find.text('Screen Recordings'),
@@ -480,7 +596,7 @@ void main() {
         );
         addTearDown(container.dispose);
 
-        // Prime assetSourcesProvider and activate a Temp Pool with Movies · SD card.
+        // Prime assetSourcesProvider and activate a Temp Pool with Movies - SD card.
         await container.read(assetSourcesProvider.future);
         expect(listCalls, 1);
         container.read(browseChromeStateProvider.notifier).startEphemeralPool(
@@ -491,7 +607,7 @@ void main() {
               SourceReference(kind: AssetSourceKind.album, id: 'sd:1'),
             ],
           ),
-          compositionLabels: const ['Movies · SD card'],
+          compositionLabels: const ['Movies - SD card'],
         );
 
         await tester.pumpWidget(

@@ -2,10 +2,6 @@ import 'package:waketok/domain/source/android_folder_repository.dart';
 import 'package:waketok/domain/source/smart_album_boundary.dart';
 import 'package:waketok/domain/source/smart_album_catalog.dart';
 
-/// Negative subtype assigned exclusively to Android's Camera system album so
-/// it never collides with PhotoKit `PHAssetCollectionSubtype` values.
-const int androidCameraSmartAlbumSubtype = -1;
-
 /// Persisted source identifiers for Android system albums.
 ///
 /// Saved Pool recipes store these exact strings in the local database.
@@ -13,9 +9,6 @@ const int androidCameraSmartAlbumSubtype = -1;
 abstract final class AndroidSystemAlbumIds {
   /// Reserved in Cap A4 and enabled in Cap A6. Do not rename.
   static const String favourites = 'favourites';
-
-  /// Camera folders under `DCIM/`. Do not rename.
-  static const String camera = 'camera';
 
   /// Screenshot folders. Do not rename.
   static const String screenshots = 'screenshots';
@@ -30,7 +23,6 @@ abstract final class AndroidSystemAlbumIds {
 
 enum AndroidSystemAlbumKind {
   favourites,
-  camera,
   screenshots,
   videos,
   screenRecordings,
@@ -84,7 +76,7 @@ class AndroidSmartAlbumCatalog implements SmartAlbumCatalog {
 
   /// Ordered Android System Albums table.
   ///
-  /// Order: Favourites (reserved for Cap A6), Camera, Screenshots, Videos,
+  /// Order: Favourites (reserved for Cap A6), Screenshots, Videos,
   /// Screen Recordings.
   static const List<AndroidSystemAlbumSpec> entries = <AndroidSystemAlbumSpec>[
     AndroidSystemAlbumSpec(
@@ -92,12 +84,6 @@ class AndroidSmartAlbumCatalog implements SmartAlbumCatalog {
       subtype: SmartAlbumBoundary.favorites,
       kind: AndroidSystemAlbumKind.favourites,
       enabled: false,
-    ),
-    AndroidSystemAlbumSpec(
-      id: AndroidSystemAlbumIds.camera,
-      subtype: androidCameraSmartAlbumSubtype,
-      kind: AndroidSystemAlbumKind.camera,
-      enabled: true,
     ),
     AndroidSystemAlbumSpec(
       id: AndroidSystemAlbumIds.screenshots,
@@ -130,15 +116,10 @@ class AndroidSmartAlbumCatalog implements SmartAlbumCatalog {
     fileNamePattern: r'^screen-[0-9]{8}-[0-9]{6}\.mp4$',
   );
 
-  /// DCF directory name: 3 digits (100–999) + 5 ASCII alphanumeric/underscore
-  /// characters (JEITA CP-3461).
-  static final RegExp _dcfFolderPattern = RegExp(
-    r'^[1-9][0-9]{2}[A-Za-z0-9_]{5}$',
-  );
-
   static final RegExp _nonAlphanumeric = RegExp(r'[^a-z0-9]');
 
-  static List<AndroidSystemAlbumSpec> get enabledEntries => <AndroidSystemAlbumSpec>[
+  static List<AndroidSystemAlbumSpec> get enabledEntries =>
+      <AndroidSystemAlbumSpec>[
         for (final entry in entries)
           if (entry.enabled) entry,
       ];
@@ -161,20 +142,6 @@ class AndroidSmartAlbumCatalog implements SmartAlbumCatalog {
       for (final segment in relativePath.split('/'))
         if (segment.isNotEmpty) segment,
     ];
-  }
-
-  /// Camera: exactly two path segments under `DCIM/` whose child folder is
-  /// `Camera` (case-insensitive) or a valid DCF directory name.
-  static bool matchesCameraFolder(String relativePath) {
-    final segments = relativePathSegments(relativePath);
-    if (segments.length != 2) {
-      return false;
-    }
-    if (segments[0].toLowerCase() != 'dcim') {
-      return false;
-    }
-    final leaf = segments[1];
-    return leaf.toLowerCase() == 'camera' || _dcfFolderPattern.hasMatch(leaf);
   }
 
   /// Screenshots: last path segment contains `screenshot` (case-insensitive).
@@ -225,12 +192,6 @@ class AndroidSmartAlbumCatalog implements SmartAlbumCatalog {
           itemCount: 0,
           cover: null,
           usesVideoMatch: false,
-        );
-      case AndroidSystemAlbumKind.camera:
-        return _evaluateFolderCategory(
-          spec,
-          catalog.folders,
-          matchesCameraFolder,
         );
       case AndroidSystemAlbumKind.screenshots:
         return _evaluateFolderCategory(

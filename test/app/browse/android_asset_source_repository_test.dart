@@ -211,12 +211,12 @@ AndroidFolderCatalog _sampleCatalog({
           ),
           _folder(
             id: 'sd-1:9',
-            name: 'Camera',
-            relativePath: 'DCIM/Camera/',
+            name: 'Screenshots',
+            relativePath: 'DCIM/Screenshots/',
             volumeName: 'sd-1',
             onRemovableVolume: true,
             itemCount: 1,
-            coverId: 'cov-cam-sd',
+            coverId: 'cov-shot-sd',
             coverRank: 0,
           ),
         ],
@@ -258,20 +258,35 @@ void main() {
     );
 
     test(
-      'listAssetSources orders built-ins, sorted live folders, missing remembered folders, and 4 enabled system albums',
+      'listAssetSources keeps DCIM/Camera in My Albums, populates parentFolderName for 1/2/deep paths and roots, preserves parent on missing folders, and lists 3 enabled system albums',
       () async {
         final builtIn = FakeAssetSourceRepository();
         final folders = _FakeAndroidFolderRepository()
           ..catalogBuilder = () => _sampleCatalog(
             folders: [
+              _folder(id: 'primary:top', name: 'Movies', relativePath: 'Movies/'),
               _folder(id: 'primary:b', name: 'beta', relativePath: 'Pictures/beta/'),
-              _folder(id: 'primary:a2', name: 'Alpha', relativePath: 'Z/Alpha/'),
+              _folder(id: 'primary:a2', name: 'Alpha', relativePath: 'Z/DeepParent/Alpha/'),
               _folder(id: 'primary:a1', name: 'alpha', relativePath: 'A/alpha/'),
               _folder(
                 id: 'primary:cam',
                 name: 'Camera',
                 relativePath: 'DCIM/Camera/',
                 coverId: 'cov-cam',
+              ),
+              _folder(
+                id: 'primary:root',
+                name: '',
+                relativePath: '',
+                coverId: 'cov-root',
+              ),
+              _folder(
+                id: 'sd-1:root',
+                name: '',
+                relativePath: '/',
+                volumeName: 'sd-1',
+                onRemovableVolume: true,
+                coverId: 'cov-sd-root',
               ),
             ],
             volumeNames: const ['external_primary'],
@@ -281,7 +296,7 @@ void main() {
             'primary:gone': const RememberedSourceName(
               sourceId: 'primary:gone',
               displayName: 'OldTrip',
-              parentPathLabel: null,
+              parentFolderName: 'Pictures',
               isVolumeRoot: false,
               volumeName: 'external_primary',
               onRemovableVolume: false,
@@ -289,7 +304,7 @@ void main() {
             'sd-1:ejected': const RememberedSourceName(
               sourceId: 'sd-1:ejected',
               displayName: 'CardMovies',
-              parentPathLabel: null,
+              parentFolderName: 'Archive',
               isVolumeRoot: false,
               volumeName: 'sd-1',
               onRemovableVolume: true,
@@ -331,25 +346,48 @@ void main() {
         expect(sources[1].estimatedCount, 10);
         expect(sources[2].estimatedCount, 4);
 
-        // Live folders sorted case-insensitively by name, tie-break by path.
-        final live = sources.sublist(3, 7);
+        // Live folders sorted case-insensitively by name, tie-break by path, then id.
+        final live = sources.sublist(3, 10);
         expect(live.map((s) => s.id), [
+          'primary:root',
+          'sd-1:root',
           'primary:a1',
           'primary:a2',
           'primary:b',
           'primary:cam',
+          'primary:top',
         ]);
-        expect(live[0].parentPathLabel, 'A');
-        expect(live[1].parentPathLabel, 'Z');
+        expect(live[0].isVolumeRoot, isTrue);
+        expect(live[0].displayName, '');
+        expect(live[0].parentFolderName, isNull);
+        expect(live[0].onRemovableVolume, isFalse);
+        expect(live[1].isVolumeRoot, isTrue);
+        expect(live[1].displayName, '');
+        expect(live[1].parentFolderName, isNull);
+        expect(live[1].onRemovableVolume, isTrue);
+        // Two-segment path -> immediate parent preserving case.
+        expect(live[2].parentFolderName, 'A');
+        // Three-segment path -> immediate parent only ('DeepParent', not 'Z/DeepParent').
+        expect(live[3].parentFolderName, 'DeepParent');
+        expect(live[4].parentFolderName, 'Pictures');
+        // DCIM/Camera stays in My Albums with parent 'DCIM'.
+        expect(live[5].kind, AssetSourceKind.album);
+        expect(live[5].displayName, 'Camera');
+        expect(live[5].parentFolderName, 'DCIM');
+        // One-segment top-level folder -> parentFolderName is null.
+        expect(live[6].displayName, 'Movies');
+        expect(live[6].parentFolderName, isNull);
         expect(live.every((s) => !s.canAddContent), isTrue);
 
-        // Missing remembered folders with unavailable reasons.
-        final missing = sources.sublist(7, 9);
+        // Missing remembered folders preserve parentFolderName and unavailable reasons.
+        final missing = sources.sublist(10, 12);
         expect(missing.map((s) => s.id), ['sd-1:ejected', 'primary:gone']);
+        expect(missing[0].parentFolderName, 'Archive');
         expect(
           missing[0].unavailableReason,
           AssetSourceUnavailableReason.storageUnavailable,
         );
+        expect(missing[1].parentFolderName, 'Pictures');
         expect(
           missing[1].unavailableReason,
           AssetSourceUnavailableReason.notFound,
@@ -359,17 +397,16 @@ void main() {
           isTrue,
         );
 
-        // Enabled system albums in exact order (no Favourites).
-        final smart = sources.sublist(9);
+        // Enabled system albums in exact order (no Favourites, no Camera).
+        final smart = sources.sublist(12);
         expect(smart.map((s) => s.id), [
-          AndroidSystemAlbumIds.camera,
           AndroidSystemAlbumIds.screenshots,
           AndroidSystemAlbumIds.videos,
           AndroidSystemAlbumIds.screenRecordings,
         ]);
-        expect(smart[0].collectionSubtype, androidCameraSmartAlbumSubtype);
-        expect(smart[0].availability, AssetSourceAvailability.available);
-        expect(smart[1].availability, AssetSourceAvailability.empty);
+        expect(smart.every((s) => s.parentFolderName == null), isTrue);
+        expect(smart[0].availability, AssetSourceAvailability.empty);
+        expect(smart[1].availability, AssetSourceAvailability.available);
       },
     );
 
@@ -405,13 +442,11 @@ void main() {
 
         // smartAlbumsWithContent uses cached catalog without touching Kotlin.
         final nonEmpty = await repo.smartAlbumsWithContent(const [
-          AndroidSystemAlbumIds.camera,
           AndroidSystemAlbumIds.screenshots,
           AndroidSystemAlbumIds.videos,
           AndroidSystemAlbumIds.screenRecordings,
         ]);
         expect(nonEmpty, [
-          AndroidSystemAlbumIds.camera,
           AndroidSystemAlbumIds.screenshots,
           AndroidSystemAlbumIds.videos,
           AndroidSystemAlbumIds.screenRecordings,
@@ -456,7 +491,6 @@ void main() {
             'primary:1': const RememberedSourceName(
               sourceId: 'primary:1',
               displayName: 'Trips',
-              parentPathLabel: null,
               isVolumeRoot: false,
               volumeName: 'external_primary',
               onRemovableVolume: false,
@@ -487,7 +521,7 @@ void main() {
           repo.resolve(
             const SourceReference(
               kind: AssetSourceKind.smartAlbum,
-              id: AndroidSystemAlbumIds.camera,
+              id: AndroidSystemAlbumIds.screenshots,
             ),
           ),
           throwsA(
@@ -517,14 +551,14 @@ void main() {
     );
 
     test(
-      'resolve routes album, videos smartAlbum, camera/screenshots/screenRecordings, empty skip, and unknown smartAlbum',
+      'resolve routes album, videos smartAlbum, screenshots/screenRecordings, empty skip, and legacy camera smartAlbum as unavailable',
       () async {
         final builtIn = FakeAssetSourceRepository(videosIds: const ['v1', 'v2']);
         final folders = _FakeAndroidFolderRepository();
         folders.catalogBuilder = () => _sampleCatalog(
           folders: [
-            _folder(id: 'primary:1', name: 'Camera', relativePath: 'DCIM/Camera/'),
-            _folder(id: 'sd-1:9', name: 'Camera', relativePath: 'DCIM/Camera/', volumeName: 'sd-1', onRemovableVolume: true),
+            _folder(id: 'primary:1', name: 'Screenshots', relativePath: 'Pictures/Screenshots/'),
+            _folder(id: 'sd-1:9', name: 'Screenshots', relativePath: 'DCIM/Screenshots/', volumeName: 'sd-1', onRemovableVolume: true),
           ],
           matchedVideoCount: 0,
           newestMatchedVideo: null,
@@ -584,41 +618,34 @@ void main() {
         );
         expect(smartVideos.assetIdentifiers, ['v1', 'v2']);
 
-        // Smart album Camera -> passes both DCIM/Camera folders, no videoMatch.
-        final smartCamera = await repo.resolve(
-          const SourceReference(
-            kind: AssetSourceKind.smartAlbum,
-            id: AndroidSystemAlbumIds.camera,
-          ),
-        );
-        expect(smartCamera.assetIdentifiers, ['m1', 'm2']);
-        expect(folders.lastResolvedFolderIds, ['primary:1', 'sd-1:9']);
-        expect(folders.lastResolvedVideoMatch, isNull);
-
-        // Empty Screenshots & empty Screen Recordings return empty WITHOUT calling resolveFolders.
-        final callsBefore = folders.resolveFoldersCalls;
-        final emptyShots = await repo.resolve(
+        // Smart album Screenshots -> passes both Screenshots folders, no videoMatch.
+        final smartShots = await repo.resolve(
           const SourceReference(
             kind: AssetSourceKind.smartAlbum,
             id: AndroidSystemAlbumIds.screenshots,
           ),
         );
+        expect(smartShots.assetIdentifiers, ['m1', 'm2']);
+        expect(folders.lastResolvedFolderIds, ['primary:1', 'sd-1:9']);
+        expect(folders.lastResolvedVideoMatch, isNull);
+
+        // Empty Screen Recordings returns empty WITHOUT calling resolveFolders.
+        final callsBefore = folders.resolveFoldersCalls;
         final emptyRecs = await repo.resolve(
           const SourceReference(
             kind: AssetSourceKind.smartAlbum,
             id: AndroidSystemAlbumIds.screenRecordings,
           ),
         );
-        expect(emptyShots.assetIdentifiers, isEmpty);
         expect(emptyRecs.assetIdentifiers, isEmpty);
         expect(folders.resolveFoldersCalls, callsBefore);
 
-        // Unknown / disabled smartAlbum -> albumUnavailable.
+        // Legacy saved 'camera' smartAlbum -> albumUnavailable (remaining sources unaffected).
         await expectLater(
           repo.resolve(
             const SourceReference(
               kind: AssetSourceKind.smartAlbum,
-              id: 'doesNotExist',
+              id: 'camera',
             ),
           ),
           throwsA(
@@ -685,15 +712,15 @@ void main() {
         );
         expect(folders.lastCoverAssetId, 'cov-z');
 
-        // Camera picks lowest rank (cov-cam-sd rank 0 < cov-cam rank 1).
+        // Screenshots picks lowest rank (cov-shot-sd rank 0 < cov-shot rank 3).
         expect(
           await repo.requestCoverThumbnail(
-            AndroidSystemAlbumIds.camera,
+            AndroidSystemAlbumIds.screenshots,
             targetSizePx: 120,
           ),
           isNotNull,
         );
-        expect(folders.lastCoverAssetId, 'cov-cam-sd');
+        expect(folders.lastCoverAssetId, 'cov-shot-sd');
 
         // Videos uses newestVideo.
         expect(
@@ -739,7 +766,6 @@ void main() {
             'primary:unused': const RememberedSourceName(
               sourceId: 'primary:unused',
               displayName: 'Unused',
-              parentPathLabel: null,
               isVolumeRoot: false,
               volumeName: 'external_primary',
               onRemovableVolume: false,
@@ -747,7 +773,6 @@ void main() {
             'primary:saved': const RememberedSourceName(
               sourceId: 'primary:saved',
               displayName: 'SavedMissing',
-              parentPathLabel: null,
               isVolumeRoot: false,
               volumeName: 'external_primary',
               onRemovableVolume: false,
@@ -796,6 +821,7 @@ void main() {
         expect(namesStore.saveCalls, 2);
         expect(namesStore.stored.keys.toSet(), {'primary:keep', 'primary:saved'});
         final tempMissing = afterDisappear.firstWhere((s) => s.id == 'primary:temp');
+        expect(tempMissing.parentFolderName, 'Pictures');
         expect(tempMissing.availability, AssetSourceAvailability.unavailable);
         expect(tempMissing.unavailableReason, AssetSourceUnavailableReason.notFound);
 

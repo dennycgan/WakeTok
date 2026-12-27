@@ -5,7 +5,7 @@ class RememberedSourceName {
   const RememberedSourceName({
     required this.sourceId,
     required this.displayName,
-    required this.parentPathLabel,
+    this.parentFolderName,
     required this.isVolumeRoot,
     required this.volumeName,
     required this.onRemovableVolume,
@@ -13,7 +13,7 @@ class RememberedSourceName {
 
   final String sourceId;
   final String displayName;
-  final String? parentPathLabel;
+  final String? parentFolderName;
   final bool isVolumeRoot;
   final String volumeName;
   final bool onRemovableVolume;
@@ -23,7 +23,7 @@ class RememberedSourceName {
     return other is RememberedSourceName &&
         other.sourceId == sourceId &&
         other.displayName == displayName &&
-        other.parentPathLabel == parentPathLabel &&
+        other.parentFolderName == parentFolderName &&
         other.isVolumeRoot == isVolumeRoot &&
         other.volumeName == volumeName &&
         other.onRemovableVolume == onRemovableVolume;
@@ -33,7 +33,7 @@ class RememberedSourceName {
   int get hashCode => Object.hash(
         sourceId,
         displayName,
-        parentPathLabel,
+        parentFolderName,
         isVolumeRoot,
         volumeName,
         onRemovableVolume,

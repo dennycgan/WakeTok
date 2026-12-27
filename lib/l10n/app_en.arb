@@ -1207,10 +1207,6 @@
   "@cap36MuteEntryIconSemantics": {
     "description": "Cap 36 Action Column Mute toggle accessibility label; on/off state is expressed by the toggled flag"
   },
-  "smartAlbumCamera": "Camera",
-  "@smartAlbumCamera": {
-    "description": "Cap A4 Android Build smart-album row label for Camera folders (subtype -1)"
-  },
   "sourceLocationSdCard": "SD card",
   "@sourceLocationSdCard": {
     "description": "Cap A4 removable storage label for Android folders on an SD card or SD card root"

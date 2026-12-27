@@ -24,7 +24,7 @@ String builtInDisplayLabel(AppLocalizations l10n, SourceReference source) {
 /// Unified human-readable label for a catalog [AssetSource].
 ///
 /// Formats smart-album ARB labels and Android structured location fields
-/// (`parentPathLabel`, `isVolumeRoot`, `onRemovableVolume`). On iOS sources
+/// (`parentFolderName`, `isVolumeRoot`, `onRemovableVolume`). On iOS sources
 /// (all Android fields at defaults), returns the smart-album label or
 /// [source.displayName], falling back to [emptyNameFallback] (or
 /// [mainBrowseCompositionPeekUnknownSource] when omitted).
@@ -46,15 +46,14 @@ String assetSourceDisplayLabel(
   if (source.displayName.isEmpty) {
     return emptyNameFallback ?? l10n.mainBrowseCompositionPeekUnknownSource;
   }
-  final parts = <String>[source.displayName];
-  final parent = source.parentPathLabel;
-  if (parent != null && parent.isNotEmpty) {
-    parts.add(parent);
-  }
+  final parent = source.parentFolderName;
+  final base = (parent != null && parent.isNotEmpty)
+      ? '${source.displayName} / $parent'
+      : source.displayName;
   if (source.onRemovableVolume && includeRemovableTag) {
-    parts.add(l10n.sourceLocationSdCard);
+    return '$base - ${l10n.sourceLocationSdCard}';
   }
-  return parts.join(' · ');
+  return base;
 }
 
 /// Human-readable composition line for Build Start freeze / peek.
