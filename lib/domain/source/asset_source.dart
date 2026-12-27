@@ -72,8 +72,8 @@ class AssetSource {
   /// iOS.
   final AssetSourceUnavailableReason? unavailableReason;
 
-  /// True when an Android folder has the exact same content as an enabled
-  /// System Album, so Build a Pool omits it from My Albums while keeping it
-  /// listed for Saved Pools. Always false on iOS.
+  /// True when an Android folder is included in an enabled System Album, so
+  /// Build a Pool omits it from My Albums while keeping it listed for Saved
+  /// Pools. Always false on iOS.
   final bool shownAsSystemAlbum;
 }

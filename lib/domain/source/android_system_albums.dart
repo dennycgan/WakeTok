@@ -116,7 +116,24 @@ class AndroidSmartAlbumCatalog implements SmartAlbumCatalog {
     fileNamePattern: r'^screen-[0-9]{8}-[0-9]{6}\.mp4$',
   );
 
-  static final RegExp _nonAlphanumeric = RegExp(r'[^a-z0-9]');
+  static const Set<String> _screenshotFolderNames = <String>{
+    'screenshot',
+    'screenshots',
+  };
+
+  static const Set<String> _screenRecordingFolderNames = <String>{
+    'screenrecord',
+    'screenrecords',
+    'screenrecording',
+    'screenrecordings',
+    'screenrecorder',
+    'screenrecorders',
+  };
+
+  // Strip only ASCII spaces, underscores, hyphens, and dots; keep every other
+  // character (including non-ASCII letters/CJK) so user-named folders are not
+  // misclassified as system albums.
+  static final RegExp _nameSeparators = RegExp(r'[ _\-.]+');
 
   static List<AndroidSystemAlbumSpec> get enabledEntries =>
       <AndroidSystemAlbumSpec>[
@@ -144,32 +161,41 @@ class AndroidSmartAlbumCatalog implements SmartAlbumCatalog {
     ];
   }
 
-  /// Screenshots: last path segment contains `screenshot` (case-insensitive).
-  static bool matchesScreenshotsFolder(String relativePath) {
+  static bool _matchesSystemFolder(
+    String relativePath, {
+    required Set<String> parents,
+    required Set<String> names,
+  }) {
     final segments = relativePathSegments(relativePath);
-    if (segments.isEmpty) {
+    if (segments.length != 2 || !parents.contains(segments.first.toLowerCase())) {
       return false;
     }
-    return segments.last.toLowerCase().contains('screenshot');
+    // Only the leaf may vary in punctuation or spacing.
+    final name = segments.last.toLowerCase().replaceAll(_nameSeparators, '');
+    return names.contains(name);
   }
 
-  /// Screen Recordings folder: last path segment lowercased with non-ASCII
-  /// alphanumeric characters stripped contains `screenrecord`.
+  static bool matchesScreenshotsFolder(String relativePath) {
+    return _matchesSystemFolder(
+      relativePath,
+      parents: const {'pictures', 'dcim'},
+      names: _screenshotFolderNames,
+    );
+  }
+
   static bool matchesScreenRecordingFolder(String relativePath) {
-    final segments = relativePathSegments(relativePath);
-    if (segments.isEmpty) {
-      return false;
-    }
-    final compact = segments.last.toLowerCase().replaceAll(_nonAlphanumeric, '');
-    return compact.contains('screenrecord');
+    return _matchesSystemFolder(
+      relativePath,
+      parents: const {'movies', 'dcim', 'pictures'},
+      names: _screenRecordingFolderNames,
+    );
   }
 
   /// Evaluates [spec] against [catalog], returning matched folder identifiers,
   /// item count, and lowest-rank cover.
   ///
-  /// For [AndroidSystemAlbumKind.screenRecordings], the folder rule (leaf
-  /// contains `screenrecord`) and the video-match rule (exact `Movies/`) are
-  /// disjoint, so adding `catalog.matchedVideoCount` never double-counts.
+  /// Recording folders have two path segments. Videos directly in `Movies/`
+  /// cannot overlap with them, so adding `catalog.matchedVideoCount` is safe.
   static AndroidSystemAlbumMatch evaluate(
     AndroidSystemAlbumSpec spec,
     AndroidFolderCatalog catalog,
@@ -254,8 +280,6 @@ class AndroidSmartAlbumCatalog implements SmartAlbumCatalog {
       bestCover = _pickLowerRank(bestCover, folder.cover);
     }
 
-    // screenRecordingVideoMatch targets exact `Movies/`, whose leaf cannot
-    // match the `screenrecord` folder rule, so counts never overlap.
     count += catalog.matchedVideoCount;
     bestCover = _pickLowerRank(bestCover, catalog.newestMatchedVideo);
 
