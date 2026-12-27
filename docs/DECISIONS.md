@@ -9460,3 +9460,57 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
     home and zero-height slot unchanged. Its Status line records this.
   - ADR-064: share still file naming unchanged.
   - ADR-012: the new title is in `app_en.arb` and `app_zh_Hans.arb`.
+
+---
+
+## ADR-080: Pools show the name of a deleted album
+
+- Status: Accepted (2026-12-27)
+- Commit/PR anchor: `e87805f`; Decision 6: `b586321` (pull request #12)
+- Plain summary (owner reads this):
+  When an album in a Saved pool is deleted in Photos, WakeTok still shows its
+  name, for example "Trips (Removed from Photos)". Before, it showed
+  "Source (Removed from Photos)", and the user could not tell which album was
+  gone.
+- Context / what problem forced this:
+  A temporary pool freezes the names of its sources when it starts (ADR-045
+  Decision 3). A Saved pool stores only identifiers. After an album is deleted,
+  PhotoKit no longer lists it, so no name was left to show.
+- Decision (what was chosen):
+  1. **Where names are kept.** On iOS, preferences hold a map from album
+     identifier to name, for user albums only. The database does not change.
+  2. **When they change.** Every successful read of the source list records the
+     names of the albums that exist now. After a rename, the last name that
+     WakeTok has seen is shown.
+  3. **What is kept.** Albums that exist now, and albums used by a Saved pool. If
+     the Saved pools cannot be read, nothing is removed. Limited access lists no
+     albums, and this does not remove names that a Saved pool needs.
+  4. **For display only.** Remembered names are never added to
+     `listAssetSources()`. `bootstrapWakeTokAlbum` uses that list to decide
+     whether the WakeTok album still exists; a deleted album in the list would
+     send the left swipe to an album that is gone.
+  5. **Without a remembered name,** a missing user album shows "Album" instead of
+     "Source". Temporary pools still use their frozen names first. With Limited
+     access the name is shown with "Requires Full Access".
+  6. **Two related corrections.** Opening the source list of the active temporary
+     pool now refreshes the album list first, as Saved pools already did. After
+     the Snapshot cache is cleared, a query that started earlier no longer writes
+     its old result back.
+- Rejected alternatives (why not):
+  - A name column in the database: it needs a migration of real user data, and
+    the stored name becomes old when the album is renamed.
+  - Only changing the word "Source": the user still cannot tell which album is
+    gone.
+- Consequences / constraints accepted:
+  - An album that was deleted before this version has no remembered name.
+  - A rename is seen only after WakeTok reads the source list again.
+  - Android has its own store for folder names (ADR-A009,
+    `docs/android/DECISIONS.md`) and does not use this one.
+- Relationship:
+  - ADR-045 Decision 3: the names for missing albums are extended; the suffixes
+    are unchanged.
+  - ADR-059 Decision 10 and ADR-A009 Decision 7: their rules for clearing the
+    whole Snapshot cache are unchanged. Decision 6 keeps an older query from
+    refilling it.
+  - ADR-048: unchanged. It removes only the entries of one album, and Decision 6
+    does not apply to it.

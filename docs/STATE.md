@@ -466,6 +466,10 @@ invent phases here.
   Info / chip peek also invalidate on open (ADR-046 D8) — debt **455**
   **Closed by Cap 22**. Session/Queue lag remains ADR-027 / ADR-023 D7
   (orthogonal).
+- **Names of deleted albums (ADR-080):** iOS remembers user-album names in
+  preferences and uses them only for display, in
+  `lib/app/browse/remembering_album_names_asset_source_repository.dart`. Never
+  add remembered albums to `listAssetSources()`.
 - **Cap 21.4b smart-album boundary (live maintenance):** dead whitelist /
   exclude table + live emptiness / brute-enum rules —
   `docs/reference/cap21-smart-album-boundary.md`. New iOS subtypes do
