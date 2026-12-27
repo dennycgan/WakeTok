@@ -50,7 +50,23 @@ AndroidFolderCatalog _catalog({
 
 void main() {
   group('Screenshots folder rule', () {
-    test('matches singular, plural, and prefixed/suffixed leaf names', () {
+    test('requires a direct child of Pictures or DCIM', () {
+      final matches = AndroidSmartAlbumCatalog.matchesScreenshotsFolder;
+      expect(matches('pictures/Screenshots'), isTrue);
+      expect(matches('DcIm/Screen Shots/'), isTrue);
+      for (final path in const [
+        'Download/Screenshots/',
+        'Movies/Screenshots/',
+        'Pictures/Trips/Screenshots/',
+        'Archive/DCIM/Screenshots/',
+        'Screenshots/',
+        'Pic_tures/Screenshots/',
+      ]) {
+        expect(matches(path), isFalse, reason: path);
+      }
+    });
+
+    test('matches exact standard screenshot names across case and separators', () {
       expect(
         AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/Screenshot/'),
         isTrue,
@@ -60,16 +76,53 @@ void main() {
         isTrue,
       );
       expect(
-        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/MyScreenshotsArchive/'),
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/SCREENSHOTS/'),
         isTrue,
       );
       expect(
-        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Download/App_screenshot_v2/'),
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/Screen_Shots/'),
+        isTrue,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/screen-shot/'),
+        isTrue,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/Screen.Shots/'),
         isTrue,
       );
     });
 
-    test('rejects folders where only a parent segment contains screenshot', () {
+    test('rejects user-named, prefixed, suffixed, non-ASCII, and parent-only folders', () {
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/Old Phone Screenshots/'),
+        isFalse,
+      );
+      // Preserves non-ASCII characters (e.g. CJK) rather than stripping them.
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/\u622A\u56FE Screenshots/'),
+        isFalse,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/Screenshots2/'),
+        isFalse,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/MyScreenshots/'),
+        isFalse,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/MyScreenshotsArchive/'),
+        isFalse,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/App_screenshot_v2/'),
+        isFalse,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/Screen+Shots/'),
+        isFalse,
+      );
       expect(
         AndroidSmartAlbumCatalog.matchesScreenshotsFolder('Pictures/Screenshots/Edited/'),
         isFalse,
@@ -84,9 +137,33 @@ void main() {
   });
 
   group('Screen Recordings folder and video rules', () {
-    test('matches concatenated, spaced, and underscored folder names', () {
+    test('requires a direct child of Movies, DCIM or Pictures', () {
+      final matches = AndroidSmartAlbumCatalog.matchesScreenRecordingFolder;
+      expect(matches('movies/ScreenRecord'), isTrue);
+      expect(matches('dcim/ScreenRecord/'), isTrue);
+      expect(matches('PiCtUrEs/Screen Recorder/'), isTrue);
+      for (final path in const [
+        'Download/ScreenRecord/',
+        'Movies/Trips/ScreenRecord/',
+        'Archive/Pictures/ScreenRecord/',
+        'ScreenRecord/',
+        'Mo.vies/ScreenRecord/',
+      ]) {
+        expect(matches(path), isFalse, reason: path);
+      }
+    });
+
+    test('matches exact standard screen recording names across case and separators', () {
       expect(
         AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/ScreenRecord/'),
+        isTrue,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/Screen.Records/'),
+        isTrue,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/Screen_Recording/'),
         isTrue,
       );
       expect(
@@ -94,14 +171,34 @@ void main() {
         isTrue,
       );
       expect(
-        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/screen_record_clips/'),
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/screen-recordings/'),
         isTrue,
       );
       expect(
-        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Download/My-Screen.Recordings/'),
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/Screen Recorder/'),
         isTrue,
       );
-      // Only parent matches
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/SCREEN_RECORDERS/'),
+        isTrue,
+      );
+      // Rejects extra words, digits, non-ASCII text, and parent-only matches.
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/screen_record_clips/'),
+        isFalse,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/My-Screen.Recordings/'),
+        isFalse,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/ScreenRecord2/'),
+        isFalse,
+      );
+      expect(
+        AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/\u5F55\u5C4F Screen Recordings/'),
+        isFalse,
+      );
       expect(
         AndroidSmartAlbumCatalog.matchesScreenRecordingFolder('Movies/ScreenRecord/Exports/'),
         isFalse,
