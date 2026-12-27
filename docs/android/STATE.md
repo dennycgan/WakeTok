@@ -37,9 +37,9 @@
   that the phone's own gallery could play also played in WakeTok. ADR-A008.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
-  1458 at `19e0133` and 1479 at `e03f26e`, 0 failed. Android unit
-  tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at `30771cf` and
-  158 at `7d3762b`, including 50 guards.
+  1458 at `19e0133`, 1479 at `e03f26e` and 1502 at `ac97030`, 0 failed.
+  Android unit tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at
+  `30771cf` and 158 at `7d3762b`, including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -73,11 +73,11 @@ The phases run in this order, one at a time. Each one ends with a code
 review, the owner's check on the phones where it applies, passing CI and an
 update of this file.
 
-- [ ] A4.1a Folder contract and rules (shared). A separate Android-only Pigeon
-      API for folders, its gateway, the Android list of system albums with its
-      rules, naming of same-name folders, and a store for remembered folder
-      names. Nothing is connected yet, so neither platform changes. No phone
-      check.
+- [x] A4.1a Folder contract and rules (shared) — work `ac97030`, pull request
+      #11. A separate Android-only Pigeon API for folders, its gateway, the
+      Android list of system albums with its rules, naming of same-name
+      folders, and a store for remembered folder names. Nothing is connected
+      yet, so neither platform changes. Mac check is in A4.3.
 - [ ] A4.1b Source catalogue (shared). The Android source list and covers,
       names with their location, reasons for missing sources, and a check that
       drops cached sources when the media library has changed. No phone check.
@@ -93,8 +93,8 @@ update of this file.
 ## Now working on
 - Goal: Cap A4, folder sources, Build a Pool and Saved pools.
 - Done: Cap A0 to Cap A3 (PHASE_HISTORY).
-- Next step: A4.1a, on `android-shared-folder-contract` from the latest
-  `origin/main`. The Mac does not change Pigeon until it is merged.
+- Next step: A4.1b, on `android-shared-folder-sources` from the latest
+  `origin/main`.
 - Decided for Cap A4 (ADR-A009 follows with the code): every folder with
   photos or videos in the media library is a source. Android has its own list
   of system albums, separate from iOS: Favourites (from Android 11, added in
@@ -116,6 +116,11 @@ update of this file.
   bound by `lib/app/platform_capabilities_provider.dart`. ADR-A005.
 - Access-scope resume check: `lib/app/browse/access_scope_resume_check.dart`.
   ADR-A005.
+- Folder sources: `AndroidFolderApi` in the Pigeon source, its gateway
+  `lib/platform/android_folder_gateway.dart`, the system albums and their rules
+  in `lib/domain/source/android_system_albums.dart`, naming in
+  `lib/domain/source/android_folder_naming.dart`. The identifiers in
+  `AndroidSystemAlbumIds` are stored in Saved pools and must not change.
 - Android guards: `android/app/src/test/kotlin/com/dennycgan/waketok/guards/`.
   Run them with `:app:testDebugUnitTest`.
 - Kotlin host: `android/app/src/main/kotlin/com/dennycgan/waketok/host/`.
