@@ -3858,7 +3858,9 @@ remain `false`. Kickoff Data Contract field no longer placeholder-only.
   Decision 13 Cap 19.2b scrub-drag keep-playing supplement (2026-09-01;
   work `96d5ead`); Decision 13 Cap 19.2c preview/seek quantizer align
   (2026-09-01; work `0ef9ef2`); Decision 13 Cap 19.2d seek-hold + live
-  ghost (2026-09-01; work `7637812`); Decision 18 Limited deferral
+  ghost (2026-09-01; work `7637812`); Decision 13 Cap 19.8
+  scrub-release supplement (recorded 2026-12-27; work `b94db5f` and
+  `c3487c1`); Decision 18 Limited deferral
   superseded by ADR-041 (2026-09-01); Decision 20 supplement added
   (2026-09-01; docs `372175c`); Decision 17 **no Photos-style
   long-press** limb + Rejected "Photos-style Live long-press replay
@@ -3872,8 +3874,9 @@ remain `false`. Kickoff Data Contract field no longer placeholder-only.
   `84ef30c`); Cap 18.5 supplement anchor `04ef327`; Cap 18.5 preview
   tolerance / drift-gate supplement anchor `b2ceabd`; Cap 19.2b Decision 13
   supplement anchor `96d5ead`; Cap 19.2c Decision 13 supplement anchor
-  `0ef9ef2`; Cap 19.2d Decision 13 supplement anchor `7637812`; Cap 19
-  Decision 20 supplement anchor `372175c`
+  `0ef9ef2`; Cap 19.2d Decision 13 supplement anchor `7637812`; Cap 19.8
+  Decision 13 supplement anchors `b94db5f` and `c3487c1`; Cap 19 Decision 20
+  supplement anchor `372175c`
 - Plain summary (owner reads this):
   Cap 18 freezes Main Browse’s gesture-arbitration inventory once, then
   implements vertical swipe arbitration, video media-area tap
@@ -4483,6 +4486,38 @@ align (2026-09-01; work `0ef9ef2`; device i17 Green Profile PASS):**
 
 4. **Dependency.** Ghost UX assumes Cap 19.2b keep-playing during drag; does
    not reopen Cap 18 PHASE_HISTORY.
+
+**Cap 19.8 Decision 13 narrow supplement — release commits the last painted
+second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
+
+1. **Why this entry is late.** The rule shipped in Cap 19.8 and was explained
+   only in the commit messages and code comments, not in this file. The
+   Android version needed the reason in Cap A3, so it is recorded here.
+
+2. **Rule.** On scrub release, Dart commits the last whole second that was
+   painted in the preview bubble (`scrubberReleaseCommitSeconds`). It does not
+   use the final drag update when no frame has painted it. Without any painted
+   second in this drag, it falls back to the live ratio.
+
+3. **Reason.** Lifting the finger can move it by about a pixel. The band is
+   linear, so on a long video one pixel is many seconds, and playback started on
+   a second that the user had never seen.
+
+4. **Assumption.** The rule is enough only while the lift movement has not been
+   painted yet. That held on the iPhones tested. On Android phones the movement
+   is often painted for one or two frames, so Android adds a rest rule behind
+   `ignoresScrubLiftJitter`, which is off on iOS (pull request #9; ADR-A006,
+   `docs/android/DECISIONS.md` on the `android` branch).
+
+5. **Resident label.** While dragging, the label above the track follows the
+   live playhead. During seek-hold it stays on the second before release. The
+   scrub target is shown only in the bubble.
+
+6. **Drift gate needs a measured time.** Option B (Cap 18.5 supplement, item 7)
+   protects the user only if the Host returns the time of the picture it really
+   took. A Host that cannot measure it must not count as passing the gate.
+   Android matches pictures by using the same exact seek as its main player
+   instead (ADR-A007, `docs/android/DECISIONS.md` on the `android` branch).
 
 **Cap 19 Decision 20 supplement — magnified still vs left-swipe
 (2026-09-01; docs `372175c`; with ADR-041):**
