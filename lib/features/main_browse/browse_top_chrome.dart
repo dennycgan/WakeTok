@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/domain/source/asset_source.dart';
@@ -303,6 +304,7 @@ class BrowseTopChrome extends ConsumerWidget {
     required SourcePoolDefinition parked,
   }) async {
     if (ref.read(browseChromeStateProvider.notifier).isParkedEphemeralActive) {
+      ref.invalidate(assetSourcesProvider);
       await showCompositionPeekPopover(
         context: context,
         parked: parked,
@@ -1140,6 +1142,9 @@ class _CompositionPeekCard extends ConsumerWidget {
     final tokens = Theme.of(context).extension<WakeTokTokens>()!;
     final asyncSources = ref.watch(assetSourcesProvider);
     final access = ref.watch(photosAuthorizationProvider).value;
+    final usesFolderSources = ref
+        .watch(platformCapabilitiesProvider)
+        .usesFolderSources;
     final refs = parked.orderedSourceReferences;
 
     return Material(
@@ -1177,6 +1182,7 @@ class _CompositionPeekCard extends ConsumerWidget {
                               reference: refs[i],
                               catalog: sources,
                               frozenLabel: _frozenAt(i),
+                              usesFolderSources: usesFolderSources,
                             ),
                             style: tokens.bodyOnMedia.copyWith(
                               color: tokens.onMediaMuted,

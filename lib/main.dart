@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/android_video_surface.dart';
+import 'package:waketok/app/browse/android_asset_source_repository.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/app/browse/snapshot_invalidating_album_mutation_repository.dart';
 import 'package:waketok/app/cap19_left_swipe_providers.dart';
@@ -13,6 +14,7 @@ import 'package:waketok/app/mute_preferences_providers.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/app/saved_pool_providers.dart';
+import 'package:waketok/app/smart_album_catalog_provider.dart';
 import 'package:waketok/app/third_party_licenses.dart';
 import 'package:waketok/app/video_surface_providers.dart';
 import 'package:waketok/app/waketok_album_providers.dart';
@@ -25,12 +27,16 @@ import 'package:waketok/data/preferences/cap19_left_swipe_preferences_store.dart
 import 'package:waketok/data/preferences/cap30_first_launch_guide_preferences_store.dart';
 import 'package:waketok/data/preferences/mute_preferences_store.dart';
 import 'package:waketok/data/preferences/new_round_toast_preferences_store.dart';
+import 'package:waketok/data/preferences/remembered_source_names_preferences_store.dart';
 import 'package:waketok/data/preferences/waketok_album_preferences_store.dart';
+import 'package:waketok/domain/library/album_cover_repository.dart';
 import 'package:waketok/domain/library/cap19_left_swipe_preferences.dart';
 import 'package:waketok/domain/library/disabled_left_swipe_preferences.dart';
 import 'package:waketok/domain/live_photo/live_photo_repository.dart';
 import 'package:waketok/domain/live_photo/unsupported_live_photo_repository.dart';
 import 'package:waketok/domain/platform/platform_capabilities.dart';
+import 'package:waketok/domain/source/android_system_albums.dart';
+import 'package:waketok/domain/source/asset_source_repository.dart';
 import 'package:waketok/features/authorization/open_app_settings.dart';
 import 'package:waketok/features/authorization/photos_access_gate.dart';
 import 'package:waketok/features/authorization/photos_authorization_notifier.dart';
@@ -46,6 +52,7 @@ import 'package:waketok/features/library_smoke/playback_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 import 'package:waketok/l10n/locale_resolution.dart';
+import 'package:waketok/platform/android_folder_gateway.dart';
 import 'package:waketok/platform/android_platform_gateway.dart';
 import 'package:waketok/platform/android_playback_gateway.dart';
 import 'package:waketok/platform/live_photo_gateway.dart';
@@ -87,12 +94,25 @@ Future<void> main() async {
   final savedPoolRepository = DriftSavedPoolRepository(
     WaketokDatabase.defaults(),
   );
+  final androidFolderGateway = isAndroid ? AndroidFolderGateway() : null;
+  final androidAssetSources = androidFolderGateway == null
+      ? null
+      : AndroidAssetSourceRepository(
+          builtInRepository: gateway,
+          folderRepository: androidFolderGateway,
+          rememberedNamesStore: RememberedSourceNamesPreferencesStore(),
+          savedPoolRepository: savedPoolRepository,
+        );
+  final AssetSourceRepository assetSourceRepository =
+      androidAssetSources ?? gateway;
+  final AlbumCoverRepository albumCoverRepository =
+      androidAssetSources ?? gateway;
   runApp(
     ProviderScope(
       overrides: [
         photosAuthorizationRepositoryProvider.overrideWithValue(gateway),
         libraryCatalogRepositoryProvider.overrideWithValue(gateway),
-        assetSourceRepositoryProvider.overrideWithValue(gateway),
+        assetSourceRepositoryProvider.overrideWithValue(assetSourceRepository),
         albumMutationRepositoryProvider.overrideWith((ref) {
           return SnapshotInvalidatingAlbumMutationRepository(
             inner: gateway,
@@ -103,7 +123,7 @@ Future<void> main() async {
             },
           );
         }),
-        albumCoverRepositoryProvider.overrideWithValue(gateway),
+        albumCoverRepositoryProvider.overrideWithValue(albumCoverRepository),
         assetFavoriteRepositoryProvider.overrideWithValue(gateway),
         assetSoftDeleteRepositoryProvider.overrideWithValue(gateway),
         assetShareRepositoryProvider.overrideWithValue(gateway),
@@ -139,6 +159,12 @@ Future<void> main() async {
         if (isAndroid) ...[
           platformCapabilitiesProvider.overrideWithValue(
             PlatformCapabilities.android,
+          ),
+          smartAlbumCatalogProvider.overrideWithValue(
+            const AndroidSmartAlbumCatalog(),
+          ),
+          browseLibraryStateReaderProvider.overrideWithValue(
+            androidFolderGateway!.libraryState,
           ),
           openAppSettingsProvider.overrideWithValue(
             AndroidPlatformGateway().openAppSettings,

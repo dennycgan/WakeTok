@@ -1716,6 +1716,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mute'**
   String get cap36MuteEntryIconSemantics;
+
+  /// Cap A4 Android Build smart-album row label for Camera folders (subtype -1)
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get smartAlbumCamera;
+
+  /// Cap A4 removable storage label for Android folders on an SD card or SD card root
+  ///
+  /// In en, this message translates to:
+  /// **'SD card'**
+  String get sourceLocationSdCard;
+
+  /// Cap A4 label for files stored directly in Android internal storage root
+  ///
+  /// In en, this message translates to:
+  /// **'Internal storage'**
+  String get sourceLocationInternalStorage;
+
+  /// Cap A4 missing-source suffix when an Android folder can no longer be found
+  ///
+  /// In en, this message translates to:
+  /// **'Not found'**
+  String get sourceUnavailableNotFound;
+
+  /// Cap A4 missing-source suffix when an Android folder's removable storage is not mounted
+  ///
+  /// In en, this message translates to:
+  /// **'SD card not available'**
+  String get sourceUnavailableSdCard;
 }
 
 class _AppLocalizationsDelegate
