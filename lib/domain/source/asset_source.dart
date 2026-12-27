@@ -16,9 +16,10 @@ import 'package:waketok/domain/source/asset_source_unavailable_reason.dart';
 /// when [kind] is [AssetSourceKind.smartAlbum]; otherwise null. Build catalog
 /// labels use ARB keyed by subtype (not [displayName]).
 ///
-/// Cap A4: [parentFolderName], [isVolumeRoot], [onRemovableVolume], and
-/// [unavailableReason] carry structured Android folder metadata for UI
-/// formatting. iOS never sets these fields and keeps their defaults.
+/// Cap A4: [parentFolderName], [isVolumeRoot], [onRemovableVolume],
+/// [unavailableReason], and [shownAsSystemAlbum] carry structured Android
+/// folder metadata for UI formatting and catalog filtering. iOS never sets
+/// these fields and keeps their defaults.
 class AssetSource {
   const AssetSource({
     required this.kind,
@@ -32,6 +33,7 @@ class AssetSource {
     this.isVolumeRoot = false,
     this.onRemovableVolume = false,
     this.unavailableReason,
+    this.shownAsSystemAlbum = false,
   });
 
   final AssetSourceKind kind;
@@ -69,4 +71,9 @@ class AssetSource {
   /// Structured reason when an Android source is unavailable; always null on
   /// iOS.
   final AssetSourceUnavailableReason? unavailableReason;
+
+  /// True when an Android folder has the exact same content as an enabled
+  /// System Album, so Build a Pool omits it from My Albums while keeping it
+  /// listed for Saved Pools. Always false on iOS.
+  final bool shownAsSystemAlbum;
 }
