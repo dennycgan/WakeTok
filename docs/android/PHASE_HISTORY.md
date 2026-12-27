@@ -86,3 +86,47 @@ passed.
 Docs close-out (STATE, PHASE_HISTORY and DECISIONS): this commit.
 Related ADR: ADR-A002 and ADR-A005 Accepted.
 Known debt during Cap A2: no rows added.
+
+---
+
+## Cap A3 — Browse, playback and gestures — completed 2026-12-27
+
+Contract: photos and videos can be browsed and played on both test phones with
+the iOS behaviour, except for the approved differences. Folder sources, moving
+and deleting are not included.
+Legend: [x] done  [~] in progress  [ ] todo
+
+- [x] A3.1 Photos, media details and Back — work `1051d68`. Device-A and
+      Device-B accepted.
+- [x] A3.1b Swipe velocity (shared) — work `d2dce4c`, pull request #7.
+      Device-A and Device-B accepted.
+- [x] A3.2 Video surface and contract (shared) — work `19e0133`, pull request
+      #8.
+- [x] A3.3 Playback core — work `a23f8b8`. Device-A and Device-B accepted.
+- [x] A3.4 Controls and sound — work `30771cf`. Device-A and Device-B accepted.
+- [x] A3.4b Scrub release (shared) — work `e03f26e`, pull request #9. Device-A
+      and Device-B accepted.
+- [x] A3.4c Scrub preview test — experiment only, not committed. It led to
+      A3.4d.
+- [x] A3.4d Scrub previews from a second player — work `7d3762b`. Device-A and
+      Device-B accepted.
+- [x] A3.5 Acceptance and close-out. The owner accepted the Cap from the phone
+      checks of each phase and from daily use, and waived a separate full
+      checklist. Mac check of pull requests #7, #8 and #9 on 2026-12-27:
+      regeneration left no diff, full `flutter test` passed (1479), and the
+      check on two iPhones passed. ADR-040 now records the reason for the iOS release rule
+      (`372d829` on `main`).
+
+Not checked on a phone: video with rotation data in scrub previews, HDR,
+unplugged headphones, short interruptions, phone calls, a feed with one item,
+and the end-of-round message. Unit or widget tests cover the last five. Any
+problem found in daily use is handled as a fix.
+
+Measurements: first frame p90 on internal storage 441 ms on Device-A and 174 ms
+on Device-B. Scrub previews: p50 282 ms on Device-A and 68 ms on Device-B.
+Tests at close-out: full `flutter test`, 1479 passed; Android unit tests, 158
+passed.
+Docs close-out (STATE and PHASE_HISTORY): this commit. ADR-A008: `5182234` and
+`6ab545d`.
+Related ADR: ADR-A006, ADR-A007 and ADR-A008 Accepted.
+Known debt during Cap A3: A-001 added.
