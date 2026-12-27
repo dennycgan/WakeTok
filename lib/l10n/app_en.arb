@@ -1206,5 +1206,25 @@
   "cap36MuteEntryIconSemantics": "Mute",
   "@cap36MuteEntryIconSemantics": {
     "description": "Cap 36 Action Column Mute toggle accessibility label; on/off state is expressed by the toggled flag"
+  },
+  "smartAlbumCamera": "Camera",
+  "@smartAlbumCamera": {
+    "description": "Cap A4 Android Build smart-album row label for Camera folders (subtype -1)"
+  },
+  "sourceLocationSdCard": "SD card",
+  "@sourceLocationSdCard": {
+    "description": "Cap A4 removable storage label for Android folders on an SD card or SD card root"
+  },
+  "sourceLocationInternalStorage": "Internal storage",
+  "@sourceLocationInternalStorage": {
+    "description": "Cap A4 label for files stored directly in Android internal storage root"
+  },
+  "sourceUnavailableNotFound": "Not found",
+  "@sourceUnavailableNotFound": {
+    "description": "Cap A4 missing-source suffix when an Android folder can no longer be found"
+  },
+  "sourceUnavailableSdCard": "SD card not available",
+  "@sourceUnavailableSdCard": {
+    "description": "Cap A4 missing-source suffix when an Android folder's removable storage is not mounted"
   }
 }

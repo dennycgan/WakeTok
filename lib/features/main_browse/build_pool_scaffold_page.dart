@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/source/asset_source.dart';
+import 'package:waketok/domain/source/asset_source_availability.dart';
 import 'package:waketok/domain/source/asset_source_kind.dart';
 import 'package:waketok/domain/source/persistence_policy.dart';
 import 'package:waketok/domain/source/pool_capacity.dart';
@@ -14,7 +15,6 @@ import 'package:waketok/features/main_browse/cap19_entry_layout.dart';
 import 'package:waketok/features/main_browse/composition_source_labels.dart';
 import 'package:waketok/features/main_browse/main_browse_providers.dart';
 import 'package:waketok/features/main_browse/saved_pool_dialogs.dart';
-import 'package:waketok/features/main_browse/smart_album_labels.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 
 /// Cap 21.4 Build a Pool screen (keeps Cap 21.3 class/route key — D5=A).
@@ -328,7 +328,9 @@ class _CatalogPane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final albums = <AssetSource>[
       for (final source in sources)
-        if (source.kind == AssetSourceKind.album) source,
+        if (source.kind == AssetSourceKind.album &&
+            source.availability != AssetSourceAvailability.unavailable)
+          source,
     ];
     final smartAsync = ref.watch(buildPoolSmartCatalogProvider);
     final albumsEmpty = albums.isEmpty;
@@ -426,11 +428,11 @@ class _CatalogPane extends ConsumerWidget {
   }
 
   String _label(AssetSource source) {
-    final subtype = source.collectionSubtype;
-    if (source.kind == AssetSourceKind.smartAlbum && subtype != null) {
-      return smartAlbumDisplayLabel(l10n, subtype);
-    }
-    return source.displayName.isEmpty ? source.id : source.displayName;
+    return assetSourceDisplayLabel(
+      l10n,
+      source,
+      emptyNameFallback: source.id,
+    );
   }
 
   /// Cover + title row (Cap 19.5 Add-to-Album shape), check mark trailing.
@@ -481,11 +483,11 @@ class _SelectedPane extends StatelessWidget {
   String _label(SourceReference reference) {
     for (final source in sources) {
       if (source.kind == reference.kind && source.id == reference.id) {
-        final subtype = source.collectionSubtype;
-        if (source.kind == AssetSourceKind.smartAlbum && subtype != null) {
-          return smartAlbumDisplayLabel(l10n, subtype);
-        }
-        return source.displayName.isEmpty ? reference.id : source.displayName;
+        return assetSourceDisplayLabel(
+          l10n,
+          source,
+          emptyNameFallback: reference.id,
+        );
       }
     }
     return reference.id;

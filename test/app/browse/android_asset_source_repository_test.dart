@@ -1,0 +1,832 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:waketok/app/browse/android_asset_source_repository.dart';
+import 'package:waketok/core/errors/app_error.dart';
+import 'package:waketok/domain/source/android_folder_repository.dart';
+import 'package:waketok/domain/source/android_system_albums.dart';
+import 'package:waketok/domain/source/asset_source_availability.dart';
+import 'package:waketok/domain/source/asset_source_kind.dart';
+import 'package:waketok/domain/source/asset_source_unavailable_reason.dart';
+import 'package:waketok/domain/source/remembered_source_names_store.dart';
+import 'package:waketok/domain/source/saved_pool_record.dart';
+import 'package:waketok/domain/source/saved_pool_repository.dart';
+import 'package:waketok/domain/source/source_reference.dart';
+
+import '../../library_smoke/fake_asset_source_repository.dart';
+
+class _FakeAndroidFolderRepository implements AndroidFolderRepository {
+  AndroidFolderCatalog Function()? catalogBuilder;
+  Future<AndroidFolderCatalog> Function({AndroidVideoMatch? videoMatch})?
+      onListFolders;
+  Future<String> Function()? onLibraryState;
+  Future<List<String>> Function(
+    List<String> folderIdentifiers, {
+    AndroidVideoMatch? videoMatch,
+  })? onResolveFolders;
+  Future<Uint8List?> Function(String assetIdentifier, {required int targetSizePx})?
+      onRequestCover;
+
+  int listFoldersCalls = 0;
+  int libraryStateCalls = 0;
+  int resolveFoldersCalls = 0;
+  int requestCoverCalls = 0;
+  AndroidVideoMatch? lastListVideoMatch;
+  List<String>? lastResolvedFolderIds;
+  AndroidVideoMatch? lastResolvedVideoMatch;
+  String? lastCoverAssetId;
+
+  @override
+  Future<AndroidFolderCatalog> listFolders({AndroidVideoMatch? videoMatch}) {
+    listFoldersCalls += 1;
+    lastListVideoMatch = videoMatch;
+    if (onListFolders != null) {
+      return onListFolders!(videoMatch: videoMatch);
+    }
+    return Future<AndroidFolderCatalog>.value(catalogBuilder!());
+  }
+
+  @override
+  Future<String> libraryState() {
+    libraryStateCalls += 1;
+    if (onLibraryState != null) {
+      return onLibraryState!();
+    }
+    return Future<String>.value(catalogBuilder!().libraryState);
+  }
+
+  @override
+  Future<List<String>> resolveFolders(
+    List<String> folderIdentifiers, {
+    AndroidVideoMatch? videoMatch,
+  }) {
+    resolveFoldersCalls += 1;
+    lastResolvedFolderIds = List<String>.from(folderIdentifiers);
+    lastResolvedVideoMatch = videoMatch;
+    if (onResolveFolders != null) {
+      return onResolveFolders!(folderIdentifiers, videoMatch: videoMatch);
+    }
+    return Future<List<String>>.value(const <String>[]);
+  }
+
+  @override
+  Future<Uint8List?> requestCover(
+    String assetIdentifier, {
+    required int targetSizePx,
+  }) {
+    requestCoverCalls += 1;
+    lastCoverAssetId = assetIdentifier;
+    if (onRequestCover != null) {
+      return onRequestCover!(assetIdentifier, targetSizePx: targetSizePx);
+    }
+    return Future<Uint8List?>.value(Uint8List.fromList([1, 2, 3]));
+  }
+}
+
+class _FakeRememberedSourceNamesStore implements RememberedSourceNamesStore {
+  Map<String, RememberedSourceName> stored = {};
+  Object? loadError;
+  Object? saveError;
+  int loadCalls = 0;
+  int saveCalls = 0;
+
+  @override
+  Future<Map<String, RememberedSourceName>> loadAll() async {
+    loadCalls += 1;
+    if (loadError != null) {
+      throw loadError!;
+    }
+    return Map<String, RememberedSourceName>.from(stored);
+  }
+
+  @override
+  Future<void> saveAll(Map<String, RememberedSourceName> entries) async {
+    saveCalls += 1;
+    if (saveError != null) {
+      throw saveError!;
+    }
+    stored = Map<String, RememberedSourceName>.from(entries);
+  }
+}
+
+class _FakeSavedPoolRepository implements SavedPoolRepository {
+  List<SavedPoolRecord> pools = const [];
+  Object? loadError;
+
+  @override
+  Future<List<SavedPoolRecord>> loadAll() async {
+    if (loadError != null) {
+      throw loadError!;
+    }
+    return pools;
+  }
+
+  @override
+  Future<SavedPoolRecord?> loadById(String id) async => null;
+
+  @override
+  Future<SavedPoolRecord> save({
+    required String displayName,
+    required List<SourceReference> orderedSourceReferences,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<SavedPoolRecord> rename({
+    required String id,
+    required String displayName,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> delete(String id) async {}
+}
+
+AndroidFolder _folder({
+  required String id,
+  required String name,
+  required String relativePath,
+  String volumeName = 'external_primary',
+  bool onRemovableVolume = false,
+  int itemCount = 3,
+  String coverId = 'c1',
+  int coverRank = 1,
+}) {
+  return AndroidFolder(
+    folderIdentifier: id,
+    volumeName: volumeName,
+    onRemovableVolume: onRemovableVolume,
+    displayName: name,
+    relativePath: relativePath,
+    itemCount: itemCount,
+    cover: AndroidCover(assetIdentifier: coverId, rank: coverRank),
+  );
+}
+
+AndroidFolderCatalog _sampleCatalog({
+  String libraryState = 'v1',
+  int photoCount = 10,
+  int videoCount = 4,
+  List<String> volumeNames = const ['external_primary', 'sd-1'],
+  List<AndroidFolder>? folders,
+  AndroidCover? newestVideo = const AndroidCover(assetIdentifier: 'vid-top', rank: 0),
+  int matchedVideoCount = 1,
+  AndroidCover? newestMatchedVideo = const AndroidCover(
+    assetIdentifier: 'rec-movies',
+    rank: 2,
+  ),
+}) {
+  return AndroidFolderCatalog(
+    libraryState: libraryState,
+    photoCount: photoCount,
+    videoCount: videoCount,
+    volumeNames: volumeNames,
+    folders: folders ??
+        [
+          _folder(
+            id: 'primary:2',
+            name: 'zeta',
+            relativePath: 'Pictures/zeta/',
+            coverId: 'cov-z',
+            coverRank: 5,
+          ),
+          _folder(
+            id: 'primary:1',
+            name: 'Camera',
+            relativePath: 'DCIM/Camera/',
+            itemCount: 8,
+            coverId: 'cov-cam',
+            coverRank: 1,
+          ),
+          _folder(
+            id: 'primary:3',
+            name: 'Screenshots',
+            relativePath: 'Pictures/Screenshots/',
+            itemCount: 2,
+            coverId: 'cov-shot',
+            coverRank: 3,
+          ),
+          _folder(
+            id: 'sd-1:9',
+            name: 'Camera',
+            relativePath: 'DCIM/Camera/',
+            volumeName: 'sd-1',
+            onRemovableVolume: true,
+            itemCount: 1,
+            coverId: 'cov-cam-sd',
+            coverRank: 0,
+          ),
+        ],
+    newestVideo: newestVideo,
+    matchedVideoCount: matchedVideoCount,
+    newestMatchedVideo: newestMatchedVideo,
+  );
+}
+
+void main() {
+  group('AndroidAssetSourceRepository', () {
+    test(
+      'built-in All / Photos / Videos resolve via builtInRepository without touching folderRepository',
+      () async {
+        final builtIn = FakeAssetSourceRepository(
+          allIds: const ['a1', 'a2'],
+          photosIds: const ['p1'],
+          videosIds: const ['v1'],
+        );
+        final folders = _FakeAndroidFolderRepository();
+        folders.onListFolders = ({videoMatch}) => throw StateError('unregistered');
+        folders.onLibraryState = () => throw StateError('unregistered');
+        folders.onResolveFolders = (_, {videoMatch}) =>
+            throw StateError('unregistered');
+        final repo = AndroidAssetSourceRepository(
+          builtInRepository: builtIn,
+          folderRepository: folders,
+          rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+          savedPoolRepository: _FakeSavedPoolRepository(),
+        );
+
+        expect((await repo.resolve(SourceReference.all)).assetIdentifiers, ['a1', 'a2']);
+        expect((await repo.resolve(SourceReference.photos)).assetIdentifiers, ['p1']);
+        expect((await repo.resolve(SourceReference.videos)).assetIdentifiers, ['v1']);
+        expect(folders.listFoldersCalls, 0);
+        expect(folders.libraryStateCalls, 0);
+        expect(folders.resolveFoldersCalls, 0);
+      },
+    );
+
+    test(
+      'listAssetSources orders built-ins, sorted live folders, missing remembered folders, and 4 enabled system albums',
+      () async {
+        final builtIn = FakeAssetSourceRepository();
+        final folders = _FakeAndroidFolderRepository()
+          ..catalogBuilder = () => _sampleCatalog(
+            folders: [
+              _folder(id: 'primary:b', name: 'beta', relativePath: 'Pictures/beta/'),
+              _folder(id: 'primary:a2', name: 'Alpha', relativePath: 'Z/Alpha/'),
+              _folder(id: 'primary:a1', name: 'alpha', relativePath: 'A/alpha/'),
+              _folder(
+                id: 'primary:cam',
+                name: 'Camera',
+                relativePath: 'DCIM/Camera/',
+                coverId: 'cov-cam',
+              ),
+            ],
+            volumeNames: const ['external_primary'],
+          );
+        final namesStore = _FakeRememberedSourceNamesStore()
+          ..stored = {
+            'primary:gone': const RememberedSourceName(
+              sourceId: 'primary:gone',
+              displayName: 'OldTrip',
+              parentPathLabel: null,
+              isVolumeRoot: false,
+              volumeName: 'external_primary',
+              onRemovableVolume: false,
+            ),
+            'sd-1:ejected': const RememberedSourceName(
+              sourceId: 'sd-1:ejected',
+              displayName: 'CardMovies',
+              parentPathLabel: null,
+              isVolumeRoot: false,
+              volumeName: 'sd-1',
+              onRemovableVolume: true,
+            ),
+          };
+        final savedPools = _FakeSavedPoolRepository()
+          ..pools = [
+            SavedPoolRecord(
+              id: 'sp-1',
+              displayName: 'Mine',
+              orderedSourceReferences: const [
+                SourceReference(kind: AssetSourceKind.album, id: 'primary:gone'),
+                SourceReference(kind: AssetSourceKind.album, id: 'sd-1:ejected'),
+              ],
+              createdAt: DateTime.utc(2026),
+              updatedAt: DateTime.utc(2026),
+            ),
+          ];
+        final repo = AndroidAssetSourceRepository(
+          builtInRepository: builtIn,
+          folderRepository: folders,
+          rememberedNamesStore: namesStore,
+          savedPoolRepository: savedPools,
+        );
+
+        final sources = await repo.listAssetSources();
+        expect(
+          folders.lastListVideoMatch,
+          AndroidSmartAlbumCatalog.screenRecordingVideoMatch,
+        );
+
+        // Built-ins first.
+        expect(sources.sublist(0, 3).map((s) => s.kind), [
+          AssetSourceKind.entireLibrary,
+          AssetSourceKind.mediaTypePhotos,
+          AssetSourceKind.mediaTypeVideos,
+        ]);
+        expect(sources[0].estimatedCount, 14);
+        expect(sources[1].estimatedCount, 10);
+        expect(sources[2].estimatedCount, 4);
+
+        // Live folders sorted case-insensitively by name, tie-break by path.
+        final live = sources.sublist(3, 7);
+        expect(live.map((s) => s.id), [
+          'primary:a1',
+          'primary:a2',
+          'primary:b',
+          'primary:cam',
+        ]);
+        expect(live[0].parentPathLabel, 'A');
+        expect(live[1].parentPathLabel, 'Z');
+        expect(live.every((s) => !s.canAddContent), isTrue);
+
+        // Missing remembered folders with unavailable reasons.
+        final missing = sources.sublist(7, 9);
+        expect(missing.map((s) => s.id), ['sd-1:ejected', 'primary:gone']);
+        expect(
+          missing[0].unavailableReason,
+          AssetSourceUnavailableReason.storageUnavailable,
+        );
+        expect(
+          missing[1].unavailableReason,
+          AssetSourceUnavailableReason.notFound,
+        );
+        expect(
+          missing.every((s) => s.availability == AssetSourceAvailability.unavailable),
+          isTrue,
+        );
+
+        // Enabled system albums in exact order (no Favourites).
+        final smart = sources.sublist(9);
+        expect(smart.map((s) => s.id), [
+          AndroidSystemAlbumIds.camera,
+          AndroidSystemAlbumIds.screenshots,
+          AndroidSystemAlbumIds.videos,
+          AndroidSystemAlbumIds.screenRecordings,
+        ]);
+        expect(smart[0].collectionSubtype, androidCameraSmartAlbumSubtype);
+        expect(smart[0].availability, AssetSourceAvailability.available);
+        expect(smart[1].availability, AssetSourceAvailability.empty);
+      },
+    );
+
+    test(
+      'catalog cache reuses on unchanged libraryState, refreshes on change/error, coalesces concurrent calls, and smartAlbumsWithContent does not rescan',
+      () async {
+        final completer = Completer<AndroidFolderCatalog>();
+        var currentState = 's1';
+        final folders = _FakeAndroidFolderRepository()
+          ..onListFolders = ({videoMatch}) {
+            if (!completer.isCompleted) {
+              return completer.future;
+            }
+            return Future<AndroidFolderCatalog>.value(
+              _sampleCatalog(libraryState: currentState),
+            );
+          }
+          ..onLibraryState = () async => currentState;
+        final repo = AndroidAssetSourceRepository(
+          builtInRepository: FakeAssetSourceRepository(),
+          folderRepository: folders,
+          rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+          savedPoolRepository: _FakeSavedPoolRepository(),
+        );
+
+        // Concurrent initial calls coalesce to 1 listFolders call.
+        final f1 = repo.listAssetSources();
+        final f2 = repo.listAssetSources();
+        completer.complete(_sampleCatalog(libraryState: 's1'));
+        await Future.wait([f1, f2]);
+        expect(folders.listFoldersCalls, 1);
+        expect(folders.libraryStateCalls, 0);
+
+        // smartAlbumsWithContent uses cached catalog without touching Kotlin.
+        final nonEmpty = await repo.smartAlbumsWithContent(const [
+          AndroidSystemAlbumIds.camera,
+          AndroidSystemAlbumIds.screenshots,
+          AndroidSystemAlbumIds.videos,
+          AndroidSystemAlbumIds.screenRecordings,
+        ]);
+        expect(nonEmpty, [
+          AndroidSystemAlbumIds.camera,
+          AndroidSystemAlbumIds.screenshots,
+          AndroidSystemAlbumIds.videos,
+          AndroidSystemAlbumIds.screenRecordings,
+        ]);
+        expect(folders.listFoldersCalls, 1);
+        expect(folders.libraryStateCalls, 0);
+
+        // Unchanged libraryState reuses cached catalog.
+        await repo.listAssetSources();
+        expect(folders.libraryStateCalls, 1);
+        expect(folders.listFoldersCalls, 1);
+
+        // Changed libraryState triggers re-list.
+        currentState = 's2';
+        await repo.listAssetSources();
+        expect(folders.libraryStateCalls, 2);
+        expect(folders.listFoldersCalls, 2);
+
+        // libraryState failure treated as changed -> re-list.
+        folders.onLibraryState = () => Future<String>.error(StateError('boom'));
+        await repo.listAssetSources();
+        expect(folders.libraryStateCalls, 3);
+        expect(folders.listFoldersCalls, 3);
+      },
+    );
+
+    test(
+      'partial access (folders empty with photos/videos): lists only built-ins, preserves remembered names, and throws unauthorized on folder & system album resolve',
+      () async {
+        final builtIn = FakeAssetSourceRepository(videosIds: const ['v1']);
+        final folders = _FakeAndroidFolderRepository();
+        folders.catalogBuilder = () => _sampleCatalog(
+          photoCount: 5,
+          videoCount: 2,
+          folders: const [],
+          matchedVideoCount: 0,
+          newestMatchedVideo: null,
+        );
+        folders.onResolveFolders = (_, {videoMatch}) async => const [];
+        final namesStore = _FakeRememberedSourceNamesStore()
+          ..stored = {
+            'primary:1': const RememberedSourceName(
+              sourceId: 'primary:1',
+              displayName: 'Trips',
+              parentPathLabel: null,
+              isVolumeRoot: false,
+              volumeName: 'external_primary',
+              onRemovableVolume: false,
+            ),
+          };
+        final repo = AndroidAssetSourceRepository(
+          builtInRepository: builtIn,
+          folderRepository: folders,
+          rememberedNamesStore: namesStore,
+          savedPoolRepository: _FakeSavedPoolRepository(),
+        );
+
+        final listed = await repo.listAssetSources();
+        expect(listed.length, 3);
+        expect(namesStore.saveCalls, 0);
+
+        await expectLater(
+          repo.resolve(const SourceReference(kind: AssetSourceKind.album, id: 'primary:1')),
+          throwsA(
+            isA<PlatformException>().having(
+              (e) => e.code,
+              'code',
+              AppError.unauthorized.name,
+            ),
+          ),
+        );
+        await expectLater(
+          repo.resolve(
+            const SourceReference(
+              kind: AssetSourceKind.smartAlbum,
+              id: AndroidSystemAlbumIds.camera,
+            ),
+          ),
+          throwsA(
+            isA<PlatformException>().having(
+              (e) => e.code,
+              'code',
+              AppError.unauthorized.name,
+            ),
+          ),
+        );
+        await expectLater(
+          repo.resolve(
+            const SourceReference(
+              kind: AssetSourceKind.smartAlbum,
+              id: AndroidSystemAlbumIds.videos,
+            ),
+          ),
+          throwsA(
+            isA<PlatformException>().having(
+              (e) => e.code,
+              'code',
+              AppError.unauthorized.name,
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'resolve routes album, videos smartAlbum, camera/screenshots/screenRecordings, empty skip, and unknown smartAlbum',
+      () async {
+        final builtIn = FakeAssetSourceRepository(videosIds: const ['v1', 'v2']);
+        final folders = _FakeAndroidFolderRepository();
+        folders.catalogBuilder = () => _sampleCatalog(
+          folders: [
+            _folder(id: 'primary:1', name: 'Camera', relativePath: 'DCIM/Camera/'),
+            _folder(id: 'sd-1:9', name: 'Camera', relativePath: 'DCIM/Camera/', volumeName: 'sd-1', onRemovableVolume: true),
+          ],
+          matchedVideoCount: 0,
+          newestMatchedVideo: null,
+        );
+        folders.onResolveFolders = (ids, {videoMatch}) async {
+          if (ids.contains('primary:missing')) {
+            return const [];
+          }
+          if (ids.contains('primary:err')) {
+            throw PlatformException(code: 'unknown', message: 'disk error');
+          }
+          return ['m1', 'm2'];
+        };
+        final repo = AndroidAssetSourceRepository(
+          builtInRepository: builtIn,
+          folderRepository: folders,
+          rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+          savedPoolRepository: _FakeSavedPoolRepository(),
+        );
+
+        // Album success.
+        final albumOk = await repo.resolve(
+          const SourceReference(kind: AssetSourceKind.album, id: 'primary:1'),
+        );
+        expect(albumOk.assetIdentifiers, ['m1', 'm2']);
+
+        // Album empty -> albumUnavailable.
+        await expectLater(
+          repo.resolve(
+            const SourceReference(kind: AssetSourceKind.album, id: 'primary:missing'),
+          ),
+          throwsA(
+            isA<PlatformException>().having(
+              (e) => e.code,
+              'code',
+              AppError.albumUnavailable.name,
+            ),
+          ),
+        );
+
+        // Real error propagates unchanged.
+        await expectLater(
+          repo.resolve(
+            const SourceReference(kind: AssetSourceKind.album, id: 'primary:err'),
+          ),
+          throwsA(
+            isA<PlatformException>().having((e) => e.code, 'code', 'unknown'),
+          ),
+        );
+
+        // Smart album Videos -> delegates to builtIn videos.
+        final smartVideos = await repo.resolve(
+          const SourceReference(
+            kind: AssetSourceKind.smartAlbum,
+            id: AndroidSystemAlbumIds.videos,
+          ),
+        );
+        expect(smartVideos.assetIdentifiers, ['v1', 'v2']);
+
+        // Smart album Camera -> passes both DCIM/Camera folders, no videoMatch.
+        final smartCamera = await repo.resolve(
+          const SourceReference(
+            kind: AssetSourceKind.smartAlbum,
+            id: AndroidSystemAlbumIds.camera,
+          ),
+        );
+        expect(smartCamera.assetIdentifiers, ['m1', 'm2']);
+        expect(folders.lastResolvedFolderIds, ['primary:1', 'sd-1:9']);
+        expect(folders.lastResolvedVideoMatch, isNull);
+
+        // Empty Screenshots & empty Screen Recordings return empty WITHOUT calling resolveFolders.
+        final callsBefore = folders.resolveFoldersCalls;
+        final emptyShots = await repo.resolve(
+          const SourceReference(
+            kind: AssetSourceKind.smartAlbum,
+            id: AndroidSystemAlbumIds.screenshots,
+          ),
+        );
+        final emptyRecs = await repo.resolve(
+          const SourceReference(
+            kind: AssetSourceKind.smartAlbum,
+            id: AndroidSystemAlbumIds.screenRecordings,
+          ),
+        );
+        expect(emptyShots.assetIdentifiers, isEmpty);
+        expect(emptyRecs.assetIdentifiers, isEmpty);
+        expect(folders.resolveFoldersCalls, callsBefore);
+
+        // Unknown / disabled smartAlbum -> albumUnavailable.
+        await expectLater(
+          repo.resolve(
+            const SourceReference(
+              kind: AssetSourceKind.smartAlbum,
+              id: 'doesNotExist',
+            ),
+          ),
+          throwsA(
+            isA<PlatformException>().having(
+              (e) => e.code,
+              'code',
+              AppError.albumUnavailable.name,
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'Screen Recordings resolve passes screenRecordingVideoMatch when matchedVideoCount > 0',
+      () async {
+        final folders = _FakeAndroidFolderRepository();
+        folders.catalogBuilder = () => _sampleCatalog(
+          folders: [
+            _folder(id: 'primary:1', name: 'Camera', relativePath: 'DCIM/Camera/'),
+          ],
+          matchedVideoCount: 2,
+        );
+        folders.onResolveFolders = (_, {videoMatch}) async => const ['vid-rec-1'];
+        final repo = AndroidAssetSourceRepository(
+          builtInRepository: FakeAssetSourceRepository(),
+          folderRepository: folders,
+          rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+          savedPoolRepository: _FakeSavedPoolRepository(),
+        );
+
+        final resolved = await repo.resolve(
+          const SourceReference(
+            kind: AssetSourceKind.smartAlbum,
+            id: AndroidSystemAlbumIds.screenRecordings,
+          ),
+        );
+        expect(resolved.assetIdentifiers, ['vid-rec-1']);
+        expect(folders.lastResolvedFolderIds, isEmpty);
+        expect(
+          folders.lastResolvedVideoMatch,
+          AndroidSmartAlbumCatalog.screenRecordingVideoMatch,
+        );
+      },
+    );
+
+    test(
+      'covers resolve folder and system album cover asset IDs, return null for unknown and favorites',
+      () async {
+        final folders = _FakeAndroidFolderRepository()
+          ..catalogBuilder = _sampleCatalog;
+        final repo = AndroidAssetSourceRepository(
+          builtInRepository: FakeAssetSourceRepository(),
+          folderRepository: folders,
+          rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+          savedPoolRepository: _FakeSavedPoolRepository(),
+        );
+
+        await repo.listAssetSources();
+
+        expect(
+          await repo.requestCoverThumbnail('primary:2', targetSizePx: 120),
+          isNotNull,
+        );
+        expect(folders.lastCoverAssetId, 'cov-z');
+
+        // Camera picks lowest rank (cov-cam-sd rank 0 < cov-cam rank 1).
+        expect(
+          await repo.requestCoverThumbnail(
+            AndroidSystemAlbumIds.camera,
+            targetSizePx: 120,
+          ),
+          isNotNull,
+        );
+        expect(folders.lastCoverAssetId, 'cov-cam-sd');
+
+        // Videos uses newestVideo.
+        expect(
+          await repo.requestCoverThumbnail(
+            AndroidSystemAlbumIds.videos,
+            targetSizePx: 120,
+          ),
+          isNotNull,
+        );
+        expect(folders.lastCoverAssetId, 'vid-top');
+
+        // Unknown returns null without calling Kotlin.
+        final beforeUnknown = folders.requestCoverCalls;
+        expect(
+          await repo.requestCoverThumbnail('unknown', targetSizePx: 120),
+          isNull,
+        );
+        expect(folders.requestCoverCalls, beforeUnknown);
+
+        // Favorites returns null in Cap A4.
+        expect(
+          await repo.requestFavoritesSmartAlbumCoverThumbnail(targetSizePx: 120),
+          isNull,
+        );
+      },
+    );
+
+    test(
+      'remembered names: prunes unused persisted entries, retains session-seen for temp pools, skips prune on SavedPool error, skips unchanged saves, and swallows store errors',
+      () async {
+        var catalog = _sampleCatalog(
+          libraryState: 's1',
+          folders: [
+            _folder(id: 'primary:keep', name: 'Keep', relativePath: 'Pictures/Keep/'),
+            _folder(id: 'primary:temp', name: 'TempOnly', relativePath: 'Pictures/TempOnly/'),
+          ],
+          volumeNames: const ['external_primary'],
+        );
+        final folders = _FakeAndroidFolderRepository()
+          ..catalogBuilder = () => catalog;
+        final namesStore = _FakeRememberedSourceNamesStore()
+          ..stored = {
+            'primary:unused': const RememberedSourceName(
+              sourceId: 'primary:unused',
+              displayName: 'Unused',
+              parentPathLabel: null,
+              isVolumeRoot: false,
+              volumeName: 'external_primary',
+              onRemovableVolume: false,
+            ),
+            'primary:saved': const RememberedSourceName(
+              sourceId: 'primary:saved',
+              displayName: 'SavedMissing',
+              parentPathLabel: null,
+              isVolumeRoot: false,
+              volumeName: 'external_primary',
+              onRemovableVolume: false,
+            ),
+          };
+        final savedPools = _FakeSavedPoolRepository()
+          ..pools = [
+            SavedPoolRecord(
+              id: 'p1',
+              displayName: 'Pool 1',
+              orderedSourceReferences: const [
+                SourceReference(kind: AssetSourceKind.album, id: 'primary:saved'),
+              ],
+              createdAt: DateTime.utc(2026),
+              updatedAt: DateTime.utc(2026),
+            ),
+          ];
+        final repo = AndroidAssetSourceRepository(
+          builtInRepository: FakeAssetSourceRepository(),
+          folderRepository: folders,
+          rememberedNamesStore: namesStore,
+          savedPoolRepository: savedPools,
+        );
+
+        await repo.listAssetSources();
+        expect(namesStore.saveCalls, 1);
+        expect(
+          namesStore.stored.keys.toSet(),
+          {'primary:keep', 'primary:temp', 'primary:saved'},
+        );
+
+        // Unchanged catalog does not write again.
+        await repo.listAssetSources();
+        expect(namesStore.saveCalls, 1);
+
+        // primary:temp disappears -> still remembered in memory for temp pool,
+        // pruned from persisted store because no Saved Pool references it.
+        catalog = _sampleCatalog(
+          libraryState: 's2',
+          folders: [
+            _folder(id: 'primary:keep', name: 'Keep', relativePath: 'Pictures/Keep/'),
+          ],
+          volumeNames: const ['external_primary'],
+        );
+        final afterDisappear = await repo.listAssetSources();
+        expect(namesStore.saveCalls, 2);
+        expect(namesStore.stored.keys.toSet(), {'primary:keep', 'primary:saved'});
+        final tempMissing = afterDisappear.firstWhere((s) => s.id == 'primary:temp');
+        expect(tempMissing.availability, AssetSourceAvailability.unavailable);
+        expect(tempMissing.unavailableReason, AssetSourceUnavailableReason.notFound);
+
+        // SavedPoolRepository failure skips pruning (merges only).
+        savedPools.loadError = StateError('db error');
+        catalog = _sampleCatalog(
+          libraryState: 's3',
+          folders: [
+            _folder(id: 'primary:keep', name: 'Keep', relativePath: 'Pictures/Keep/'),
+            _folder(id: 'primary:new', name: 'New', relativePath: 'Pictures/New/'),
+          ],
+          volumeNames: const ['external_primary'],
+        );
+        await repo.listAssetSources();
+        expect(
+          namesStore.stored.keys.toSet(),
+          {'primary:keep', 'primary:saved', 'primary:new'},
+        );
+
+        // Store save failure does not break listAssetSources.
+        namesStore.saveError = StateError('disk full');
+        catalog = _sampleCatalog(
+          libraryState: 's4',
+          folders: [
+            _folder(id: 'primary:keep', name: 'Keep', relativePath: 'Pictures/Keep/'),
+          ],
+          volumeNames: const ['external_primary'],
+        );
+        final stillListed = await repo.listAssetSources();
+        expect(stillListed.any((s) => s.id == 'primary:keep'), isTrue);
+      },
+    );
+  });
+}

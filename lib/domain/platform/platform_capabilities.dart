@@ -11,6 +11,7 @@ class PlatformCapabilities {
     this.preservesDelayedReleaseVelocity = false,
     this.hasSystemBack = false,
     this.ignoresScrubLiftJitter = false,
+    this.usesFolderSources = false,
   });
 
   /// iOS defaults. Unoverridden providers keep today's behaviour.
@@ -22,7 +23,7 @@ class PlatformCapabilities {
     accessStatusMayLagOnResume: true,
   );
 
-  /// Android values for Cap A2.
+  /// Android values.
   static const android = PlatformCapabilities(
     followsSystemLocale: false,
     settingsRequiresAppPermissionsStep: true,
@@ -32,6 +33,7 @@ class PlatformCapabilities {
     preservesDelayedReleaseVelocity: true,
     hasSystemBack: true,
     ignoresScrubLiftJitter: true,
+    usesFolderSources: true,
   );
 
   /// When true, the UI follows the device language. When false, it stays English.
@@ -58,4 +60,8 @@ class PlatformCapabilities {
   /// On scrub release, keep the second the finger rested on when the lift only
   /// jitters the finger by a pixel or so.
   final bool ignoresScrubLiftJitter;
+
+  /// When true, user sources are storage folders rather than Photos albums
+  /// (affects missing-source copy such as "Not found" vs "Removed from Photos").
+  final bool usesFolderSources;
 }

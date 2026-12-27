@@ -967,4 +967,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cap36MuteEntryIconSemantics => 'Mute';
+
+  @override
+  String get smartAlbumCamera => 'Camera';
+
+  @override
+  String get sourceLocationSdCard => 'SD card';
+
+  @override
+  String get sourceLocationInternalStorage => 'Internal storage';
+
+  @override
+  String get sourceUnavailableNotFound => 'Not found';
+
+  @override
+  String get sourceUnavailableSdCard => 'SD card not available';
 }
