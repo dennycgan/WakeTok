@@ -626,3 +626,98 @@
     unit tests, not by a phone check.
   - A video that cannot play keeps its place in the feed with a message and
     Retry.
+
+---
+
+## ADR-A009: Folder sources and system albums on Android
+
+- Status: Accepted (2026-12-27)
+- Commit/PR anchor: `ac97030` (pull request #11), `b586321` (pull request #12),
+  `e0a6fb8`, `97ae630` (pull request #13), `81f54df` (pull request #14),
+  `c94a5fa` (pull request #15)
+- Plain summary (owner reads this):
+  Every folder with photos or videos can be used to build a pool. A folder
+  shows the folder it is in, and an SD card is marked. System Albums holds only
+  groups that can be recognised in the same way on every phone. New photos
+  appear after switching source, without restarting the app.
+- Context / what problem forced this:
+  An Android album is a real folder. Folders can share a name, be renamed, or
+  disappear with an SD card. Android has no list of system albums like the one
+  in PhotoKit, and no reliable mark for what the user shot with the camera.
+- Decision (what was chosen):
+  1. **Create leaves nothing out.** Every folder with at least one photo or
+     video in the media library is listed in My Albums, on internal storage and
+     on an SD card, sorted by name. A folder that belongs to Screenshots or
+     Screen Recordings is shown only there, so each folder appears once. Saved
+     pools that use such a folder keep working.
+  2. **System Albums holds only what can be recognised.** Android has its own
+     list, separate from the iOS list, in this order: Favourites (from Android
+     11, added in Cap A6, not shown until then), Screenshots, Videos, Screen
+     Recordings.
+     - The whole folder name must be a standard name. Case, spaces and the
+       signs `_`, `-` and `.` do not matter. A folder that the user named, such
+       as `Old Phone Screenshots`, stays in My Albums.
+     - The folder must also be directly in a folder that systems use for it. The
+       same name elsewhere is treated as the user's own folder.
+     - Screenshots: "screenshot" or "screenshots", in `Pictures` or `DCIM`.
+     - Screen Recordings: "screenrecord", "screenrecording" or "screenrecorder",
+       also as a plural, in `Movies`, `DCIM` or `Pictures`; and videos directly
+       in `Movies` with the file name that Android's own recorder uses.
+     - The rules use general conventions only, never a phone model or maker. An
+       album that is not recognised or is empty is hidden. Its folder is still
+       in My Albums.
+  3. **No Camera album.** Other apps also save downloaded videos to
+     `DCIM/Camera`. On both test devices nearly all videos there have no capture
+     time. The folder stays in My Albums.
+  4. **Names.** The folder name comes first, then the folder it is in, one level
+     only: `Trips / Pictures`. A folder on an SD card ends with ` - SD card`. A
+     top-level folder shows only its name. Files directly in the root of a
+     storage show as `Internal storage` or `SD card`. System Albums have no
+     addition.
+  5. **Missing sources.** A renamed, moved or deleted folder shows `Not found`.
+     A folder on a removed card shows `SD card not available`. The other sources
+     of the pool keep working. When the old path returns, the source works
+     again. WakeTok does not guess a new folder. Folder names are remembered in
+     preferences; the database does not change.
+  6. **SD card removed while browsing.** The current round is not interrupted.
+     Its items show as unavailable and are gone in the next round. A query
+     leaves out a card that disappears and reports every other error.
+  7. **New items without a restart.** Before a new round, Android compares the
+     state of the media library with the last one and drops cached sources when
+     it changed. A new round starts with switching source, opening a pool again,
+     Retry or an app start. It does not start at the end of a feed or by tapping
+     the pool that is already open.
+     - From Android 11 the state is the version and generation number of the
+       media library for each storage.
+     - Android 10 has no generation number, so a checksum over all items is
+       used.
+- Changes to earlier decisions:
+  - **ADR-A001:** Decision 4 named Videos, Camera, Screenshots and Favourites as
+    the only system groups. Camera is removed and Screen Recordings is added.
+  - **ADR-045 and ADR-048:** on iOS a cached source stays until the app ends or
+    WakeTok changes the album, and changes made outside the app may need a
+    restart. Decision 7 above differs, on Android only.
+- Rejected alternatives (why not):
+  - The whole `DCIM` folder as Camera: some makers also keep screenshots and
+    recordings there, and other apps create folders in it.
+  - Removing repeated sources only from the list shown for a pool: the pool
+    would still store both and the list would not show what the user chose.
+  - Matching every name that contains "screenshot": on Device-B this also took
+    an old archive that the owner had named, and Create looked repeated.
+  - Showing the parent only for folders with the same name: a name would change
+    when another folder appears.
+  - Showing the whole path: too technical and too long.
+  - Matching a renamed folder by its content: it can pick the wrong folder.
+  - Watching the media library all the time: more code, and a feed must not
+    change while the user is in it.
+- Consequences / constraints accepted:
+  - The order of name and parent is the reverse of a file path.
+  - With two standard screenshot folders, one of them cannot be chosen alone. A
+    folder that the user creates with the same name in `Pictures` or `DCIM`
+    cannot be told apart from the system's and is joined with it.
+  - A top-level folder named like a system album, for example `Videos`, looks
+    the same in the list of selected sources.
+  - Removing a card and renaming a folder are covered by unit tests, not by a
+    phone check (owner's decision).
+  - Listing 61 folders with about 9,000 items took at most 335 ms on Device-B.
+    The state check took at most 76 ms on Device-A and 50 ms on Device-B.

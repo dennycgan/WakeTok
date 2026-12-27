@@ -22,9 +22,9 @@
 - Test devices: Device-B (Android 11, first priority) and Device-A
   (Android 10).
 - Native Android code: permission flow, All / Photos / Videos library
-  access, photos, video covers, video playback and media details are in
-  place. Open Settings on the refused page works. The interface stays
-  English. Left swipe is off.
+  access, photos, video covers, video playback, media details, folder sources
+  with their covers, Build a Pool and Saved pools are in place. Open Settings
+  on the refused page works. The interface stays English. Left swipe is off.
   Back in Browse moves the app to the background, Back in Settings returns to
   Browse, and Back in the order half-sheet means Cancel. Scrubbing shows a
   preview frame. With Mute off, a video with sound stops music from other
@@ -37,8 +37,9 @@
   that the phone's own gallery could play also played in WakeTok. ADR-A008.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
-  1458 at `19e0133`, 1479 at `e03f26e`, 1502 at `ac97030`, 1524 at `b586321`
-  and 1518 at `97ae630`, 0 failed.
+  1458 at `19e0133`, 1479 at `e03f26e`, 1502 at `ac97030`, 1524 at `b586321`,
+  1518 at `97ae630`, 1535 at `e87805f`, 1543 at `81f54df` and 1546 at
+  `c94a5fa`, 0 failed.
   Android unit tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at
   `30771cf`, 158 at `7d3762b` and 184 at `e0a6fb8`, including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
@@ -53,10 +54,11 @@
       (PHASE_HISTORY)
 - [x] Cap A3: Browse, playback and gestures
       (PHASE_HISTORY)
-- [ ] Cap A4: Folder sources, Build a Pool, Saved pools
-      <-- YOU ARE HERE
+- [x] Cap A4: Folder sources, Build a Pool, Saved pools
+      (PHASE_HISTORY)
 - [ ] Cap A5: "…" half-sheet, Move to Album, permanent delete
       (starts with a data-safety test on generated files)
+      <-- YOU ARE HERE
 - [ ] Cap A6: Favourites (test first, owner decides, then build)
       (already decided: Favourites joins the Android system albums in first
       place; Cap A4 reserves the place and does not show it)
@@ -66,52 +68,15 @@
 - [ ] Cap A9: Signed release
 
 ## Phase Roadmap (active capability only)
-Cap A4: folder sources, Build a Pool, temporary pools and Saved pools on
-Device-A and Device-B.
-Legend: [x] done  [~] in progress  [ ] todo
-
-The phases run in this order, one at a time. Each one ends with a code
-review, the owner's check on the phones where it applies, passing CI and an
-update of this file.
-
-- [x] A4.1a Folder contract and rules (shared) — work `ac97030`, pull request
-      #11. A separate Android-only Pigeon API for folders, its gateway, the
-      Android list of system albums with its rules, naming of same-name
-      folders, and a store for remembered folder names. Nothing is connected
-      yet, so neither platform changes. Mac check is in A4.3.
-- [x] A4.1b Source catalogue (shared) — work `b586321`, pull request #12. The
-      Android source list and covers, names with their location, reasons for
-      missing sources, and a check that drops cached sources when the media
-      library has changed. Two small corrections also apply to iOS: the
-      temporary pool refreshes its source list when opened, and an old query
-      no longer refills a cleared cache. Mac check is in A4.3.
-- [x] A4.2 Folders in Kotlin — work `e0a6fb8`. Folder list, folder contents,
-      covers, library state, and queries that survive an SD card being removed.
-      Checked on Device-A and Device-B. Removing the card and renaming a folder
-      were not checked on a phone (owner's decision); unit tests cover them.
-- [x] A4.2b Folder names and system albums (shared) — work `97ae630`, pull
-      request #13. After the phone check, Camera is no longer a system album
-      and a folder shows its parent. No change on iOS. Mac check is in A4.3.
-- [ ] A4.3 Close-out. One Mac check of A4.1a, A4.1b and A4.2b, ADR-A009,
-      PHASE_HISTORY and this file.
+Cap A5: "…" half-sheet, Move to Album and permanent delete. Not planned yet.
 
 ## Now working on
-- Goal: Cap A4, folder sources, Build a Pool and Saved pools.
-- Done: Cap A0 to Cap A3 (PHASE_HISTORY).
-- Next step: A4.3, close-out of Cap A4.
-- Decided for Cap A4 (ADR-A009 follows in A4.3): every folder with photos or
-  videos in the media library is a source. A folder inside another folder shows
-  its parent, one level only, and a folder on an SD card is marked, for example
-  `Trips / Pictures - SD card`. Android has its own list of system albums,
-  separate from iOS: Favourites (from Android 11, added in Cap A6), Screenshots,
-  Videos and Screen Recordings. Camera is left out, because other apps also save
-  downloads to the camera folder. A system album that is not recognised or has
-  no items is hidden. A renamed or moved folder shows as not found and returns
-  when its old path returns. New items appear after switching source or
-  reopening a pool, without restarting the app as iOS needs. The database does
-  not change.
-- Related decisions: ADR-A001 (scope), ADR-A002 (architecture), ADR-A005
-  (identifiers and library access).
+- Goal: Cap A5, "…" half-sheet, Move to Album and permanent delete.
+- Done: Cap A0 to Cap A4 (PHASE_HISTORY).
+- Next step: Cap A5 design. It starts with a data-safety test that uses only
+  generated files, before any code that moves or deletes the owner's files.
+- Related decisions: ADR-A001 (Decisions 5 and 6: moving and deleting), ADR-A005
+  (identifiers and library access) and ADR-A009 (folder sources).
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -129,11 +94,12 @@ update of this file.
   covers in `lib/app/browse/android_asset_source_repository.dart`, names in
   `lib/features/main_browse/composition_source_labels.dart`. The identifiers in
   `AndroidSystemAlbumIds` are stored in Saved pools and must not change.
+  ADR-A009.
 - Source cache: `BrowseSnapshotCache` in
   `lib/app/browse/browse_session_providers.dart`. `clear()` changes its token,
   so a query that started earlier cannot write back. Android injects
   `browseLibraryStateReaderProvider`; iOS leaves it null and must not gain an
-  extra wait.
+  extra wait. ADR-A009.
 - Android guards: `android/app/src/test/kotlin/com/dennycgan/waketok/guards/`.
   Run them with `:app:testDebugUnitTest`.
 - Kotlin host: `android/app/src/main/kotlin/com/dennycgan/waketok/host/`.
