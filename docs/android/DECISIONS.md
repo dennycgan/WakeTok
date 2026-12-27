@@ -691,6 +691,12 @@
        media library for each storage.
      - Android 10 has no generation number, so a checksum over all items is
        used.
+  8. **Own contract, off the interface thread.** Folders have their own
+     Android-only Pigeon API, `AndroidFolderApi`. All its methods are
+     asynchronous and the queries run in the background. This settles the open
+     point in ADR-A005: Android no longer calls the synchronous
+     `listAssetSources` of the shared contract. The handwritten Swift code did
+     not change.
 - Changes to earlier decisions:
   - **ADR-A001:** Decision 4 named Videos, Camera, Screenshots and Favourites as
     the only system groups. Camera is removed and Screen Recordings is added.
