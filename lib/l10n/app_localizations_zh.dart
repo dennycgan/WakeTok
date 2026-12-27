@@ -964,9 +964,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cap36MuteEntryIconSemantics => '静音';
 
   @override
-  String get smartAlbumCamera => 'Camera';
-
-  @override
   String get sourceLocationSdCard => 'SD card';
 
   @override
@@ -1882,9 +1879,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get cap36MuteEntryIconSemantics => '静音';
-
-  @override
-  String get smartAlbumCamera => '相机';
 
   @override
   String get sourceLocationSdCard => 'SD 卡';

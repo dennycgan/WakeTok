@@ -1717,12 +1717,6 @@ abstract class AppLocalizations {
   /// **'Mute'**
   String get cap36MuteEntryIconSemantics;
 
-  /// Cap A4 Android Build smart-album row label for Camera folders (subtype -1)
-  ///
-  /// In en, this message translates to:
-  /// **'Camera'**
-  String get smartAlbumCamera;
-
   /// Cap A4 removable storage label for Android folders on an SD card or SD card root
   ///
   /// In en, this message translates to:

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:waketok/core/errors/app_error.dart';
 import 'package:waketok/domain/library/album_cover_repository.dart';
 import 'package:waketok/domain/library/asset_availability.dart';
-import 'package:waketok/domain/source/android_folder_naming.dart';
 import 'package:waketok/domain/source/android_folder_repository.dart';
 import 'package:waketok/domain/source/android_system_albums.dart';
 import 'package:waketok/domain/source/asset_source.dart';
@@ -151,7 +150,6 @@ class AndroidAssetSourceRepository
       return builtIns;
     }
 
-    final fieldsById = disambiguateAndroidFolders(catalog.folders);
     final sortedFolders = List<AndroidFolder>.from(catalog.folders)
       ..sort(_compareFolders);
 
@@ -160,25 +158,25 @@ class AndroidAssetSourceRepository
     for (final folder in sortedFolders) {
       final id = folder.folderIdentifier;
       liveFolderIds.add(id);
-      final fields = fieldsById[id]!;
+      final isRoot = _isVolumeRoot(folder);
       liveSources.add(
         AssetSource(
           kind: AssetSourceKind.album,
           id: id,
-          displayName: fields.displayName,
+          displayName: isRoot ? '' : folder.displayName,
           estimatedCount: folder.itemCount,
           availability: folder.itemCount > 0
               ? AssetSourceAvailability.available
               : AssetSourceAvailability.empty,
           canAddContent: false,
-          parentPathLabel: fields.parentPathLabel,
-          isVolumeRoot: fields.isVolumeRoot,
-          onRemovableVolume: fields.onRemovableVolume,
+          parentFolderName: _parentFolderName(folder),
+          isVolumeRoot: isRoot,
+          onRemovableVolume: folder.onRemovableVolume,
         ),
       );
     }
 
-    await _syncRememberedNames(catalog: catalog, fieldsById: fieldsById);
+    await _syncRememberedNames(catalog: catalog);
 
     final volumeNames = catalog.volumeNames.toSet();
     final missingEntries = <RememberedSourceName>[
@@ -195,7 +193,7 @@ class AndroidAssetSourceRepository
           estimatedCount: 0,
           availability: AssetSourceAvailability.unavailable,
           canAddContent: false,
-          parentPathLabel: entry.parentPathLabel,
+          parentFolderName: entry.parentFolderName,
           isVolumeRoot: entry.isVolumeRoot,
           onRemovableVolume: entry.onRemovableVolume,
           unavailableReason: volumeNames.contains(entry.volumeName)
@@ -237,7 +235,6 @@ class AndroidAssetSourceRepository
 
   Future<void> _syncRememberedNames({
     required AndroidFolderCatalog catalog,
-    required Map<String, AndroidFolderNameFields> fieldsById,
   }) async {
     var persistedLoaded = _loadedPersistedNames;
     if (!persistedLoaded) {
@@ -260,14 +257,14 @@ class AndroidAssetSourceRepository
     final liveEntries = <String, RememberedSourceName>{};
     for (final folder in catalog.folders) {
       final id = folder.folderIdentifier;
-      final fields = fieldsById[id]!;
+      final isRoot = _isVolumeRoot(folder);
       liveEntries[id] = RememberedSourceName(
         sourceId: id,
-        displayName: fields.displayName,
-        parentPathLabel: fields.parentPathLabel,
-        isVolumeRoot: fields.isVolumeRoot,
+        displayName: isRoot ? '' : folder.displayName,
+        parentFolderName: _parentFolderName(folder),
+        isVolumeRoot: isRoot,
         volumeName: folder.volumeName,
-        onRemovableVolume: fields.onRemovableVolume,
+        onRemovableVolume: folder.onRemovableVolume,
       );
     }
 
@@ -442,6 +439,26 @@ class AndroidAssetSourceRepository
     required int targetSizePx,
   }) async {
     return null;
+  }
+
+  static bool _isVolumeRoot(AndroidFolder folder) {
+    return folder.displayName.isEmpty ||
+        AndroidSmartAlbumCatalog.relativePathSegments(
+          folder.relativePath,
+        ).isEmpty;
+  }
+
+  static String? _parentFolderName(AndroidFolder folder) {
+    if (_isVolumeRoot(folder)) {
+      return null;
+    }
+    final segments = AndroidSmartAlbumCatalog.relativePathSegments(
+      folder.relativePath,
+    );
+    if (segments.length < 2) {
+      return null;
+    }
+    return segments[segments.length - 2];
   }
 
   static int _compareFolders(AndroidFolder a, AndroidFolder b) {

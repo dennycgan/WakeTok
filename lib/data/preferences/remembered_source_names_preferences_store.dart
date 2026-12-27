@@ -63,7 +63,7 @@ class RememberedSourceNamesPreferencesStore
     return <String, Object?>{
       'sourceId': entry.sourceId,
       'displayName': entry.displayName,
-      'parentPathLabel': entry.parentPathLabel,
+      'parentFolderName': entry.parentFolderName,
       'isVolumeRoot': entry.isVolumeRoot,
       'volumeName': entry.volumeName,
       'onRemovableVolume': entry.onRemovableVolume,
@@ -76,7 +76,7 @@ class RememberedSourceNamesPreferencesStore
     }
     final sourceId = item['sourceId'];
     final displayName = item['displayName'];
-    final parentPathLabel = item['parentPathLabel'];
+    final rawParent = item['parentFolderName'];
     final isVolumeRoot = item['isVolumeRoot'];
     final volumeName = item['volumeName'];
     final onRemovableVolume = item['onRemovableVolume'];
@@ -84,17 +84,19 @@ class RememberedSourceNamesPreferencesStore
     if (sourceId is! String ||
         sourceId.isEmpty ||
         displayName is! String ||
-        (parentPathLabel != null && parentPathLabel is! String) ||
         isVolumeRoot is! bool ||
         volumeName is! String ||
         onRemovableVolume is! bool) {
       return null;
     }
 
+    final parentFolderName =
+        rawParent is String && rawParent.isNotEmpty ? rawParent : null;
+
     return RememberedSourceName(
       sourceId: sourceId,
       displayName: displayName,
-      parentPathLabel: parentPathLabel as String?,
+      parentFolderName: parentFolderName,
       isVolumeRoot: isVolumeRoot,
       volumeName: volumeName,
       onRemovableVolume: onRemovableVolume,
