@@ -53,29 +53,58 @@
 - [x] Cap A3: Browse, playback and gestures
       (PHASE_HISTORY)
 - [ ] Cap A4: Folder sources, Build a Pool, Saved pools
-      (the owner first decides how Camera and Screenshots folders are
-      recognised, and how to list folders without blocking the interface
-      thread; see the device survey)
       <-- YOU ARE HERE
 - [ ] Cap A5: "…" half-sheet, Move to Album, permanent delete
       (starts with a data-safety test on generated files)
 - [ ] Cap A6: Favourites (test first, owner decides, then build)
+      (already decided: Favourites joins the Android system albums in first
+      place; Cap A4 reserves the place and does not show it)
 - [ ] Cap A7: Share, Settings, first-launch guidance, app icon and copy
 - [ ] Cap A8: Layout, partial access and stability checks
       (includes memory after long scrolling)
 - [ ] Cap A9: Signed release
 
 ## Phase Roadmap (active capability only)
-Cap A4: folder sources, Build a Pool and Saved pools. Not planned yet.
+Cap A4: folder sources, Build a Pool, temporary pools and Saved pools on
+Device-A and Device-B.
+Legend: [x] done  [~] in progress  [ ] todo
+
+The phases run in this order, one at a time. Each one ends with a code
+review, the owner's check on the phones where it applies, passing CI and an
+update of this file.
+
+- [ ] A4.1a Folder contract and rules (shared). A separate Android-only Pigeon
+      API for folders, its gateway, the Android list of system albums with its
+      rules, naming of same-name folders, and a store for remembered folder
+      names. Nothing is connected yet, so neither platform changes. No phone
+      check.
+- [ ] A4.1b Source catalogue (shared). The Android source list and covers,
+      names with their location, reasons for missing sources, and a check that
+      drops cached sources when the media library has changed. No phone check.
+      Two small corrections also apply to iOS: the temporary pool refreshes
+      its source list when opened, and an old query no longer refills a cleared
+      cache.
+- [ ] A4.2 Folders in Kotlin. Folder list, folder contents, covers, library
+      state, and queries that survive an SD card being removed. Phone check on
+      Device-A and Device-B.
+- [ ] A4.3 Close-out. One Mac check of A4.1a and A4.1b, ADR-A009,
+      PHASE_HISTORY and this file.
 
 ## Now working on
 - Goal: Cap A4, folder sources, Build a Pool and Saved pools.
 - Done: Cap A0 to Cap A3 (PHASE_HISTORY).
-- Next step: Cap A4 design. The owner first decides how Camera and Screenshots
-  folders are recognised, and how folders are listed without blocking the
-  interface thread.
-- Related decisions: ADR-A004 (playback), ADR-A005 (capabilities), ADR-A006
-  (scrub release), ADR-A007 (scrub previews) and ADR-A008 (playback rules).
+- Next step: A4.1a, on `android-shared-folder-contract` from the latest
+  `origin/main`. The Mac does not change Pigeon until it is merged.
+- Decided for Cap A4 (ADR-A009 follows with the code): every folder with
+  photos or videos in the media library is a source. Android has its own list
+  of system albums, separate from iOS: Favourites (from Android 11, added in
+  Cap A6), Camera, Screenshots, Videos and Screen Recordings. One that is not
+  recognised or has no items is hidden. A renamed or moved folder
+  shows as not found and returns when its old path returns. New items appear
+  after switching source or reopening a pool, without restarting the app as
+  iOS needs. The database does not change.
+- Related decisions: ADR-A001 (scope), ADR-A002 (architecture), ADR-A005
+  (identifiers and library access).
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
