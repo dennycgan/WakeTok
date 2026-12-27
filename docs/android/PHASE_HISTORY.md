@@ -130,3 +130,42 @@ Docs close-out (STATE and PHASE_HISTORY): this commit. ADR-A008: `5182234` and
 `6ab545d`.
 Related ADR: ADR-A006, ADR-A007 and ADR-A008 Accepted.
 Known debt during Cap A3: A-001 added.
+
+---
+
+## Cap A4 — Folder sources, Build a Pool, Saved pools — completed 2026-12-27
+
+Contract: folders on internal storage and an SD card can be browsed, combined
+into a pool and saved, on both test phones. Favourites, moving and deleting are
+not included.
+Legend: [x] done  [~] in progress  [ ] todo
+
+- [x] A4.1a Folder contract and rules (shared) — work `ac97030`, pull request
+      #11.
+- [x] A4.1b Source catalogue (shared) — work `b586321`, pull request #12. It
+      includes two small corrections that also apply to iOS.
+- [x] A4.2 Folders in Kotlin — work `e0a6fb8`. Device-A and Device-B accepted.
+- [x] A4.2b Folder names and system albums (shared) — work `97ae630`, pull
+      request #13. Device-A and Device-B accepted.
+- [x] A4.2c No repeated folder in Create (shared) — work `81f54df`, pull request
+      #14. The check on Device-B showed that the name rules were too wide.
+- [x] A4.2d Standard names only for system albums (shared) — work `c94a5fa`, pull
+      request #15. Device-A and Device-B accepted.
+- [x] A4.3 Close-out. Mac check of pull requests #11, #12 and #13 on 2026-12-27:
+      regeneration left no diff, full `flutter test` passed (1518), and the
+      check on an iPhone passed. Pull requests #14 and #15 do not change iOS and
+      are covered by tests only.
+
+Not checked on a phone: removing the SD card and renaming a folder (owner's
+decision). Unit tests cover both.
+
+Installing over a version with a Saved pool kept the pool on both phones. This
+was the first check of the install script with a pool on the phone.
+
+Measurements: listing all folders took 74 ms at most on Device-A and 335 ms at
+most on Device-B (61 folders, about 9,000 items).
+Tests at close-out: full `flutter test`, 1546 passed; Android unit tests, 184
+passed.
+Docs close-out (STATE, PHASE_HISTORY and DECISIONS): this commit.
+Related ADR: ADR-A009 Accepted.
+Known debt during Cap A4: no rows added.

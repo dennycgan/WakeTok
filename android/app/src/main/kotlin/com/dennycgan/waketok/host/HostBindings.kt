@@ -2,9 +2,11 @@ package com.dennycgan.waketok.host
 
 import android.app.Activity
 import android.os.Build
+import com.dennycgan.waketok.generated.AndroidFolderApi
 import com.dennycgan.waketok.generated.AndroidPlatformApi
 import com.dennycgan.waketok.generated.PhotoLibraryApi
 import com.dennycgan.waketok.generated.PlaybackApi
+import com.dennycgan.waketok.image.CoverLoader
 import com.dennycgan.waketok.image.DisplayImages
 import com.dennycgan.waketok.image.PixelSize
 import com.dennycgan.waketok.library.MediaLibrary
@@ -20,6 +22,7 @@ class HostBindings private constructor(
     val permission: PermissionController,
     private val scope: CoroutineScope,
     private val photoHost: PhotoLibraryHost,
+    private val folderHost: AndroidFolderHost,
     private val playbackHost: PlaybackHost,
 ) {
     fun playbackLifecycle(started: Boolean) = playbackHost.lifecycle(started)
@@ -33,8 +36,10 @@ class HostBindings private constructor(
         PlaybackApi.setUp(messenger, null)
         permission.cancelPending()
         photoHost.cancelAssetRequests()
+        folderHost.cancelAll()
         scope.cancel()
         PhotoLibraryApi.setUp(messenger, null)
+        AndroidFolderApi.setUp(messenger, null)
         AndroidPlatformApi.setUp(messenger, null)
     }
 
@@ -44,6 +49,7 @@ class HostBindings private constructor(
             val library = MediaLibrary(activity)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             val images = DisplayImages(activity, scope)
+            val covers = CoverLoader(activity)
             val photoHost = PhotoLibraryHost(permission, library, scope, images) {
                 // Use the active display resolution, including system bars and cutouts.
                 val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -57,11 +63,13 @@ class HostBindings private constructor(
                 val longEdge = maxOf(mode.physicalWidth, mode.physicalHeight)
                 PixelSize(shortEdge.coerceAtLeast(1), longEdge.coerceAtLeast(1))
             }
+            val folderHost = AndroidFolderHost(permission, library, covers, scope)
             PhotoLibraryApi.setUp(messenger, photoHost)
+            AndroidFolderApi.setUp(messenger, folderHost)
             AndroidPlatformApi.setUp(messenger, AndroidPlatformHost(permission))
             val playback = PlaybackHost(activity, messenger, textures, permission, library)
             PlaybackApi.setUp(messenger, playback)
-            return HostBindings(permission, scope, photoHost, playback)
+            return HostBindings(permission, scope, photoHost, folderHost, playback)
         }
     }
 }
