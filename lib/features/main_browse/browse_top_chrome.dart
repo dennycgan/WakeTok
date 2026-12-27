@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
+import 'package:waketok/app/remembered_album_names_provider.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/domain/source/asset_source.dart';
@@ -1141,6 +1142,7 @@ class _CompositionPeekCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final tokens = Theme.of(context).extension<WakeTokTokens>()!;
     final asyncSources = ref.watch(assetSourcesProvider);
+    final rememberedAlbumNames = ref.watch(rememberedAlbumNamesProvider);
     final access = ref.watch(photosAuthorizationProvider).value;
     final usesFolderSources = ref
         .watch(platformCapabilitiesProvider)
@@ -1182,6 +1184,7 @@ class _CompositionPeekCard extends ConsumerWidget {
                               reference: refs[i],
                               catalog: sources,
                               frozenLabel: _frozenAt(i),
+                              rememberedAlbumNames: rememberedAlbumNames,
                               usesFolderSources: usesFolderSources,
                             ),
                             style: tokens.bodyOnMedia.copyWith(

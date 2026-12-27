@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
+import 'package:waketok/app/remembered_album_names_provider.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/source/pool_capacity.dart';
 import 'package:waketok/domain/source/saved_pool_display_name.dart';
@@ -275,6 +276,7 @@ class _SavedPoolInfoDialog extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final tokens = Theme.of(context).extension<WakeTokTokens>()!;
     final asyncSources = ref.watch(assetSourcesProvider);
+    final rememberedAlbumNames = ref.watch(rememberedAlbumNamesProvider);
     final access = ref.watch(photosAuthorizationProvider).value;
     final usesFolderSources = ref
         .watch(platformCapabilitiesProvider)
@@ -307,6 +309,7 @@ class _SavedPoolInfoDialog extends ConsumerWidget {
                         access: access,
                         reference: reference,
                         catalog: sources,
+                        rememberedAlbumNames: rememberedAlbumNames,
                         usesFolderSources: usesFolderSources,
                       ),
                     ),

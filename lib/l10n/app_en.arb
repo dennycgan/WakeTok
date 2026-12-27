@@ -416,6 +416,10 @@
   "@mainBrowseCompositionPeekUnknownSource": {
     "description": "Fallback composition label when catalog has no title (never a PhotoKit id)"
   },
+  "mainBrowseCompositionPeekUnknownAlbum": "Album",
+  "@mainBrowseCompositionPeekUnknownAlbum": {
+    "description": "Fallback composition label for a user album with no remembered title (never a PhotoKit id)"
+  },
   "mainBrowseBuildPoolScaffoldTitle": "Build a Pool",
   "@mainBrowseBuildPoolScaffoldTitle": {
     "description": "Cap 21 Build a Pool screen AppBar title"

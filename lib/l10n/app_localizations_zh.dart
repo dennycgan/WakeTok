@@ -329,6 +329,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mainBrowseCompositionPeekUnknownSource => 'Source';
 
   @override
+  String get mainBrowseCompositionPeekUnknownAlbum => 'Album';
+
+  @override
   String get mainBrowseBuildPoolScaffoldTitle => 'Build a Pool';
 
   @override
@@ -1289,6 +1292,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get mainBrowseCompositionPeekUnknownSource => '来源';
+
+  @override
+  String get mainBrowseCompositionPeekUnknownAlbum => '相册';
 
   @override
   String get mainBrowseBuildPoolScaffoldTitle => '创建片库';

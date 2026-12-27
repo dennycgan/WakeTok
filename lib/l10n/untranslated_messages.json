@@ -68,6 +68,7 @@
     "mainBrowseCompositionPeekRequiresFullAccess",
     "mainBrowseCreatePoolRequiresFullAccess",
     "mainBrowseCompositionPeekUnknownSource",
+    "mainBrowseCompositionPeekUnknownAlbum",
     "mainBrowseBuildPoolScaffoldTitle",
     "mainBrowseBuildPoolScaffoldBody",
     "mainBrowseBuildPoolSectionBuiltIn",

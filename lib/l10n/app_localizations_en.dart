@@ -334,6 +334,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mainBrowseCompositionPeekUnknownSource => 'Source';
 
   @override
+  String get mainBrowseCompositionPeekUnknownAlbum => 'Album';
+
+  @override
   String get mainBrowseBuildPoolScaffoldTitle => 'Build a Pool';
 
   @override

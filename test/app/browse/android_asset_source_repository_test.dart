@@ -854,5 +854,307 @@ void main() {
         expect(stillListed.any((s) => s.id == 'primary:keep'), isTrue);
       },
     );
+
+    group('shownAsSystemAlbum deduplication', () {
+      test(
+        'marks a single Screenshots folder true while keeping it listed and resolvable',
+        () async {
+          final folders = _FakeAndroidFolderRepository();
+          folders.catalogBuilder = () => _sampleCatalog(
+            folders: [
+              _folder(
+                id: 'primary:shot',
+                name: 'Screenshots',
+                relativePath: 'Pictures/Screenshots/',
+                itemCount: 5,
+              ),
+              _folder(
+                id: 'primary:cam',
+                name: 'Camera',
+                relativePath: 'DCIM/Camera/',
+                itemCount: 8,
+              ),
+            ],
+            matchedVideoCount: 0,
+            newestMatchedVideo: null,
+          );
+          folders.onResolveFolders = (ids, {videoMatch}) async =>
+              ids.contains('primary:shot') ? const ['s1', 's2'] : const [];
+          final repo = AndroidAssetSourceRepository(
+            builtInRepository: FakeAssetSourceRepository(),
+            folderRepository: folders,
+            rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+            savedPoolRepository: _FakeSavedPoolRepository(),
+          );
+
+          final sources = await repo.listAssetSources();
+          final shotFolder = sources.firstWhere(
+            (s) => s.kind == AssetSourceKind.album && s.id == 'primary:shot',
+          );
+          final camFolder = sources.firstWhere(
+            (s) => s.kind == AssetSourceKind.album && s.id == 'primary:cam',
+          );
+          final shotSmart = sources.firstWhere(
+            (s) =>
+                s.kind == AssetSourceKind.smartAlbum &&
+                s.id == AndroidSystemAlbumIds.screenshots,
+          );
+
+          expect(shotFolder.shownAsSystemAlbum, isTrue);
+          expect(shotFolder.availability, AssetSourceAvailability.available);
+          expect(shotFolder.displayName, 'Screenshots');
+          expect(shotFolder.parentFolderName, 'Pictures');
+          expect(camFolder.shownAsSystemAlbum, isFalse);
+          expect(shotSmart.availability, AssetSourceAvailability.available);
+
+          final resolved = await repo.resolve(
+            const SourceReference(
+              kind: AssetSourceKind.album,
+              id: 'primary:shot',
+            ),
+          );
+          expect(resolved.assetIdentifiers, ['s1', 's2']);
+        },
+      );
+
+      test(
+        'keeps two Screenshot folders (internal + internal and internal + SD card) visible',
+        () async {
+          var catalog = _sampleCatalog(
+            libraryState: 'two-internal',
+            folders: [
+              _folder(
+                id: 'primary:s1',
+                name: 'Screenshots',
+                relativePath: 'Pictures/Screenshots/',
+                itemCount: 3,
+              ),
+              _folder(
+                id: 'primary:s2',
+                name: 'Screenshots',
+                relativePath: 'DCIM/Screenshots/',
+                itemCount: 2,
+              ),
+            ],
+            matchedVideoCount: 0,
+            newestMatchedVideo: null,
+          );
+          final folders = _FakeAndroidFolderRepository()
+            ..catalogBuilder = () => catalog;
+          final repo = AndroidAssetSourceRepository(
+            builtInRepository: FakeAssetSourceRepository(),
+            folderRepository: folders,
+            rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+            savedPoolRepository: _FakeSavedPoolRepository(),
+          );
+
+          final internalPair = await repo.listAssetSources();
+          expect(
+            internalPair
+                .where((s) => s.kind == AssetSourceKind.album)
+                .every((s) => !s.shownAsSystemAlbum),
+            isTrue,
+          );
+
+          // Internal + SD card screenshot folders: both stay visible.
+          catalog = _sampleCatalog(
+            libraryState: 'internal-and-sd',
+            folders: [
+              _folder(
+                id: 'primary:s1',
+                name: 'Screenshots',
+                relativePath: 'Pictures/Screenshots/',
+                itemCount: 3,
+              ),
+              _folder(
+                id: 'sd-1:s2',
+                name: 'Screenshots',
+                relativePath: 'Pictures/Screenshots/',
+                volumeName: 'sd-1',
+                onRemovableVolume: true,
+                itemCount: 2,
+              ),
+            ],
+            matchedVideoCount: 0,
+            newestMatchedVideo: null,
+          );
+          final crossVolume = await repo.listAssetSources();
+          expect(
+            crossVolume
+                .where((s) => s.kind == AssetSourceKind.album)
+                .every((s) => !s.shownAsSystemAlbum),
+            isTrue,
+          );
+        },
+      );
+
+      test(
+        'marks a single Screen Recordings folder true only when Movies has no matched recordings',
+        () async {
+          var catalog = _sampleCatalog(
+            libraryState: 'rec-only',
+            folders: [
+              _folder(
+                id: 'primary:rec',
+                name: 'Screen Recordings',
+                relativePath: 'Movies/Screen Recordings/',
+                itemCount: 4,
+              ),
+            ],
+            matchedVideoCount: 0,
+            newestMatchedVideo: null,
+          );
+          final folders = _FakeAndroidFolderRepository()
+            ..catalogBuilder = () => catalog;
+          final repo = AndroidAssetSourceRepository(
+            builtInRepository: FakeAssetSourceRepository(),
+            folderRepository: folders,
+            rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+            savedPoolRepository: _FakeSavedPoolRepository(),
+          );
+
+          final onlyFolder = await repo.listAssetSources();
+          final hiddenRec = onlyFolder.firstWhere(
+            (s) => s.kind == AssetSourceKind.album && s.id == 'primary:rec',
+          );
+          expect(hiddenRec.shownAsSystemAlbum, isTrue);
+
+          // Once Movies/ also contains matching native recordings, the folder
+          // no longer equals the system album and is shown again.
+          catalog = _sampleCatalog(
+            libraryState: 'rec-plus-movies',
+            folders: [
+              _folder(
+                id: 'primary:rec',
+                name: 'Screen Recordings',
+                relativePath: 'Movies/Screen Recordings/',
+                itemCount: 4,
+              ),
+              _folder(
+                id: 'primary:movies',
+                name: 'Movies',
+                relativePath: 'Movies/',
+                itemCount: 2,
+              ),
+            ],
+            matchedVideoCount: 2,
+          );
+          final withMoviesMatch = await repo.listAssetSources();
+          final shownRec = withMoviesMatch.firstWhere(
+            (s) => s.kind == AssetSourceKind.album && s.id == 'primary:rec',
+          );
+          final moviesFolder = withMoviesMatch.firstWhere(
+            (s) => s.kind == AssetSourceKind.album && s.id == 'primary:movies',
+          );
+          expect(shownRec.shownAsSystemAlbum, isFalse);
+          expect(moviesFolder.shownAsSystemAlbum, isFalse);
+        },
+      );
+
+      test(
+        'never marks a folder true for Videos even when all videos live in one folder',
+        () async {
+          final folders = _FakeAndroidFolderRepository()
+            ..catalogBuilder = () => _sampleCatalog(
+              photoCount: 0,
+              videoCount: 6,
+              folders: [
+                _folder(
+                  id: 'primary:clips',
+                  name: 'Clips',
+                  relativePath: 'Movies/Clips/',
+                  itemCount: 6,
+                ),
+              ],
+              matchedVideoCount: 0,
+              newestMatchedVideo: null,
+            );
+          final repo = AndroidAssetSourceRepository(
+            builtInRepository: FakeAssetSourceRepository(),
+            folderRepository: folders,
+            rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+            savedPoolRepository: _FakeSavedPoolRepository(),
+          );
+
+          final sources = await repo.listAssetSources();
+          final clips = sources.firstWhere(
+            (s) => s.kind == AssetSourceKind.album && s.id == 'primary:clips',
+          );
+          final videosSmart = sources.firstWhere(
+            (s) =>
+                s.kind == AssetSourceKind.smartAlbum &&
+                s.id == AndroidSystemAlbumIds.videos,
+          );
+          expect(clips.shownAsSystemAlbum, isFalse);
+          expect(videosSmart.availability, AssetSourceAvailability.available);
+        },
+      );
+
+      test(
+        'updates shownAsSystemAlbum as Screenshots folders transition 1 -> 2 -> 1',
+        () async {
+          final shotA = _folder(
+            id: 'primary:shot-a',
+            name: 'Screenshots',
+            relativePath: 'Pictures/Screenshots/',
+            itemCount: 3,
+          );
+          final shotB = _folder(
+            id: 'primary:shot-b',
+            name: 'Screenshots',
+            relativePath: 'DCIM/Screenshots/',
+            itemCount: 1,
+          );
+          var catalog = _sampleCatalog(
+            libraryState: 'state-1',
+            folders: [shotA],
+            matchedVideoCount: 0,
+            newestMatchedVideo: null,
+          );
+          final folders = _FakeAndroidFolderRepository()
+            ..catalogBuilder = () => catalog;
+          final repo = AndroidAssetSourceRepository(
+            builtInRepository: FakeAssetSourceRepository(),
+            folderRepository: folders,
+            rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+            savedPoolRepository: _FakeSavedPoolRepository(),
+          );
+
+          final s1 = await repo.listAssetSources();
+          expect(
+            s1.firstWhere((s) => s.id == 'primary:shot-a').shownAsSystemAlbum,
+            isTrue,
+          );
+
+          catalog = _sampleCatalog(
+            libraryState: 'state-2',
+            folders: [shotA, shotB],
+            matchedVideoCount: 0,
+            newestMatchedVideo: null,
+          );
+          final s2 = await repo.listAssetSources();
+          expect(
+            s2.firstWhere((s) => s.id == 'primary:shot-a').shownAsSystemAlbum,
+            isFalse,
+          );
+          expect(
+            s2.firstWhere((s) => s.id == 'primary:shot-b').shownAsSystemAlbum,
+            isFalse,
+          );
+
+          catalog = _sampleCatalog(
+            libraryState: 'state-3',
+            folders: [shotA],
+            matchedVideoCount: 0,
+            newestMatchedVideo: null,
+          );
+          final s3 = await repo.listAssetSources();
+          expect(
+            s3.firstWhere((s) => s.id == 'primary:shot-a').shownAsSystemAlbum,
+            isTrue,
+          );
+        },
+      );
+    });
   });
 }
