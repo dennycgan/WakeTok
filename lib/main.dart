@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/android_video_surface.dart';
 import 'package:waketok/app/browse/android_asset_source_repository.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
+import 'package:waketok/app/browse/remembering_album_names_asset_source_repository.dart';
 import 'package:waketok/app/browse/snapshot_invalidating_album_mutation_repository.dart';
 import 'package:waketok/app/cap19_left_swipe_providers.dart';
 import 'package:waketok/app/cap30_first_launch_guide_providers.dart';
 import 'package:waketok/app/mute_preferences_providers.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
+import 'package:waketok/app/remembered_album_names_provider.dart';
 import 'package:waketok/app/saved_pool_providers.dart';
 import 'package:waketok/app/smart_album_catalog_provider.dart';
 import 'package:waketok/app/third_party_licenses.dart';
@@ -27,6 +29,7 @@ import 'package:waketok/data/preferences/cap19_left_swipe_preferences_store.dart
 import 'package:waketok/data/preferences/cap30_first_launch_guide_preferences_store.dart';
 import 'package:waketok/data/preferences/mute_preferences_store.dart';
 import 'package:waketok/data/preferences/new_round_toast_preferences_store.dart';
+import 'package:waketok/data/preferences/remembered_album_names_preferences_store.dart';
 import 'package:waketok/data/preferences/remembered_source_names_preferences_store.dart';
 import 'package:waketok/data/preferences/waketok_album_preferences_store.dart';
 import 'package:waketok/domain/library/album_cover_repository.dart';
@@ -103,8 +106,15 @@ Future<void> main() async {
           rememberedNamesStore: RememberedSourceNamesPreferencesStore(),
           savedPoolRepository: savedPoolRepository,
         );
+  final iosAssetSources = isAndroid
+      ? null
+      : RememberingAlbumNamesAssetSourceRepository(
+          inner: gateway,
+          store: RememberedAlbumNamesPreferencesStore(),
+          savedPoolRepository: savedPoolRepository,
+        );
   final AssetSourceRepository assetSourceRepository =
-      androidAssetSources ?? gateway;
+      androidAssetSources ?? iosAssetSources!;
   final AlbumCoverRepository albumCoverRepository =
       androidAssetSources ?? gateway;
   runApp(
@@ -113,6 +123,10 @@ Future<void> main() async {
         photosAuthorizationRepositoryProvider.overrideWithValue(gateway),
         libraryCatalogRepositoryProvider.overrideWithValue(gateway),
         assetSourceRepositoryProvider.overrideWithValue(assetSourceRepository),
+        if (iosAssetSources != null)
+          rememberedAlbumNamesListenableProvider.overrideWithValue(
+            iosAssetSources.rememberedNames,
+          ),
         albumMutationRepositoryProvider.overrideWith((ref) {
           return SnapshotInvalidatingAlbumMutationRepository(
             inner: gateway,

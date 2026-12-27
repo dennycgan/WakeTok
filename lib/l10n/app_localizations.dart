@@ -642,6 +642,12 @@ abstract class AppLocalizations {
   /// **'Source'**
   String get mainBrowseCompositionPeekUnknownSource;
 
+  /// Fallback composition label for a user album with no remembered title (never a PhotoKit id)
+  ///
+  /// In en, this message translates to:
+  /// **'Album'**
+  String get mainBrowseCompositionPeekUnknownAlbum;
+
   /// Cap 21 Build a Pool screen AppBar title
   ///
   /// In en, this message translates to:

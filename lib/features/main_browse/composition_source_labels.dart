@@ -58,13 +58,17 @@ String assetSourceDisplayLabel(
 
 /// Human-readable composition line for Build Start freeze / peek.
 ///
-/// Never returns a PhotoKit `localIdentifier`. Missing catalog rows use
+/// Never returns a PhotoKit `localIdentifier`. Missing iOS user-album rows use
+/// [rememberedAlbumNames] when available, else
+/// [mainBrowseCompositionPeekUnknownAlbum]. Other missing rows keep
 /// [mainBrowseCompositionPeekUnknownSource].
 String compositionDisplayLabel(
   AppLocalizations l10n,
   SourceReference reference,
-  List<AssetSource> catalog,
-) {
+  List<AssetSource> catalog, {
+  Map<String, String> rememberedAlbumNames = const <String, String>{},
+  bool usesFolderSources = false,
+}) {
   if (reference == SourceReference.all ||
       reference == SourceReference.photos ||
       reference == SourceReference.videos) {
@@ -78,6 +82,13 @@ String compositionDisplayLabel(
     }
   }
   if (match == null) {
+    if (reference.kind == AssetSourceKind.album && !usesFolderSources) {
+      final remembered = rememberedAlbumNames[reference.id];
+      if (remembered != null && remembered.isNotEmpty) {
+        return remembered;
+      }
+      return l10n.mainBrowseCompositionPeekUnknownAlbum;
+    }
     return l10n.mainBrowseCompositionPeekUnknownSource;
   }
   return assetSourceDisplayLabel(l10n, match);
@@ -131,6 +142,7 @@ String compositionPeekLine({
   required SourceReference reference,
   required List<AssetSource> catalog,
   String? frozenLabel,
+  Map<String, String> rememberedAlbumNames = const <String, String>{},
   bool usesFolderSources = false,
 }) {
   AssetSource? match;
@@ -150,7 +162,13 @@ String compositionPeekLine({
           unavailableReason != AssetSourceUnavailableReason.storageUnavailable,
     );
   } else {
-    final live = compositionDisplayLabel(l10n, reference, catalog);
+    final live = compositionDisplayLabel(
+      l10n,
+      reference,
+      catalog,
+      rememberedAlbumNames: rememberedAlbumNames,
+      usesFolderSources: usesFolderSources,
+    );
     name = (frozenLabel != null && frozenLabel.isNotEmpty)
         ? frozenLabel
         : live;

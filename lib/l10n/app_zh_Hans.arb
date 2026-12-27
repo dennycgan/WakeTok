@@ -94,6 +94,7 @@
   "mainBrowseCompositionPeekRequiresFullAccess": "需要完全访问权限",
   "mainBrowseCreatePoolRequiresFullAccess": "需要完全访问权限",
   "mainBrowseCompositionPeekUnknownSource": "来源",
+  "mainBrowseCompositionPeekUnknownAlbum": "相册",
   "mainBrowseBuildPoolScaffoldTitle": "创建片库",
   "mainBrowseBuildPoolScaffoldBody": "后续步骤可在此选择相册与来源。现在请返回浏览。",
   "mainBrowseBuildPoolSectionBuiltIn": "内置",
