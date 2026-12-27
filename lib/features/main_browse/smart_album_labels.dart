@@ -1,9 +1,11 @@
+import 'package:waketok/domain/source/android_system_albums.dart';
 import 'package:waketok/domain/source/smart_album_boundary.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 
 /// Cap 21.4b ARB labels for whitelist subtypes (Q6=C).
 String smartAlbumDisplayLabel(AppLocalizations l10n, int subtype) {
   return switch (subtype) {
+    androidCameraSmartAlbumSubtype => l10n.smartAlbumCamera,
     SmartAlbumBoundary.favorites => l10n.smartAlbumFavorites,
     213 => l10n.smartAlbumLivePhotos,
     211 => l10n.smartAlbumScreenshots,

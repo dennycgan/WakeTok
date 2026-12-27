@@ -242,6 +242,11 @@
     "cap25ShareFailed",
     "settingsAboutSectionTitle",
     "settingsPrivacyPolicyRow",
-    "settingsThirdPartyLicensesRow"
+    "settingsThirdPartyLicensesRow",
+    "smartAlbumCamera",
+    "sourceLocationSdCard",
+    "sourceLocationInternalStorage",
+    "sourceUnavailableNotFound",
+    "sourceUnavailableSdCard"
   ]
 }

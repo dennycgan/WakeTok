@@ -272,5 +272,10 @@
   "settingsAboutSectionTitle": "关于",
   "settingsPrivacyPolicyRow": "隐私政策",
   "settingsThirdPartyLicensesRow": "第三方许可",
-  "cap36MuteEntryIconSemantics": "静音"
+  "cap36MuteEntryIconSemantics": "静音",
+  "smartAlbumCamera": "相机",
+  "sourceLocationSdCard": "SD 卡",
+  "sourceLocationInternalStorage": "内部存储",
+  "sourceUnavailableNotFound": "找不到",
+  "sourceUnavailableSdCard": "SD 卡不可用"
 }

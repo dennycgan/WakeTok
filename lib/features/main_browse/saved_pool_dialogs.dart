@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/source/pool_capacity.dart';
 import 'package:waketok/domain/source/saved_pool_display_name.dart';
@@ -275,6 +276,9 @@ class _SavedPoolInfoDialog extends ConsumerWidget {
     final tokens = Theme.of(context).extension<WakeTokTokens>()!;
     final asyncSources = ref.watch(assetSourcesProvider);
     final access = ref.watch(photosAuthorizationProvider).value;
+    final usesFolderSources = ref
+        .watch(platformCapabilitiesProvider)
+        .usesFolderSources;
     final refs = definition.orderedSourceReferences;
 
     return browseSavedPoolAlertDialog(
@@ -303,6 +307,7 @@ class _SavedPoolInfoDialog extends ConsumerWidget {
                         access: access,
                         reference: reference,
                         catalog: sources,
+                        usesFolderSources: usesFolderSources,
                       ),
                     ),
                   ),

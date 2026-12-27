@@ -65,8 +65,66 @@ final browseAllRankMapProvider = Provider<Map<String, int>?>((ref) {
   return ref.watch(browseAllRankMapFactoryProvider)(snap.coalescedAssetIds);
 });
 
-/// Cap 27 / ADR-056 D9: at most one in-flight All resolve (prefetch + ranks).
-Future<ResolvedPoolSnapshot?>? _allResolveInFlight;
+/// Optional reader for the platform media-library state marker (Cap A4).
+///
+/// `null` on iOS: no extra async work and identical microtask timing.
+/// Overridden on Android in `lib/main.dart` to `AndroidFolderGateway.libraryState`.
+final browseLibraryStateReaderProvider =
+    Provider<Future<String> Function()?>((ref) => null);
+
+final _browseLibraryStateCoordinatorProvider =
+    Provider<_BrowseLibraryStateCoordinator>((ref) {
+      final coordinator = _BrowseLibraryStateCoordinator(ref);
+      ref.onDispose(coordinator.dispose);
+      return coordinator;
+    });
+
+class _BrowseLibraryStateCoordinator {
+  _BrowseLibraryStateCoordinator(this._ref);
+
+  final Ref _ref;
+  bool _disposed = false;
+  String? _lastKnownState;
+  Future<void>? _inFlight;
+
+  void dispose() {
+    _disposed = true;
+  }
+
+  Future<void> sync(Future<String> Function() reader) {
+    final existing = _inFlight;
+    if (existing != null) {
+      return existing;
+    }
+    final future = _runOnce(reader);
+    _inFlight = future;
+    return future.whenComplete(() {
+      if (identical(_inFlight, future)) {
+        _inFlight = null;
+      }
+    });
+  }
+
+  Future<void> _runOnce(Future<String> Function() reader) async {
+    try {
+      final nextState = await reader();
+      if (_disposed || !_ref.mounted) {
+        return;
+      }
+      if (nextState != _lastKnownState) {
+        _lastKnownState = nextState;
+        _ref.read(browseSnapshotCacheProvider.notifier).clear();
+      }
+    } catch (error) {
+      debugPrint('browse libraryState check failed: $error');
+    }
+  }
+}
+
+/// Cap 27 / ADR-056 D9: at most one in-flight All resolve (prefetch + ranks),
+/// paired with the [BrowseSnapshotCache.token] captured when it started so a
+/// cache clear drops stale write-backs and starts a fresh resolve.
+({Object token, Future<ResolvedPoolSnapshot?> future})? _allResolveInFlight;
 
 /// Fire-and-forget All Snapshot after Photos authorization settles.
 ///
@@ -78,12 +136,28 @@ final browseAllPrefetchBinderProvider = Provider<void>((ref) {
     (previous, next) {
       final access = next.asData?.value;
       if (access == PhotosAccess.full || access == PhotosAccess.limited) {
-        unawaited(ensureBrowseAllSnapshotCached(ref));
+        final reader = ref.read(browseLibraryStateReaderProvider);
+        if (reader == null) {
+          unawaited(ensureBrowseAllSnapshotCached(ref));
+        } else {
+          unawaited(_syncAndPrefetchAll(ref, reader));
+        }
       }
     },
     fireImmediately: true,
   );
 });
+
+Future<void> _syncAndPrefetchAll(
+  Ref ref,
+  Future<String> Function() reader,
+) async {
+  await ref.read(_browseLibraryStateCoordinatorProvider).sync(reader);
+  if (!ref.mounted) {
+    return;
+  }
+  await ensureBrowseAllSnapshotCached(ref);
+}
 
 /// Shared All resolve for prefetch and multi-source rank waits (ADR-056 D9).
 Future<ResolvedPoolSnapshot?> ensureBrowseAllSnapshotCached(Ref ref) {
@@ -93,21 +167,26 @@ Future<ResolvedPoolSnapshot?> ensureBrowseAllSnapshotCached(Ref ref) {
     return Future<ResolvedPoolSnapshot?>.value(hit);
   }
 
+  final token = ref.read(browseSnapshotCacheProvider.notifier).token;
   final inFlight = _allResolveInFlight;
-  if (inFlight != null) {
-    return inFlight;
+  if (inFlight != null && identical(inFlight.token, token)) {
+    return inFlight.future;
   }
 
-  final future = _resolveAllOnce(ref);
-  _allResolveInFlight = future;
+  final future = _resolveAllOnce(ref, expectedToken: token);
+  final entry = (token: token, future: future);
+  _allResolveInFlight = entry;
   return future.whenComplete(() {
-    if (identical(_allResolveInFlight, future)) {
+    if (identical(_allResolveInFlight, entry)) {
       _allResolveInFlight = null;
     }
   });
 }
 
-Future<ResolvedPoolSnapshot?> _resolveAllOnce(Ref ref) async {
+Future<ResolvedPoolSnapshot?> _resolveAllOnce(
+  Ref ref, {
+  required Object expectedToken,
+}) async {
   final definition = browsePoolDefinition(SourceReference.all);
   final repo = ref.read(assetSourceRepositoryProvider);
   try {
@@ -115,10 +194,13 @@ Future<ResolvedPoolSnapshot?> _resolveAllOnce(Ref ref) async {
       definition: definition,
       resolveOne: (reference) => resolveOneFromRepository(repo, reference),
     );
+    if (!ref.mounted) {
+      return null;
+    }
     if (snapshot.coalescedAssetIds.isNotEmpty) {
       ref
           .read(browseSnapshotCacheProvider.notifier)
-          .put(SourceReference.all, snapshot);
+          .putIfToken(expectedToken, SourceReference.all, snapshot);
     }
     return snapshot;
   } catch (_) {
@@ -398,6 +480,11 @@ final browseSnapshotCacheProvider =
     );
 
 class BrowseSnapshotCache extends Notifier<Map<String, ResolvedPoolSnapshot>> {
+  Object _token = Object();
+
+  /// Opaque cache epoch rotated on every [clear].
+  Object get token => _token;
+
   @override
   Map<String, ResolvedPoolSnapshot> build() => const {};
 
@@ -439,7 +526,29 @@ class BrowseSnapshotCache extends Notifier<Map<String, ResolvedPoolSnapshot>> {
     state = {...state, keyForRefs(ordered): snapshot};
   }
 
-  void clear() => state = const {};
+  void putIfToken(
+    Object token,
+    SourceReference source,
+    ResolvedPoolSnapshot snapshot,
+  ) {
+    putForRefsIfToken(token, [source], snapshot);
+  }
+
+  void putForRefsIfToken(
+    Object token,
+    List<SourceReference> ordered,
+    ResolvedPoolSnapshot snapshot,
+  ) {
+    if (!ref.mounted || !identical(_token, token)) {
+      return;
+    }
+    putForRefs(ordered, snapshot);
+  }
+
+  void clear() {
+    _token = Object();
+    state = const {};
+  }
 
   /// ADR-048: drop entries whose fingerprint includes [albumId] as an album
   /// ref. Exact segment match (`album:<id>`); does not clear unrelated keys.
@@ -894,6 +1003,19 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
     SourcePoolDefinition definition, {
     required int gen,
   }) async {
+    final reader = ref.read(browseLibraryStateReaderProvider);
+    if (reader != null) {
+      await ref.read(_browseLibraryStateCoordinatorProvider).sync(reader);
+      if (!_isCurrentLoad(gen)) {
+        return ResolvedPoolSnapshot(
+          id: definition.id,
+          coalescedAssetIds: const [],
+          sourceStatuses: const [],
+          assetAvailabilityById: const {},
+        );
+      }
+    }
+
     final cache = ref.read(browseSnapshotCacheProvider.notifier);
     final refs = definition.orderedSourceReferences;
     final hit = cache.getForRefs(refs);
@@ -909,8 +1031,9 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
       );
     }
 
+    var token = cache.token;
     var snapshot = await resolveOnce();
-    _cacheSuccessfulNonEmpty(cache, refs, snapshot);
+    _cacheSuccessfulNonEmpty(cache, token, refs, snapshot);
     if (!_isCurrentLoad(gen) || !_shouldRetryEmpty(snapshot)) {
       return snapshot;
     }
@@ -921,8 +1044,9 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
       if (!_isCurrentLoad(gen)) {
         return snapshot;
       }
+      token = cache.token;
       snapshot = await resolveOnce();
-      _cacheSuccessfulNonEmpty(cache, refs, snapshot);
+      _cacheSuccessfulNonEmpty(cache, token, refs, snapshot);
       if (!_isCurrentLoad(gen) || !_shouldRetryEmpty(snapshot)) {
         return snapshot;
       }
@@ -932,6 +1056,7 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
 
   void _cacheSuccessfulNonEmpty(
     BrowseSnapshotCache cache,
+    Object token,
     List<SourceReference> orderedRefs,
     ResolvedPoolSnapshot snapshot,
   ) {
@@ -939,8 +1064,10 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
     // cache even when some sources hard-failed (partial pool still playable).
     // Do **not** gate this on [_hasHardFailure] — that predicate stays only
     // for ADR-025 D8 empty auto-retry via [_shouldRetryEmpty].
+    // Do **not** gate this on [_isCurrentLoad] — a superseded load whose cache
+    // [token] has not been invalidated still populates the cache.
     if (snapshot.coalescedAssetIds.isNotEmpty) {
-      cache.putForRefs(orderedRefs, snapshot);
+      cache.putForRefsIfToken(token, orderedRefs, snapshot);
     }
   }
 

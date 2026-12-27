@@ -962,6 +962,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cap36MuteEntryIconSemantics => '静音';
+
+  @override
+  String get smartAlbumCamera => 'Camera';
+
+  @override
+  String get sourceLocationSdCard => 'SD card';
+
+  @override
+  String get sourceLocationInternalStorage => 'Internal storage';
+
+  @override
+  String get sourceUnavailableNotFound => 'Not found';
+
+  @override
+  String get sourceUnavailableSdCard => 'SD card not available';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1867,4 +1882,19 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get cap36MuteEntryIconSemantics => '静音';
+
+  @override
+  String get smartAlbumCamera => '相机';
+
+  @override
+  String get sourceLocationSdCard => 'SD 卡';
+
+  @override
+  String get sourceLocationInternalStorage => '内部存储';
+
+  @override
+  String get sourceUnavailableNotFound => '找不到';
+
+  @override
+  String get sourceUnavailableSdCard => 'SD 卡不可用';
 }
