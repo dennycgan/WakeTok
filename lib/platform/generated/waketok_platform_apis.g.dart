@@ -1348,6 +1348,285 @@ class AndroidVideoSurfaceDto {
   }
 }
 
+/// Cover candidate reported by Android folder queries.
+///
+/// [rank] is the zero-based position in the shared library order (ADR-A005:
+/// newest first, 0 = newest). Dart picks the candidate with the lowest rank
+/// without duplicating native tie-break sorting.
+class AndroidCoverDto {
+  AndroidCoverDto({
+    required this.assetIdentifier,
+    required this.rank,
+  });
+
+  String assetIdentifier;
+
+  int rank;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      assetIdentifier,
+      rank,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidCoverDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidCoverDto(
+      assetIdentifier: result[0]! as String,
+      rank: result[1]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidCoverDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(assetIdentifier, other.assetIdentifier) && _deepEquals(rank, other.rank);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidCoverDto(assetIdentifier: $assetIdentifier, rank: $rank)';
+  }
+}
+
+/// One media folder on an Android external storage volume.
+class AndroidFolderDto {
+  AndroidFolderDto({
+    required this.folderIdentifier,
+    required this.volumeName,
+    required this.onRemovableVolume,
+    required this.displayName,
+    required this.relativePath,
+    required this.itemCount,
+    required this.cover,
+  });
+
+  /// Stable folder identifier formatted as `volume:bucket_id` (ADR-A005).
+  String folderIdentifier;
+
+  String volumeName;
+
+  bool onRemovableVolume;
+
+  /// Empty string for items stored directly in a storage volume root.
+  String displayName;
+
+  /// Relative path as reported by MediaStore, with a trailing slash (empty
+  /// for a storage volume root).
+  String relativePath;
+
+  int itemCount;
+
+  AndroidCoverDto cover;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      folderIdentifier,
+      volumeName,
+      onRemovableVolume,
+      displayName,
+      relativePath,
+      itemCount,
+      cover,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidFolderDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidFolderDto(
+      folderIdentifier: result[0]! as String,
+      volumeName: result[1]! as String,
+      onRemovableVolume: result[2]! as bool,
+      displayName: result[3]! as String,
+      relativePath: result[4]! as String,
+      itemCount: result[5]! as int,
+      cover: result[6]! as AndroidCoverDto,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidFolderDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(folderIdentifier, other.folderIdentifier) && _deepEquals(volumeName, other.volumeName) && _deepEquals(onRemovableVolume, other.onRemovableVolume) && _deepEquals(displayName, other.displayName) && _deepEquals(relativePath, other.relativePath) && _deepEquals(itemCount, other.itemCount) && _deepEquals(cover, other.cover);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidFolderDto(folderIdentifier: $folderIdentifier, volumeName: $volumeName, onRemovableVolume: $onRemovableVolume, displayName: $displayName, relativePath: $relativePath, itemCount: $itemCount, cover: $cover)';
+  }
+}
+
+/// Dart-supplied predicate for selecting extra videos in one exact folder.
+///
+/// Kotlin applies this predicate mechanically and does not infer product
+/// categories from it.
+class AndroidVideoMatchDto {
+  AndroidVideoMatchDto({
+    required this.relativePath,
+    required this.fileNamePattern,
+  });
+
+  /// Exact folder relative path, matched ignoring case and leading/trailing
+  /// slashes (subfolders do not match).
+  String relativePath;
+
+  /// Regular expression matched against the entire file display name,
+  /// ignoring case (use explicit `[0-9]` and `^...$` for cross-engine parity).
+  String fileNamePattern;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      relativePath,
+      fileNamePattern,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidVideoMatchDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidVideoMatchDto(
+      relativePath: result[0]! as String,
+      fileNamePattern: result[1]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidVideoMatchDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(relativePath, other.relativePath) && _deepEquals(fileNamePattern, other.fileNamePattern);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidVideoMatchDto(relativePath: $relativePath, fileNamePattern: $fileNamePattern)';
+  }
+}
+
+/// Snapshot of Android folders, library totals and optional matched-video
+/// summary returned by [AndroidFolderApi.listFolders].
+class AndroidFolderCatalogDto {
+  AndroidFolderCatalogDto({
+    required this.libraryState,
+    required this.photoCount,
+    required this.videoCount,
+    required this.volumeNames,
+    required this.folders,
+    this.newestVideo,
+    required this.matchedVideoCount,
+    this.newestMatchedVideo,
+  });
+
+  /// Opaque library-state token read before scanning contents; compare only
+  /// for equality.
+  String libraryState;
+
+  int photoCount;
+
+  int videoCount;
+
+  /// Mounted external storage volumes included in this scan. Any removable
+  /// volume lost mid-query is omitted.
+  List<String> volumeNames;
+
+  List<AndroidFolderDto> folders;
+
+  AndroidCoverDto? newestVideo;
+
+  int matchedVideoCount;
+
+  AndroidCoverDto? newestMatchedVideo;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      libraryState,
+      photoCount,
+      videoCount,
+      volumeNames,
+      folders,
+      newestVideo,
+      matchedVideoCount,
+      newestMatchedVideo,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidFolderCatalogDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidFolderCatalogDto(
+      libraryState: result[0]! as String,
+      photoCount: result[1]! as int,
+      videoCount: result[2]! as int,
+      volumeNames: (result[3]! as List<Object?>).cast<String>(),
+      folders: (result[4]! as List<Object?>).cast<AndroidFolderDto>(),
+      newestVideo: result[5] as AndroidCoverDto?,
+      matchedVideoCount: result[6]! as int,
+      newestMatchedVideo: result[7] as AndroidCoverDto?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidFolderCatalogDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(libraryState, other.libraryState) && _deepEquals(photoCount, other.photoCount) && _deepEquals(videoCount, other.videoCount) && _deepEquals(volumeNames, other.volumeNames) && _deepEquals(folders, other.folders) && _deepEquals(newestVideo, other.newestVideo) && _deepEquals(matchedVideoCount, other.matchedVideoCount) && _deepEquals(newestMatchedVideo, other.newestMatchedVideo);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidFolderCatalogDto(libraryState: $libraryState, photoCount: $photoCount, videoCount: $videoCount, volumeNames: $volumeNames, folders: $folders, newestVideo: $newestVideo, matchedVideoCount: $matchedVideoCount, newestMatchedVideo: $newestMatchedVideo)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -1437,6 +1716,18 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is AndroidVideoSurfaceDto) {
       buffer.putUint8(155);
       writeValue(buffer, value.encode());
+    }    else if (value is AndroidCoverDto) {
+      buffer.putUint8(156);
+      writeValue(buffer, value.encode());
+    }    else if (value is AndroidFolderDto) {
+      buffer.putUint8(157);
+      writeValue(buffer, value.encode());
+    }    else if (value is AndroidVideoMatchDto) {
+      buffer.putUint8(158);
+      writeValue(buffer, value.encode());
+    }    else if (value is AndroidFolderCatalogDto) {
+      buffer.putUint8(159);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -1507,6 +1798,14 @@ class _PigeonCodec extends StandardMessageCodec {
         return AssetFavoriteStatusDto.decode(readValue(buffer)!);
       case 155:
         return AndroidVideoSurfaceDto.decode(readValue(buffer)!);
+      case 156:
+        return AndroidCoverDto.decode(readValue(buffer)!);
+      case 157:
+        return AndroidFolderDto.decode(readValue(buffer)!);
+      case 158:
+        return AndroidVideoMatchDto.decode(readValue(buffer)!);
+      case 159:
+        return AndroidFolderCatalogDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -3075,5 +3374,128 @@ abstract class AndroidPlaybackFlutterApi {
         });
       }
     }
+  }
+}
+
+/// Android-only asynchronous folder-source host API (ADR-A002).
+///
+/// iOS generates this protocol but does not implement or register it.
+///
+/// Shared conventions for Kotlin implementations:
+/// - Every method runs off the UI thread and throws [ErrorCode.unauthorized]
+///   when media permission is missing.
+/// - Real MediaStore query failures must throw; never convert them to empty
+///   results (ADR-A005).
+/// - If a removable storage volume disappears mid-query, skip that volume,
+///   return remaining results (omitting the lost volume from `volumeNames`),
+///   and advance subsequent [libraryState] values so the next round reloads.
+/// - Future favourites support adds separate methods and reuses [requestCover]
+///   rather than altering these methods.
+class AndroidFolderApi {
+  /// Constructor for [AndroidFolderApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  AndroidFolderApi({BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''})
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  /// Lists all non-empty folders and library totals across mounted volumes.
+  ///
+  /// Reads [libraryState] first, then scans contents so concurrent mutations
+  /// are detected on the next round. Under partial access (Android 13+),
+  /// returns real counts for visible items with empty [folders],
+  /// `matchedVideoCount = 0`, and null video covers.
+  Future<AndroidFolderCatalogDto> listFolders(AndroidVideoMatchDto? videoMatch) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidFolderApi.listFolders$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[videoMatch]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as AndroidFolderCatalogDto;
+  }
+
+  /// Resolves the deduplicated union of [folderIdentifiers] and any videos
+  /// matching [videoMatch], ordered in the shared library order.
+  ///
+  /// [folderIdentifiers] may be empty when [videoMatch] is non-null. Returns
+  /// an empty list (not an error) when zero items match; Dart decides whether
+  /// empty means an empty system category or an unavailable folder. Under
+  /// partial access (Android 13+), throws [ErrorCode.unauthorized].
+  Future<List<String>> resolveFolders(List<String> folderIdentifiers, AndroidVideoMatchDto? videoMatch) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidFolderApi.resolveFolders$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[folderIdentifiers, videoMatch]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
+  }
+
+  /// Returns thumbnail bytes for [assetIdentifier] at [targetSizePx], or null
+  /// when unavailable (not an error).
+  Future<Uint8List?> requestCover(String assetIdentifier, int targetSizePx) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidFolderApi.requestCover$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[assetIdentifier, targetSizePx]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as Uint8List?;
+  }
+
+  /// Returns an opaque token representing the current media library state.
+  ///
+  /// Compare only for equality; a changed token invalidates cached Android
+  /// source snapshots before starting a new browse round.
+  Future<String> libraryState() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidFolderApi.libraryState$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as String;
   }
 }

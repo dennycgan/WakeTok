@@ -1342,6 +1342,260 @@ data class AndroidVideoSurfaceDto (
     return "AndroidVideoSurfaceDto(assetIdentifier=$assetIdentifier, textureId=$textureId, width=$width, height=$height, pixelWidthHeightRatio=$pixelWidthHeightRatio, rotationDegrees=$rotationDegrees)"
   }
 }
+
+/**
+ * Cover candidate reported by Android folder queries.
+ *
+ * [rank] is the zero-based position in the shared library order (ADR-A005:
+ * newest first, 0 = newest). Dart picks the candidate with the lowest rank
+ * without duplicating native tie-break sorting.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidCoverDto (
+  val assetIdentifier: String,
+  val rank: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidCoverDto {
+      val assetIdentifier = pigeonVar_list[0] as String
+      val rank = pigeonVar_list[1] as Long
+      return AndroidCoverDto(assetIdentifier, rank)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      assetIdentifier,
+      rank,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidCoverDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.assetIdentifier, other.assetIdentifier) && WaketokPlatformApisPigeonUtils.deepEquals(this.rank, other.rank)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.assetIdentifier)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.rank)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidCoverDto(assetIdentifier=$assetIdentifier, rank=$rank)"
+  }
+}
+
+/**
+ * One media folder on an Android external storage volume.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidFolderDto (
+  /** Stable folder identifier formatted as `volume:bucket_id` (ADR-A005). */
+  val folderIdentifier: String,
+  val volumeName: String,
+  val onRemovableVolume: Boolean,
+  /** Empty string for items stored directly in a storage volume root. */
+  val displayName: String,
+  /**
+   * Relative path as reported by MediaStore, with a trailing slash (empty
+   * for a storage volume root).
+   */
+  val relativePath: String,
+  val itemCount: Long,
+  val cover: AndroidCoverDto
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidFolderDto {
+      val folderIdentifier = pigeonVar_list[0] as String
+      val volumeName = pigeonVar_list[1] as String
+      val onRemovableVolume = pigeonVar_list[2] as Boolean
+      val displayName = pigeonVar_list[3] as String
+      val relativePath = pigeonVar_list[4] as String
+      val itemCount = pigeonVar_list[5] as Long
+      val cover = pigeonVar_list[6] as AndroidCoverDto
+      return AndroidFolderDto(folderIdentifier, volumeName, onRemovableVolume, displayName, relativePath, itemCount, cover)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      folderIdentifier,
+      volumeName,
+      onRemovableVolume,
+      displayName,
+      relativePath,
+      itemCount,
+      cover,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidFolderDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.folderIdentifier, other.folderIdentifier) && WaketokPlatformApisPigeonUtils.deepEquals(this.volumeName, other.volumeName) && WaketokPlatformApisPigeonUtils.deepEquals(this.onRemovableVolume, other.onRemovableVolume) && WaketokPlatformApisPigeonUtils.deepEquals(this.displayName, other.displayName) && WaketokPlatformApisPigeonUtils.deepEquals(this.relativePath, other.relativePath) && WaketokPlatformApisPigeonUtils.deepEquals(this.itemCount, other.itemCount) && WaketokPlatformApisPigeonUtils.deepEquals(this.cover, other.cover)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.folderIdentifier)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.volumeName)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.onRemovableVolume)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.displayName)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.relativePath)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.itemCount)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.cover)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidFolderDto(folderIdentifier=$folderIdentifier, volumeName=$volumeName, onRemovableVolume=$onRemovableVolume, displayName=$displayName, relativePath=$relativePath, itemCount=$itemCount, cover=$cover)"
+  }
+}
+
+/**
+ * Dart-supplied predicate for selecting extra videos in one exact folder.
+ *
+ * Kotlin applies this predicate mechanically and does not infer product
+ * categories from it.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidVideoMatchDto (
+  /**
+   * Exact folder relative path, matched ignoring case and leading/trailing
+   * slashes (subfolders do not match).
+   */
+  val relativePath: String,
+  /**
+   * Regular expression matched against the entire file display name,
+   * ignoring case (use explicit `[0-9]` and `^...$` for cross-engine parity).
+   */
+  val fileNamePattern: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidVideoMatchDto {
+      val relativePath = pigeonVar_list[0] as String
+      val fileNamePattern = pigeonVar_list[1] as String
+      return AndroidVideoMatchDto(relativePath, fileNamePattern)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      relativePath,
+      fileNamePattern,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidVideoMatchDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.relativePath, other.relativePath) && WaketokPlatformApisPigeonUtils.deepEquals(this.fileNamePattern, other.fileNamePattern)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.relativePath)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.fileNamePattern)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidVideoMatchDto(relativePath=$relativePath, fileNamePattern=$fileNamePattern)"
+  }
+}
+
+/**
+ * Snapshot of Android folders, library totals and optional matched-video
+ * summary returned by [AndroidFolderApi.listFolders].
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidFolderCatalogDto (
+  /**
+   * Opaque library-state token read before scanning contents; compare only
+   * for equality.
+   */
+  val libraryState: String,
+  val photoCount: Long,
+  val videoCount: Long,
+  /**
+   * Mounted external storage volumes included in this scan. Any removable
+   * volume lost mid-query is omitted.
+   */
+  val volumeNames: List<String>,
+  val folders: List<AndroidFolderDto>,
+  val newestVideo: AndroidCoverDto? = null,
+  val matchedVideoCount: Long,
+  val newestMatchedVideo: AndroidCoverDto? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidFolderCatalogDto {
+      val libraryState = pigeonVar_list[0] as String
+      val photoCount = pigeonVar_list[1] as Long
+      val videoCount = pigeonVar_list[2] as Long
+      val volumeNames = pigeonVar_list[3] as List<String>
+      val folders = pigeonVar_list[4] as List<AndroidFolderDto>
+      val newestVideo = pigeonVar_list[5] as AndroidCoverDto?
+      val matchedVideoCount = pigeonVar_list[6] as Long
+      val newestMatchedVideo = pigeonVar_list[7] as AndroidCoverDto?
+      return AndroidFolderCatalogDto(libraryState, photoCount, videoCount, volumeNames, folders, newestVideo, matchedVideoCount, newestMatchedVideo)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      libraryState,
+      photoCount,
+      videoCount,
+      volumeNames,
+      folders,
+      newestVideo,
+      matchedVideoCount,
+      newestMatchedVideo,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidFolderCatalogDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.libraryState, other.libraryState) && WaketokPlatformApisPigeonUtils.deepEquals(this.photoCount, other.photoCount) && WaketokPlatformApisPigeonUtils.deepEquals(this.videoCount, other.videoCount) && WaketokPlatformApisPigeonUtils.deepEquals(this.volumeNames, other.volumeNames) && WaketokPlatformApisPigeonUtils.deepEquals(this.folders, other.folders) && WaketokPlatformApisPigeonUtils.deepEquals(this.newestVideo, other.newestVideo) && WaketokPlatformApisPigeonUtils.deepEquals(this.matchedVideoCount, other.matchedVideoCount) && WaketokPlatformApisPigeonUtils.deepEquals(this.newestMatchedVideo, other.newestMatchedVideo)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.libraryState)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.photoCount)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.videoCount)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.volumeNames)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.folders)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.newestVideo)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.matchedVideoCount)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.newestMatchedVideo)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidFolderCatalogDto(libraryState=$libraryState, photoCount=$photoCount, videoCount=$videoCount, volumeNames=$volumeNames, folders=$folders, newestVideo=$newestVideo, matchedVideoCount=$matchedVideoCount, newestMatchedVideo=$newestMatchedVideo)"
+  }
+}
 private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -1480,6 +1734,26 @@ private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
           AndroidVideoSurfaceDto.fromList(it)
         }
       }
+      156.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidCoverDto.fromList(it)
+        }
+      }
+      157.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidFolderDto.fromList(it)
+        }
+      }
+      158.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidVideoMatchDto.fromList(it)
+        }
+      }
+      159.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidFolderCatalogDto.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -1591,6 +1865,22 @@ private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
       }
       is AndroidVideoSurfaceDto -> {
         stream.write(155)
+        writeValue(stream, value.toList())
+      }
+      is AndroidCoverDto -> {
+        stream.write(156)
+        writeValue(stream, value.toList())
+      }
+      is AndroidFolderDto -> {
+        stream.write(157)
+        writeValue(stream, value.toList())
+      }
+      is AndroidVideoMatchDto -> {
+        stream.write(158)
+        writeValue(stream, value.toList())
+      }
+      is AndroidFolderCatalogDto -> {
+        stream.write(159)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -3252,6 +3542,149 @@ class AndroidPlaybackFlutterApi(private val binaryMessenger: BinaryMessenger, pr
       } else {
         callback(Result.failure(WaketokPlatformApisPigeonUtils.createConnectionError(channelName)))
       } 
+    }
+  }
+}
+/**
+ * Android-only asynchronous folder-source host API (ADR-A002).
+ *
+ * iOS generates this protocol but does not implement or register it.
+ *
+ * Shared conventions for Kotlin implementations:
+ * - Every method runs off the UI thread and throws [ErrorCode.unauthorized]
+ *   when media permission is missing.
+ * - Real MediaStore query failures must throw; never convert them to empty
+ *   results (ADR-A005).
+ * - If a removable storage volume disappears mid-query, skip that volume,
+ *   return remaining results (omitting the lost volume from `volumeNames`),
+ *   and advance subsequent [libraryState] values so the next round reloads.
+ * - Future favourites support adds separate methods and reuses [requestCover]
+ *   rather than altering these methods.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface AndroidFolderApi {
+  /**
+   * Lists all non-empty folders and library totals across mounted volumes.
+   *
+   * Reads [libraryState] first, then scans contents so concurrent mutations
+   * are detected on the next round. Under partial access (Android 13+),
+   * returns real counts for visible items with empty [folders],
+   * `matchedVideoCount = 0`, and null video covers.
+   */
+  fun listFolders(videoMatch: AndroidVideoMatchDto?, callback: (Result<AndroidFolderCatalogDto>) -> Unit)
+  /**
+   * Resolves the deduplicated union of [folderIdentifiers] and any videos
+   * matching [videoMatch], ordered in the shared library order.
+   *
+   * [folderIdentifiers] may be empty when [videoMatch] is non-null. Returns
+   * an empty list (not an error) when zero items match; Dart decides whether
+   * empty means an empty system category or an unavailable folder. Under
+   * partial access (Android 13+), throws [ErrorCode.unauthorized].
+   */
+  fun resolveFolders(folderIdentifiers: List<String>, videoMatch: AndroidVideoMatchDto?, callback: (Result<List<String>>) -> Unit)
+  /**
+   * Returns thumbnail bytes for [assetIdentifier] at [targetSizePx], or null
+   * when unavailable (not an error).
+   */
+  fun requestCover(assetIdentifier: String, targetSizePx: Long, callback: (Result<ByteArray?>) -> Unit)
+  /**
+   * Returns an opaque token representing the current media library state.
+   *
+   * Compare only for equality; a changed token invalidates cached Android
+   * source snapshots before starting a new browse round.
+   */
+  fun libraryState(callback: (Result<String>) -> Unit)
+
+  companion object {
+    /** The codec used by AndroidFolderApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      WaketokPlatformApisPigeonCodec()
+    }
+    /** Sets up an instance of `AndroidFolderApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: AndroidFolderApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidFolderApi.listFolders$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val videoMatchArg = args[0] as AndroidVideoMatchDto?
+            api.listFolders(videoMatchArg) { result: Result<AndroidFolderCatalogDto> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidFolderApi.resolveFolders$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val folderIdentifiersArg = args[0] as List<String>
+            val videoMatchArg = args[1] as AndroidVideoMatchDto?
+            api.resolveFolders(folderIdentifiersArg, videoMatchArg) { result: Result<List<String>> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidFolderApi.requestCover$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val assetIdentifierArg = args[0] as String
+            val targetSizePxArg = args[1] as Long
+            api.requestCover(assetIdentifierArg, targetSizePxArg) { result: Result<ByteArray?> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidFolderApi.libraryState$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.libraryState{ result: Result<String> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
     }
   }
 }

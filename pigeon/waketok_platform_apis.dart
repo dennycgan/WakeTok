@@ -849,3 +849,144 @@ abstract class AndroidPlaybackFlutterApi {
 
   void onPlaybackStoppedBySystem(String assetIdentifier);
 }
+
+/// Cover candidate reported by Android folder queries.
+///
+/// [rank] is the zero-based position in the shared library order (ADR-A005:
+/// newest first, 0 = newest). Dart picks the candidate with the lowest rank
+/// without duplicating native tie-break sorting.
+class AndroidCoverDto {
+  AndroidCoverDto({
+    required this.assetIdentifier,
+    required this.rank,
+  });
+
+  String assetIdentifier;
+  int rank;
+}
+
+/// One media folder on an Android external storage volume.
+class AndroidFolderDto {
+  AndroidFolderDto({
+    required this.folderIdentifier,
+    required this.volumeName,
+    required this.onRemovableVolume,
+    required this.displayName,
+    required this.relativePath,
+    required this.itemCount,
+    required this.cover,
+  });
+
+  /// Stable folder identifier formatted as `volume:bucket_id` (ADR-A005).
+  String folderIdentifier;
+  String volumeName;
+  bool onRemovableVolume;
+
+  /// Empty string for items stored directly in a storage volume root.
+  String displayName;
+
+  /// Relative path as reported by MediaStore, with a trailing slash (empty
+  /// for a storage volume root).
+  String relativePath;
+  int itemCount;
+  AndroidCoverDto cover;
+}
+
+/// Dart-supplied predicate for selecting extra videos in one exact folder.
+///
+/// Kotlin applies this predicate mechanically and does not infer product
+/// categories from it.
+class AndroidVideoMatchDto {
+  AndroidVideoMatchDto({
+    required this.relativePath,
+    required this.fileNamePattern,
+  });
+
+  /// Exact folder relative path, matched ignoring case and leading/trailing
+  /// slashes (subfolders do not match).
+  String relativePath;
+
+  /// Regular expression matched against the entire file display name,
+  /// ignoring case (use explicit `[0-9]` and `^...$` for cross-engine parity).
+  String fileNamePattern;
+}
+
+/// Snapshot of Android folders, library totals and optional matched-video
+/// summary returned by [AndroidFolderApi.listFolders].
+class AndroidFolderCatalogDto {
+  AndroidFolderCatalogDto({
+    required this.libraryState,
+    required this.photoCount,
+    required this.videoCount,
+    required this.volumeNames,
+    required this.folders,
+    this.newestVideo,
+    required this.matchedVideoCount,
+    this.newestMatchedVideo,
+  });
+
+  /// Opaque library-state token read before scanning contents; compare only
+  /// for equality.
+  String libraryState;
+  int photoCount;
+  int videoCount;
+
+  /// Mounted external storage volumes included in this scan. Any removable
+  /// volume lost mid-query is omitted.
+  List<String> volumeNames;
+  List<AndroidFolderDto> folders;
+  AndroidCoverDto? newestVideo;
+  int matchedVideoCount;
+  AndroidCoverDto? newestMatchedVideo;
+}
+
+/// Android-only asynchronous folder-source host API (ADR-A002).
+///
+/// iOS generates this protocol but does not implement or register it.
+///
+/// Shared conventions for Kotlin implementations:
+/// - Every method runs off the UI thread and throws [ErrorCode.unauthorized]
+///   when media permission is missing.
+/// - Real MediaStore query failures must throw; never convert them to empty
+///   results (ADR-A005).
+/// - If a removable storage volume disappears mid-query, skip that volume,
+///   return remaining results (omitting the lost volume from `volumeNames`),
+///   and advance subsequent [libraryState] values so the next round reloads.
+/// - Future favourites support adds separate methods and reuses [requestCover]
+///   rather than altering these methods.
+@HostApi()
+abstract class AndroidFolderApi {
+  /// Lists all non-empty folders and library totals across mounted volumes.
+  ///
+  /// Reads [libraryState] first, then scans contents so concurrent mutations
+  /// are detected on the next round. Under partial access (Android 13+),
+  /// returns real counts for visible items with empty [folders],
+  /// `matchedVideoCount = 0`, and null video covers.
+  @async
+  AndroidFolderCatalogDto listFolders(AndroidVideoMatchDto? videoMatch);
+
+  /// Resolves the deduplicated union of [folderIdentifiers] and any videos
+  /// matching [videoMatch], ordered in the shared library order.
+  ///
+  /// [folderIdentifiers] may be empty when [videoMatch] is non-null. Returns
+  /// an empty list (not an error) when zero items match; Dart decides whether
+  /// empty means an empty system category or an unavailable folder. Under
+  /// partial access (Android 13+), throws [ErrorCode.unauthorized].
+  @async
+  List<String> resolveFolders(
+    List<String> folderIdentifiers,
+    AndroidVideoMatchDto? videoMatch,
+  );
+
+  /// Returns thumbnail bytes for [assetIdentifier] at [targetSizePx], or null
+  /// when unavailable (not an error).
+  @async
+  Uint8List? requestCover(String assetIdentifier, int targetSizePx);
+
+  /// Returns an opaque token representing the current media library state.
+  ///
+  /// Compare only for equality; a changed token invalidates cached Android
+  /// source snapshots before starting a new browse round.
+  @async
+  String libraryState();
+}
