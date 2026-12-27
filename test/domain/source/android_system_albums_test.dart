@@ -49,42 +49,6 @@ AndroidFolderCatalog _catalog({
 }
 
 void main() {
-  group('Camera folder rule', () {
-    test('matches Camera and valid DCF folders ignoring case', () {
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/Camera/'), isTrue);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('dcim/camera/'), isTrue);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/CAMERA/'), isTrue);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/100MEDIA/'), isTrue);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('dcim/999_ab12/'), isTrue);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/205ABCDE/'), isTrue);
-    });
-
-    test('rejects invalid DCF numbers, lengths, characters, depth, and roots', () {
-      // 099 is below 100
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/099MEDIA/'), isFalse);
-      // Four-digit prefix before 5 free chars (9 chars total)
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/1000MEDIA/'), isFalse);
-      // Four free characters after 3 digits
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/100MEDI/'), isFalse);
-      // Six free characters after 3 digits
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/100MEDIAS/'), isFalse);
-      // Hyphen inside DCF name
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/100ME-DI/'), isFalse);
-      // Deeper nesting under DCIM
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/Camera/Sub/'), isFalse);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/100MEDIA/Burst/'), isFalse);
-      // Not under DCIM
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('Pictures/Camera/'), isFalse);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('Movies/100MEDIA/'), isFalse);
-      // Starts with DCIM but is not DCIM
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM_backup/Camera/'), isFalse);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM2/100MEDIA/'), isFalse);
-      // Top-level DCIM or volume root
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder('DCIM/'), isFalse);
-      expect(AndroidSmartAlbumCatalog.matchesCameraFolder(''), isFalse);
-    });
-  });
-
   group('Screenshots folder rule', () {
     test('matches singular, plural, and prefixed/suffixed leaf names', () {
       expect(
@@ -257,26 +221,28 @@ void main() {
     });
 
     test('picks lowest rank across multiple matched folders (internal and SD)', () {
-      final spec = AndroidSmartAlbumCatalog.byId(AndroidSystemAlbumIds.camera)!;
+      final spec = AndroidSmartAlbumCatalog.byId(
+        AndroidSystemAlbumIds.screenshots,
+      )!;
       final catalog = _catalog(
         folders: <AndroidFolder>[
           _folder(
             id: 'external_primary:1',
-            relativePath: 'DCIM/Camera/',
-            displayName: 'Camera',
+            relativePath: 'Pictures/Screenshots/',
+            displayName: 'Screenshots',
             itemCount: 10,
             rank: 4,
-            coverId: 'external_primary:cam_old',
+            coverId: 'external_primary:shot_old',
           ),
           _folder(
             id: 'sd_vol:2',
             volumeName: 'sd_vol',
             onRemovableVolume: true,
-            relativePath: 'DCIM/100MEDIA/',
-            displayName: '100MEDIA',
+            relativePath: 'DCIM/Screenshots/',
+            displayName: 'Screenshots',
             itemCount: 5,
             rank: 1,
-            coverId: 'sd_vol:cam_newest',
+            coverId: 'sd_vol:shot_newest',
           ),
         ],
       );
@@ -289,28 +255,27 @@ void main() {
       );
       expect(
         match.cover,
-        const AndroidCover(assetIdentifier: 'sd_vol:cam_newest', rank: 1),
+        const AndroidCover(assetIdentifier: 'sd_vol:shot_newest', rank: 1),
       );
     });
   });
 
   group('SmartAlbumCatalog implementations', () {
-    test('Android catalog order and disabled Favourites slot', () {
+    test('Android catalog order excludes Camera and keeps disabled Favourites slot', () {
       const catalog = AndroidSmartAlbumCatalog();
 
       expect(
         AndroidSmartAlbumCatalog.entries.map((e) => e.id).toList(),
         <String>[
           'favourites',
-          'camera',
           'screenshots',
           'videos',
           'screenRecordings',
         ],
       );
-      expect(androidCameraSmartAlbumSubtype, lessThan(0));
+      expect(AndroidSmartAlbumCatalog.byId('camera'), isNull);
       expect(catalog.isAllowedSubtype(SmartAlbumBoundary.favorites), isFalse);
-      expect(catalog.isAllowedSubtype(androidCameraSmartAlbumSubtype), isTrue);
+      expect(catalog.isAllowedSubtype(-1), isFalse);
       expect(catalog.isAllowedSubtype(211), isTrue);
       expect(catalog.isAllowedSubtype(202), isTrue);
       expect(catalog.isAllowedSubtype(220), isTrue);
@@ -320,14 +285,12 @@ void main() {
         220,
         202,
         211,
-        androidCameraSmartAlbumSubtype,
         SmartAlbumBoundary.favorites,
       ];
       expect(
         catalog.sortForDisplay(unsorted, subtypeOf: (s) => s),
         <int>[
           SmartAlbumBoundary.favorites,
-          androidCameraSmartAlbumSubtype,
           211,
           202,
           220,
@@ -348,7 +311,7 @@ void main() {
         ...SmartAlbumBoundary.whitelist,
         ...SmartAlbumBoundary.explicitExcludes,
         ...SmartAlbumBoundary.hostBruteRawValues,
-        androidCameraSmartAlbumSubtype,
+        -1,
         -99,
         9999,
       };

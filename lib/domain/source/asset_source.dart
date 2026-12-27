@@ -16,7 +16,7 @@ import 'package:waketok/domain/source/asset_source_unavailable_reason.dart';
 /// when [kind] is [AssetSourceKind.smartAlbum]; otherwise null. Build catalog
 /// labels use ARB keyed by subtype (not [displayName]).
 ///
-/// Cap A4: [parentPathLabel], [isVolumeRoot], [onRemovableVolume], and
+/// Cap A4: [parentFolderName], [isVolumeRoot], [onRemovableVolume], and
 /// [unavailableReason] carry structured Android folder metadata for UI
 /// formatting. iOS never sets these fields and keeps their defaults.
 class AssetSource {
@@ -28,7 +28,7 @@ class AssetSource {
     required this.availability,
     required this.canAddContent,
     this.collectionSubtype,
-    this.parentPathLabel,
+    this.parentFolderName,
     this.isVolumeRoot = false,
     this.onRemovableVolume = false,
     this.unavailableReason,
@@ -53,9 +53,10 @@ class AssetSource {
   /// Cap 21.4b smart albums only — `PHAssetCollectionSubtype.rawValue`.
   final int? collectionSubtype;
 
-  /// Disambiguating parent path for duplicate Android folder names; null when
-  /// unneeded or on iOS.
-  final String? parentPathLabel;
+  /// Immediate parent folder name (preserving original case) for nested
+  /// Android folders; null for top-level folders, volume roots, system albums,
+  /// and all iOS sources.
+  final String? parentFolderName;
 
   /// True for items stored directly in an Android storage volume root; always
   /// false on iOS.
