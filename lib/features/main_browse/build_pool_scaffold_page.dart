@@ -329,7 +329,8 @@ class _CatalogPane extends ConsumerWidget {
     final albums = <AssetSource>[
       for (final source in sources)
         if (source.kind == AssetSourceKind.album &&
-            source.availability != AssetSourceAvailability.unavailable)
+            source.availability != AssetSourceAvailability.unavailable &&
+            !source.shownAsSystemAlbum)
           source,
     ];
     final smartAsync = ref.watch(buildPoolSmartCatalogProvider);

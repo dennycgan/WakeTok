@@ -152,6 +152,23 @@ class AndroidAssetSourceRepository
 
     final sortedFolders = List<AndroidFolder>.from(catalog.folders)
       ..sort(_compareFolders);
+    final foldersById = <String, AndroidFolder>{
+      for (final folder in sortedFolders) folder.folderIdentifier: folder,
+    };
+    final systemMatches = <AndroidSystemAlbumMatch>[
+      for (final spec in AndroidSmartAlbumCatalog.enabledEntries)
+        AndroidSmartAlbumCatalog.evaluate(spec, catalog),
+    ];
+    final hiddenFolderIds = <String>{};
+    for (final match in systemMatches) {
+      if (match.hasContent && match.folderIdentifiers.length == 1) {
+        final folderId = match.folderIdentifiers.single;
+        final folder = foldersById[folderId];
+        if (folder != null && match.itemCount == folder.itemCount) {
+          hiddenFolderIds.add(folderId);
+        }
+      }
+    }
 
     final liveFolderIds = <String>{};
     final liveSources = <AssetSource>[];
@@ -172,6 +189,7 @@ class AndroidAssetSourceRepository
           parentFolderName: _parentFolderName(folder),
           isVolumeRoot: isRoot,
           onRemovableVolume: folder.onRemovableVolume,
+          shownAsSystemAlbum: hiddenFolderIds.contains(id),
         ),
       );
     }
@@ -203,8 +221,7 @@ class AndroidAssetSourceRepository
     ];
 
     final systemSources = <AssetSource>[
-      for (final spec in AndroidSmartAlbumCatalog.enabledEntries)
-        _systemAlbumSource(spec, catalog),
+      for (final match in systemMatches) _systemAlbumSource(match),
     ];
 
     return <AssetSource>[
@@ -215,11 +232,8 @@ class AndroidAssetSourceRepository
     ];
   }
 
-  AssetSource _systemAlbumSource(
-    AndroidSystemAlbumSpec spec,
-    AndroidFolderCatalog catalog,
-  ) {
-    final match = AndroidSmartAlbumCatalog.evaluate(spec, catalog);
+  AssetSource _systemAlbumSource(AndroidSystemAlbumMatch match) {
+    final spec = match.spec;
     return AssetSource(
       kind: AssetSourceKind.smartAlbum,
       id: spec.id,

@@ -38,6 +38,7 @@ AssetSource _androidFolder({
   bool onRemovableVolume = false,
   AssetSourceAvailability availability = AssetSourceAvailability.available,
   AssetSourceUnavailableReason? unavailableReason,
+  bool shownAsSystemAlbum = false,
 }) {
   return AssetSource(
     kind: AssetSourceKind.album,
@@ -50,6 +51,7 @@ AssetSource _androidFolder({
     isVolumeRoot: isVolumeRoot,
     onRemovableVolume: onRemovableVolume,
     unavailableReason: unavailableReason,
+    shownAsSystemAlbum: shownAsSystemAlbum,
   );
 }
 
@@ -634,6 +636,259 @@ void main() {
 
         expect(listCalls, greaterThan(callsBeforePeek));
         expect(find.text('Movies (SD card not available)'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Build catalog omits shownAsSystemAlbum folder from My Albums, selects System Album once in Selected, and keeps hidden folder named in Saved Pool peek',
+      (tester) async {
+        final hiddenShots = _androidFolder(
+          id: 'p:shots',
+          displayName: 'Screenshots',
+          parentFolderName: 'Pictures',
+          shownAsSystemAlbum: true,
+        );
+        final hiddenRecs = _androidFolder(
+          id: 'p:recs',
+          displayName: 'Screen Recordings',
+          parentFolderName: 'Movies',
+          shownAsSystemAlbum: true,
+        );
+        final cameraFolder = _androidFolder(
+          id: 'p:cam',
+          displayName: 'Camera',
+          parentFolderName: 'DCIM',
+        );
+        final fake = FakeAssetSourceRepository(
+          allIds: const ['a1'],
+          photosIds: const ['p1'],
+          videosIds: const ['v1'],
+          extraSources: [
+            hiddenShots,
+            hiddenRecs,
+            cameraFolder,
+            _smart(AndroidSystemAlbumIds.screenshots, 211),
+            _smart(AndroidSystemAlbumIds.videos, 202),
+            _smart(AndroidSystemAlbumIds.screenRecordings, 220),
+          ],
+          smartAlbumsWithContentIds: const {
+            AndroidSystemAlbumIds.screenshots,
+            AndroidSystemAlbumIds.videos,
+            AndroidSystemAlbumIds.screenRecordings,
+          },
+        );
+
+        // Saved Pool referencing the hidden folder still displays its normal
+        // label, not "Not found".
+        expect(
+          compositionPeekLine(
+            l10n: en,
+            access: PhotosAccess.full,
+            reference: const SourceReference(
+              kind: AssetSourceKind.album,
+              id: 'p:shots',
+            ),
+            catalog: [hiddenShots, hiddenRecs, cameraFolder],
+            usesFolderSources: true,
+          ),
+          'Screenshots / Pictures',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              photosAuthorizationRepositoryProvider.overrideWithValue(
+                ControllablePhotosAuthorizationRepository(PhotosAccess.full),
+              ),
+              assetSourceRepositoryProvider.overrideWithValue(fake),
+              albumCoverRepositoryProvider.overrideWithValue(
+                FakeAlbumCoverRepository(),
+              ),
+              savedPoolRepositoryProvider.overrideWithValue(
+                FakeSavedPoolRepository(),
+              ),
+              platformCapabilitiesProvider.overrideWithValue(
+                PlatformCapabilities.android,
+              ),
+              smartAlbumCatalogProvider.overrideWithValue(
+                const AndroidSmartAlbumCatalog(),
+              ),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: waketokTheme(Brightness.dark),
+              home: const BuildPoolScaffoldPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Hidden folders are omitted from My Albums; non-hidden folder remains.
+        expect(
+          find.byKey(const Key('mainBrowseBuildPoolCatalog_album_p:shots')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('mainBrowseBuildPoolCatalog_album_p:recs')),
+          findsNothing,
+        );
+        expect(find.text('Screenshots / Pictures'), findsNothing);
+        expect(find.text('Screen Recordings / Movies'), findsNothing);
+        expect(find.text('Camera / DCIM'), findsOneWidget);
+
+        // System Album Screenshots is present and selectable; Selected shows one entry.
+        final shotSmartTile = find.byKey(
+          const Key('mainBrowseBuildPoolCatalog_smartAlbum_screenshots'),
+        );
+        expect(shotSmartTile, findsOneWidget);
+        await tester.tap(shotSmartTile);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(
+            const Key('mainBrowseBuildPoolSelected_smartAlbum_screenshots_0'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(BuildPoolScaffoldPage.selectedListKey),
+            matching: find.byType(ListTile),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Build catalog keeps both internal and SD Screenshots folders visible when shownAsSystemAlbum is false',
+      (tester) async {
+        final androidFake = FakeAssetSourceRepository(
+          allIds: const ['a1'],
+          photosIds: const ['p1'],
+          videosIds: const ['v1'],
+          extraSources: [
+            _androidFolder(
+              id: 'p:shots',
+              displayName: 'Screenshots',
+              parentFolderName: 'Pictures',
+            ),
+            _androidFolder(
+              id: 'sd:shots',
+              displayName: 'Screenshots',
+              parentFolderName: 'Pictures',
+              onRemovableVolume: true,
+            ),
+            _smart(AndroidSystemAlbumIds.screenshots, 211),
+          ],
+          smartAlbumsWithContentIds: const {AndroidSystemAlbumIds.screenshots},
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              photosAuthorizationRepositoryProvider.overrideWithValue(
+                ControllablePhotosAuthorizationRepository(PhotosAccess.full),
+              ),
+              assetSourceRepositoryProvider.overrideWithValue(androidFake),
+              albumCoverRepositoryProvider.overrideWithValue(
+                FakeAlbumCoverRepository(),
+              ),
+              savedPoolRepositoryProvider.overrideWithValue(
+                FakeSavedPoolRepository(),
+              ),
+              platformCapabilitiesProvider.overrideWithValue(
+                PlatformCapabilities.android,
+              ),
+              smartAlbumCatalogProvider.overrideWithValue(
+                const AndroidSmartAlbumCatalog(),
+              ),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: waketokTheme(Brightness.dark),
+              home: const BuildPoolScaffoldPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Screenshots / Pictures'), findsOneWidget);
+        expect(find.text('Screenshots / Pictures - SD card'), findsOneWidget);
+        expect(
+          find.byKey(
+            const Key('mainBrowseBuildPoolCatalog_smartAlbum_screenshots'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Build catalog leaves iOS album and smart album lists unchanged',
+      (tester) async {
+        final iosFake = FakeAssetSourceRepository(
+          allIds: const ['a1'],
+          photosIds: const ['p1'],
+          videosIds: const ['v1'],
+          extraSources: const [
+            AssetSource(
+              kind: AssetSourceKind.album,
+              id: 'ios-album-shots',
+              displayName: 'Screenshots',
+              estimatedCount: 4,
+              availability: AssetSourceAvailability.available,
+              canAddContent: true,
+            ),
+            AssetSource(
+              kind: AssetSourceKind.smartAlbum,
+              id: 'ios-smart-shots',
+              displayName: '',
+              estimatedCount: 4,
+              availability: AssetSourceAvailability.available,
+              canAddContent: false,
+              collectionSubtype: 211,
+            ),
+          ],
+          smartAlbumsWithContentIds: const {'ios-smart-shots'},
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              photosAuthorizationRepositoryProvider.overrideWithValue(
+                ControllablePhotosAuthorizationRepository(PhotosAccess.full),
+              ),
+              assetSourceRepositoryProvider.overrideWithValue(iosFake),
+              albumCoverRepositoryProvider.overrideWithValue(
+                FakeAlbumCoverRepository(),
+              ),
+              savedPoolRepositoryProvider.overrideWithValue(
+                FakeSavedPoolRepository(),
+              ),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: waketokTheme(Brightness.dark),
+              home: const BuildPoolScaffoldPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(
+            const Key('mainBrowseBuildPoolCatalog_album_ios-album-shots'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(
+            const Key('mainBrowseBuildPoolCatalog_smartAlbum_ios-smart-shots'),
+          ),
+          findsOneWidget,
+        );
       },
     );
   });
