@@ -152,23 +152,13 @@ class AndroidAssetSourceRepository
 
     final sortedFolders = List<AndroidFolder>.from(catalog.folders)
       ..sort(_compareFolders);
-    final foldersById = <String, AndroidFolder>{
-      for (final folder in sortedFolders) folder.folderIdentifier: folder,
-    };
     final systemMatches = <AndroidSystemAlbumMatch>[
       for (final spec in AndroidSmartAlbumCatalog.enabledEntries)
         AndroidSmartAlbumCatalog.evaluate(spec, catalog),
     ];
-    final hiddenFolderIds = <String>{};
-    for (final match in systemMatches) {
-      if (match.hasContent && match.folderIdentifiers.length == 1) {
-        final folderId = match.folderIdentifiers.single;
-        final folder = foldersById[folderId];
-        if (folder != null && match.itemCount == folder.itemCount) {
-          hiddenFolderIds.add(folderId);
-        }
-      }
-    }
+    final hiddenFolderIds = <String>{
+      for (final match in systemMatches) ...match.folderIdentifiers,
+    };
 
     final liveFolderIds = <String>{};
     final liveSources = <AssetSource>[];

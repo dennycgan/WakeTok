@@ -918,10 +918,10 @@ void main() {
       );
 
       test(
-        'keeps two Screenshot folders (internal + internal and internal + SD card) visible',
+        'hides all matched Screenshot folders across internal and SD volumes while keeping user-named archives visible',
         () async {
           var catalog = _sampleCatalog(
-            libraryState: 'two-internal',
+            libraryState: 'two-internal-and-archives',
             folders: [
               _folder(
                 id: 'primary:s1',
@@ -933,6 +933,18 @@ void main() {
                 id: 'primary:s2',
                 name: 'Screenshots',
                 relativePath: 'DCIM/Screenshots/',
+                itemCount: 2,
+              ),
+              _folder(
+                id: 'primary:old',
+                name: 'Old Phone Screenshots',
+                relativePath: 'Pictures/Old Phone Screenshots/',
+                itemCount: 4,
+              ),
+              _folder(
+                id: 'primary:cjk',
+                name: '\u622A\u56FE Screenshots',
+                relativePath: 'Pictures/\u622A\u56FE Screenshots/',
                 itemCount: 2,
               ),
             ],
@@ -948,15 +960,33 @@ void main() {
             savedPoolRepository: _FakeSavedPoolRepository(),
           );
 
-          final internalPair = await repo.listAssetSources();
+          final internalSources = await repo.listAssetSources();
           expect(
-            internalPair
-                .where((s) => s.kind == AssetSourceKind.album)
-                .every((s) => !s.shownAsSystemAlbum),
+            internalSources.firstWhere((s) => s.id == 'primary:s1').shownAsSystemAlbum,
             isTrue,
           );
+          expect(
+            internalSources.firstWhere((s) => s.id == 'primary:s2').shownAsSystemAlbum,
+            isTrue,
+          );
+          expect(
+            internalSources.firstWhere((s) => s.id == 'primary:old').shownAsSystemAlbum,
+            isFalse,
+          );
+          expect(
+            internalSources.firstWhere((s) => s.id == 'primary:cjk').shownAsSystemAlbum,
+            isFalse,
+          );
+          final internalSmart = internalSources.firstWhere(
+            (s) =>
+                s.kind == AssetSourceKind.smartAlbum &&
+                s.id == AndroidSystemAlbumIds.screenshots,
+          );
+          // Only the two standard Screenshot folders (3 + 2 = 5) are included.
+          expect(internalSmart.estimatedCount, 5);
 
-          // Internal + SD card screenshot folders: both stay visible.
+          // Internal + SD card standard Screenshot folders: both are hidden and
+          // combined in System Albums -> Screenshots.
           catalog = _sampleCatalog(
             libraryState: 'internal-and-sd',
             folders: [
@@ -980,16 +1010,24 @@ void main() {
           );
           final crossVolume = await repo.listAssetSources();
           expect(
-            crossVolume
-                .where((s) => s.kind == AssetSourceKind.album)
-                .every((s) => !s.shownAsSystemAlbum),
+            crossVolume.firstWhere((s) => s.id == 'primary:s1').shownAsSystemAlbum,
             isTrue,
           );
+          expect(
+            crossVolume.firstWhere((s) => s.id == 'sd-1:s2').shownAsSystemAlbum,
+            isTrue,
+          );
+          final crossSmart = crossVolume.firstWhere(
+            (s) =>
+                s.kind == AssetSourceKind.smartAlbum &&
+                s.id == AndroidSystemAlbumIds.screenshots,
+          );
+          expect(crossSmart.estimatedCount, 5);
         },
       );
 
       test(
-        'marks a single Screen Recordings folder true only when Movies has no matched recordings',
+        'hides matched Screen Recordings folder even when Movies has matched recordings while keeping Movies visible',
         () async {
           var catalog = _sampleCatalog(
             libraryState: 'rec-only',
@@ -1019,8 +1057,9 @@ void main() {
           );
           expect(hiddenRec.shownAsSystemAlbum, isTrue);
 
-          // Once Movies/ also contains matching native recordings, the folder
-          // no longer equals the system album and is shown again.
+          // When Movies/ also has matching native recordings, the Screen
+          // Recordings folder stays hidden (shownAsSystemAlbum = true) while
+          // Movies itself stays visible (shownAsSystemAlbum = false).
           catalog = _sampleCatalog(
             libraryState: 'rec-plus-movies',
             folders: [
@@ -1040,14 +1079,85 @@ void main() {
             matchedVideoCount: 2,
           );
           final withMoviesMatch = await repo.listAssetSources();
-          final shownRec = withMoviesMatch.firstWhere(
+          final stillHiddenRec = withMoviesMatch.firstWhere(
             (s) => s.kind == AssetSourceKind.album && s.id == 'primary:rec',
           );
           final moviesFolder = withMoviesMatch.firstWhere(
             (s) => s.kind == AssetSourceKind.album && s.id == 'primary:movies',
           );
-          expect(shownRec.shownAsSystemAlbum, isFalse);
+          expect(stillHiddenRec.shownAsSystemAlbum, isTrue);
           expect(moviesFolder.shownAsSystemAlbum, isFalse);
+          final recordings = withMoviesMatch.singleWhere(
+            (s) => s.id == AndroidSystemAlbumIds.screenRecordings,
+          );
+          expect(recordings.estimatedCount, 6);
+        },
+      );
+
+      test(
+        'keeps a saved recording folder usable and its Download namesake separate',
+        () async {
+          const savedFolder = SourceReference(
+            kind: AssetSourceKind.album,
+            id: 'primary:rec',
+          );
+          final savedPools = _FakeSavedPoolRepository()
+            ..pools = [
+              SavedPoolRecord(
+                id: 'saved',
+                displayName: 'Clips',
+                orderedSourceReferences: const [savedFolder],
+                createdAt: DateTime.utc(2026),
+                updatedAt: DateTime.utc(2026),
+              ),
+            ];
+          final folders = _FakeAndroidFolderRepository();
+          folders.catalogBuilder = () => _sampleCatalog(
+            photoCount: 0,
+            videoCount: 2,
+            folders: [
+              _folder(
+                id: savedFolder.id,
+                name: 'ScreenRecord',
+                relativePath: 'Pictures/ScreenRecord/',
+                itemCount: 1,
+              ),
+              _folder(
+                id: 'primary:download',
+                name: 'ScreenRecord',
+                relativePath: 'Download/ScreenRecord/',
+                itemCount: 1,
+              ),
+            ],
+            matchedVideoCount: 0,
+            newestMatchedVideo: null,
+          );
+          folders.onResolveFolders = (ids, {videoMatch}) async =>
+              ids.single == savedFolder.id ? ['clip'] : ['download'];
+          final repo = AndroidAssetSourceRepository(
+            builtInRepository: FakeAssetSourceRepository(),
+            folderRepository: folders,
+            rememberedNamesStore: _FakeRememberedSourceNamesStore(),
+            savedPoolRepository: savedPools,
+          );
+          final sources = await repo.listAssetSources();
+          final ref = (await savedPools.loadAll()).single.orderedSourceReferences.single;
+          final saved = sources.singleWhere((s) => s.id == ref.id);
+          expect(saved.shownAsSystemAlbum, isTrue);
+          expect(saved.availability, AssetSourceAvailability.available);
+          expect(saved.displayName, 'ScreenRecord');
+          expect(saved.parentFolderName, 'Pictures');
+          expect((await repo.resolve(ref)).assetIdentifiers, ['clip']);
+          final download = sources.singleWhere((s) => s.id == 'primary:download');
+          expect(download.shownAsSystemAlbum, isFalse);
+          expect(download.availability, AssetSourceAvailability.available);
+          await repo.resolve(
+            const SourceReference(
+              kind: AssetSourceKind.smartAlbum,
+              id: AndroidSystemAlbumIds.screenRecordings,
+            ),
+          );
+          expect(folders.lastResolvedFolderIds, [savedFolder.id]);
         },
       );
 
@@ -1091,7 +1201,7 @@ void main() {
       );
 
       test(
-        'updates shownAsSystemAlbum as Screenshots folders transition 1 -> 2 -> 1',
+        'keeps standard folders hidden as Screenshots changes from 1 to 2 to 1',
         () async {
           final shotA = _folder(
             id: 'primary:shot-a',
@@ -1105,9 +1215,17 @@ void main() {
             relativePath: 'DCIM/Screenshots/',
             itemCount: 1,
           );
+          final otherFolders = [
+            for (final (id, path) in const [
+              ('primary:download', 'Download/Screenshots/'),
+              ('primary:nested', 'Pictures/Trips/Screenshots/'),
+              ('primary:top', 'Screenshots/'),
+            ])
+              _folder(id: id, name: 'Screenshots', relativePath: path),
+          ];
           var catalog = _sampleCatalog(
             libraryState: 'state-1',
-            folders: [shotA],
+            folders: [shotA, ...otherFolders],
             matchedVideoCount: 0,
             newestMatchedVideo: null,
           );
@@ -1120,39 +1238,46 @@ void main() {
             savedPoolRepository: _FakeSavedPoolRepository(),
           );
 
-          final s1 = await repo.listAssetSources();
-          expect(
-            s1.firstWhere((s) => s.id == 'primary:shot-a').shownAsSystemAlbum,
-            isTrue,
-          );
+          Future<void> checkFolders(List<AndroidFolder> expected) async {
+            final sources = await repo.listAssetSources();
+            expect(
+              sources.where((s) => s.shownAsSystemAlbum).map((s) => s.id),
+              unorderedEquals(expected.map((f) => f.folderIdentifier)),
+            );
+            for (final folder in otherFolders) {
+              final source = sources.singleWhere(
+                (s) => s.id == folder.folderIdentifier,
+              );
+              expect(source.kind, AssetSourceKind.album);
+              expect(source.availability, AssetSourceAvailability.available);
+            }
+            await repo.resolve(
+              const SourceReference(
+                kind: AssetSourceKind.smartAlbum,
+                id: AndroidSystemAlbumIds.screenshots,
+              ),
+            );
+            expect(
+              folders.lastResolvedFolderIds,
+              expected.map((f) => f.folderIdentifier),
+            );
+          }
 
+          await checkFolders([shotA]);
           catalog = _sampleCatalog(
             libraryState: 'state-2',
-            folders: [shotA, shotB],
+            folders: [shotA, shotB, ...otherFolders],
             matchedVideoCount: 0,
             newestMatchedVideo: null,
           );
-          final s2 = await repo.listAssetSources();
-          expect(
-            s2.firstWhere((s) => s.id == 'primary:shot-a').shownAsSystemAlbum,
-            isFalse,
-          );
-          expect(
-            s2.firstWhere((s) => s.id == 'primary:shot-b').shownAsSystemAlbum,
-            isFalse,
-          );
-
+          await checkFolders([shotA, shotB]);
           catalog = _sampleCatalog(
             libraryState: 'state-3',
-            folders: [shotA],
+            folders: [shotA, ...otherFolders],
             matchedVideoCount: 0,
             newestMatchedVideo: null,
           );
-          final s3 = await repo.listAssetSources();
-          expect(
-            s3.firstWhere((s) => s.id == 'primary:shot-a').shownAsSystemAlbum,
-            isTrue,
-          );
+          await checkFolders([shotA]);
         },
       );
     });

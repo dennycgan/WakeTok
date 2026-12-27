@@ -762,7 +762,7 @@ void main() {
     );
 
     testWidgets(
-      'Build catalog keeps both internal and SD Screenshots folders visible when shownAsSystemAlbum is false',
+      'Build hides both system folders but keeps an archive and a Download namesake',
       (tester) async {
         final androidFake = FakeAssetSourceRepository(
           allIds: const ['a1'],
@@ -773,12 +773,24 @@ void main() {
               id: 'p:shots',
               displayName: 'Screenshots',
               parentFolderName: 'Pictures',
+              shownAsSystemAlbum: true,
             ),
             _androidFolder(
               id: 'sd:shots',
               displayName: 'Screenshots',
               parentFolderName: 'Pictures',
               onRemovableVolume: true,
+              shownAsSystemAlbum: true,
+            ),
+            _androidFolder(
+              id: 'p:archive',
+              displayName: 'Old Phone Screenshots',
+              parentFolderName: 'Pictures',
+            ),
+            _androidFolder(
+              id: 'p:download',
+              displayName: 'Screenshots',
+              parentFolderName: 'Download',
             ),
             _smart(AndroidSystemAlbumIds.screenshots, 211),
           ],
@@ -814,8 +826,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Screenshots / Pictures'), findsOneWidget);
-        expect(find.text('Screenshots / Pictures - SD card'), findsOneWidget);
+        expect(find.text('Screenshots / Pictures'), findsNothing);
+        expect(find.text('Screenshots / Pictures - SD card'), findsNothing);
+        expect(find.text('Old Phone Screenshots / Pictures'), findsOneWidget);
+        expect(find.text('Screenshots / Download'), findsOneWidget);
         expect(
           find.byKey(
             const Key('mainBrowseBuildPoolCatalog_smartAlbum_screenshots'),
