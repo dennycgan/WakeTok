@@ -37,10 +37,10 @@
   that the phone's own gallery could play also played in WakeTok. ADR-A008.
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
-  1458 at `19e0133`, 1479 at `e03f26e`, 1502 at `ac97030` and 1524 at
-  `b586321`, 0 failed.
+  1458 at `19e0133`, 1479 at `e03f26e`, 1502 at `ac97030`, 1524 at `b586321`
+  and 1518 at `97ae630`, 0 failed.
   Android unit tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at
-  `30771cf` and 158 at `7d3762b`, including 50 guards.
+  `30771cf`, 158 at `7d3762b` and 184 at `e0a6fb8`, including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -85,25 +85,31 @@ update of this file.
       library has changed. Two small corrections also apply to iOS: the
       temporary pool refreshes its source list when opened, and an old query
       no longer refills a cleared cache. Mac check is in A4.3.
-- [ ] A4.2 Folders in Kotlin. Folder list, folder contents, covers, library
-      state, and queries that survive an SD card being removed. Phone check on
-      Device-A and Device-B.
-- [ ] A4.3 Close-out. One Mac check of A4.1a and A4.1b, ADR-A009,
+- [x] A4.2 Folders in Kotlin — work `e0a6fb8`. Folder list, folder contents,
+      covers, library state, and queries that survive an SD card being removed.
+      Checked on Device-A and Device-B. Removing the card and renaming a folder
+      were not checked on a phone (owner's decision); unit tests cover them.
+- [x] A4.2b Folder names and system albums (shared) — work `97ae630`, pull
+      request #13. After the phone check, Camera is no longer a system album
+      and a folder shows its parent. No change on iOS. Mac check is in A4.3.
+- [ ] A4.3 Close-out. One Mac check of A4.1a, A4.1b and A4.2b, ADR-A009,
       PHASE_HISTORY and this file.
 
 ## Now working on
 - Goal: Cap A4, folder sources, Build a Pool and Saved pools.
 - Done: Cap A0 to Cap A3 (PHASE_HISTORY).
-- Next step: A4.2, Kotlin only, on `android`. Until it is done, Create shows a
-  load error on Android, so no build is installed on a phone.
-- Decided for Cap A4 (ADR-A009 follows with the code): every folder with
-  photos or videos in the media library is a source. Android has its own list
-  of system albums, separate from iOS: Favourites (from Android 11, added in
-  Cap A6), Camera, Screenshots, Videos and Screen Recordings. One that is not
-  recognised or has no items is hidden. A renamed or moved folder
-  shows as not found and returns when its old path returns. New items appear
-  after switching source or reopening a pool, without restarting the app as
-  iOS needs. The database does not change.
+- Next step: A4.3, close-out of Cap A4.
+- Decided for Cap A4 (ADR-A009 follows in A4.3): every folder with photos or
+  videos in the media library is a source. A folder inside another folder shows
+  its parent, one level only, and a folder on an SD card is marked, for example
+  `Trips / Pictures - SD card`. Android has its own list of system albums,
+  separate from iOS: Favourites (from Android 11, added in Cap A6), Screenshots,
+  Videos and Screen Recordings. Camera is left out, because other apps also save
+  downloads to the camera folder. A system album that is not recognised or has
+  no items is hidden. A renamed or moved folder shows as not found and returns
+  when its old path returns. New items appear after switching source or
+  reopening a pool, without restarting the app as iOS needs. The database does
+  not change.
 - Related decisions: ADR-A001 (scope), ADR-A002 (architecture), ADR-A005
   (identifiers and library access).
 
@@ -119,11 +125,10 @@ update of this file.
   ADR-A005.
 - Folder sources: `AndroidFolderApi` in the Pigeon source, its gateway
   `lib/platform/android_folder_gateway.dart`, the system albums and their rules
-  in `lib/domain/source/android_system_albums.dart`, naming in
-  `lib/domain/source/android_folder_naming.dart`, and the source list and
-  covers in `lib/app/browse/android_asset_source_repository.dart`. The
-  identifiers in `AndroidSystemAlbumIds` are stored in Saved pools and must not
-  change.
+  in `lib/domain/source/android_system_albums.dart`, and the source list and
+  covers in `lib/app/browse/android_asset_source_repository.dart`, names in
+  `lib/features/main_browse/composition_source_labels.dart`. The identifiers in
+  `AndroidSystemAlbumIds` are stored in Saved pools and must not change.
 - Source cache: `BrowseSnapshotCache` in
   `lib/app/browse/browse_session_providers.dart`. `clear()` changes its token,
   so a query that started earlier cannot write back. Android injects
@@ -135,7 +140,9 @@ update of this file.
 - Kotlin permission: `android/app/src/main/kotlin/com/dennycgan/waketok/permission/`.
   ADR-A005.
 - Kotlin library: `android/app/src/main/kotlin/com/dennycgan/waketok/library/`.
-  ADR-A005.
+  ADR-A005. `FolderCatalog` groups folders, `LibraryStateToken` tells whether
+  the library changed, `VolumeScanner` leaves out an SD card that disappears.
+  Log tag `WakeTokLibrary`: numbers only, no names, paths or identifiers.
 - Kotlin images: `android/app/src/main/kotlin/com/dennycgan/waketok/image/`
   (previews, sharp photos and temporary files).
 - Kotlin playback: `android/app/src/main/kotlin/com/dennycgan/waketok/playback/`
