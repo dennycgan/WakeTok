@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
+import 'package:waketok/features/main_browse/cap19_entry_layout.dart';
 import 'package:waketok/features/main_browse/shared_mute_provider.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 import 'package:waketok/features/main_browse/center_playback_affordance.dart';
@@ -27,6 +29,7 @@ const double kCap36MuteIconSize = 36;
 /// Global switch: shown on photos, videos and Live, and never dimmed or
 /// disabled by actionable, cover or Layer 2 state. Hidden with the column
 /// while the feed is unsettled or under PV transition cover (ADR-042 D8).
+/// Cap 38: a running list reset is the only state that dims and disables it.
 class Cap36MuteEntryIcon extends ConsumerWidget {
   const Cap36MuteEntryIcon({super.key});
 
@@ -45,16 +48,22 @@ class Cap36MuteEntryIcon extends ConsumerWidget {
     final tokens = Theme.of(context).extension<WakeTokTokens>()!;
     final muted = ref.watch(sharedMuteProvider);
     final l10n = AppLocalizations.of(context)!;
+    final listResetting = ref.watch(
+      browseListResetProvider.select((s) => s.active),
+    );
 
-    return Semantics(
+    final button = Semantics(
       button: true,
+      enabled: !listResetting,
       toggled: muted,
       label: l10n.cap36MuteEntryIconSemantics,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           key: const Key('cap36MuteEntryIcon'),
-          onTap: () => ref.read(sharedMuteProvider.notifier).toggle(),
+          onTap: listResetting
+              ? null
+              : () => ref.read(sharedMuteProvider.notifier).toggle(),
           customBorder: const CircleBorder(),
           child: SizedBox(
             width: kActionColumnHitSize,
@@ -73,6 +82,12 @@ class Cap36MuteEntryIcon extends ConsumerWidget {
         ),
       ),
     );
+    return listResetting
+        ? Opacity(
+            opacity: kActionColumnEntryIconDisabledOpacity,
+            child: button,
+          )
+        : button;
   }
 }
 

@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/app/video_surface_providers.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
@@ -50,6 +51,7 @@ import 'package:waketok/features/main_browse/cap19_left_swipe_session.dart';
 import 'package:waketok/features/main_browse/cap24_more_panel_open.dart';
 import 'package:waketok/features/main_browse/cap28_chrome_axis_probe.dart';
 import 'package:waketok/features/main_browse/cap28_live_probe.dart';
+import 'package:waketok/features/main_browse/order_control_half_sheet.dart';
 import 'package:waketok/features/main_browse/order_control_panel_open.dart';
 import 'package:waketok/features/main_browse/cap26_live_long_press_arbitration.dart';
 import 'package:waketok/features/main_browse/cap26_live_long_press_gesture.dart';
@@ -446,7 +448,7 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     }
     final enabled =
         await ref.read(newRoundToastPreferencesProvider).isNewRoundToastEnabled();
-    if (!mounted || !enabled) {
+    if (!mounted || !enabled || remountGen != _roundAdvanceGen) {
       return;
     }
     // Scheme A always lands on feedIndex 0 after advance.
@@ -474,7 +476,7 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     _restoreSub?.cancel();
     _restoreSub = playback.restoreRequests.listen((req) {
       final queueLen = _ids.length;
-      if (queueLen <= 0) {
+      if (queueLen <= 0 || _listResetHeld) {
         return;
       }
       final notifier = ref.read(mainBrowseFeedIndexProvider.notifier);
@@ -561,6 +563,7 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     final cached = _overlayCache[assetId];
     _activeAssetId = assetId;
     _activeDisplayGeneration = gens.display;
+    ref.read(playbackCoordinatorProvider).clearPausedListResetLanding();
     unawaited(
       Cap28LiveProbe.log('BEGIN_CURRENT_ACTIVATION', {
         'source': source,
@@ -708,7 +711,7 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
   /// at index 0, then toast. Shared by placeholder ScrollEnd settle and
   /// true trailing overscroll.
   void _advanceEndlessRound({required AppLocalizations l10n}) {
-    if (_advancingRound) {
+    if (_advancingRound || _listResetHeld) {
       return;
     }
     final queueLength =
@@ -794,6 +797,68 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     if (cap19BrowseToastActiveKey == const Key('mainBrowseNewRoundToast')) {
       hideCap19BrowseToast();
     }
+  }
+
+  bool get _listResetHeld =>
+      ref.read(playbackCoordinatorProvider).isListResetHeld;
+
+  /// Cap 38: the old list stays on screen during a reset; stop everything
+  /// that could still move it, advance it or announce something about it.
+  void _settleFeedForListReset() {
+    // Both together: a pending round advance returns early on a newer gen
+    // and would leave [_advancingRound] set.
+    _roundAdvanceGen++;
+    _advancingRound = false;
+    _endlessPlaceholderArmed = false;
+    _clearCap19LeftSwipeBeforeFeedRemount();
+    _dismissNewRoundToastBecauseLeftBrowse();
+    _snapVerticalFeedToCurrentIfMidScroll();
+    unawaited(
+      ref.read(pvTransitionGuardProvider.notifier).disarm(reason: 'list-reset'),
+    );
+  }
+
+  /// Cap 38: only a failed reset retries through the reset path.
+  void _retrySessionLoad(Object error) {
+    if (error is BrowseListResetFailure) {
+      unawaited(startBrowseListReset(context, showWaitImmediately: true));
+      return;
+    }
+    ref.invalidate(browseSessionProvider);
+  }
+
+  /// Cap 38: black with a centred spinner and no text, instead of the old
+  /// picture. The label comes from [_listResetTouchMask].
+  Widget _listResetWait(WakeTokTokens tokens) {
+    _notePreheatInputs(
+      browseActive: false,
+      feedIndex: 0,
+      queueLength: 0,
+      roundEpoch: -1,
+    );
+    return Center(
+      key: const Key('mainBrowseListResetWait'),
+      child: CircularProgressIndicator(color: tokens.brandGold),
+    );
+  }
+
+  /// Cap 38: covers the media area during a reset. A tap means "do not
+  /// autoplay the landing item"; the empty long-press handler keeps a held
+  /// finger from counting as a tap.
+  Widget _listResetTouchMask(AppLocalizations l10n) {
+    final notePauseTap = ref.read(browseListResetProvider.notifier).notePauseTap;
+    return Semantics(
+      container: true,
+      label: l10n.mainBrowseListResetInProgress,
+      onTap: notePauseTap,
+      child: GestureDetector(
+        key: const Key('mainBrowseListResetMask'),
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: notePauseTap,
+        onLongPress: () {},
+      ),
+    );
   }
 
   void _noteLayer1Seed(String assetId, FeedPageMedia media) {
@@ -1063,6 +1128,17 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
       }
     });
 
+    ref.listen<bool>(browseListResetProvider.select((s) => s.active), (
+      previous,
+      next,
+    ) {
+      if (next) {
+        _settleFeedForListReset();
+      } else {
+        _clearMagnificationSession();
+      }
+    });
+
     // Cap 9.6: video host has no persisted mute — push preference on change.
     ref.listen<bool>(sharedMuteProvider, (previous, next) {
       if (previous == next) {
@@ -1109,6 +1185,11 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     _shellGateObservedRoundEpoch ??= asyncSession.asData?.value.roundEpoch;
 
     ref.listen<int>(mainBrowseFeedIndexProvider, (prev, next) {
+      if (_listResetHeld) {
+        // Cap 38: [_ids] and the controller still belong to the old list. The
+        // new one lands through [build].
+        return;
+      }
       final controller = _pageController;
       if (controller == null || !controller.hasClients) {
         return;
@@ -1121,10 +1202,20 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
       }
     });
 
-    return ColoredBox(
-      key: const Key('mainBrowseFeed'),
-      color: tokens.feedBackground,
-      child: asyncSession.when(
+    final (listResetting, showListResetWait) = ref.watch(
+      browseListResetProvider.select((s) => (s.active, s.showWait)),
+    );
+    // Cap 38: a return from Settings during a reset, or to a failed one, is
+    // not a resume. Cleared here because the waiting and failure states do not
+    // reach the data branch, and the next source would inherit the latch.
+    if (browseActive &&
+        (_listResetHeld || asyncSession.error is BrowseListResetFailure)) {
+      _browseResumeLatch = false;
+    }
+
+    final content = showListResetWait
+        ? _listResetWait(tokens)
+        : asyncSession.when(
         loading: () {
           _notePreheatInputs(
             browseActive: false,
@@ -1157,7 +1248,7 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
             message: l10n.mainBrowseFeedResolveFailed,
             actionLabel: l10n.mainBrowseFeedRetry,
             actionKey: const Key('mainBrowseFeedRetry'),
-            onAction: () => ref.invalidate(browseSessionProvider),
+            onAction: () => _retrySessionLoad(error),
           );
         },
         data: (view) {
@@ -1233,7 +1324,23 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
           // (IndexedStack). Bump display+metadata together so in-flight
           // loads cannot share the pre-leave generation (14.4c A/C).
           // Recreate is covered by _activeDisplayGeneration == null.
-          if (_browseResumeLatch) {
+          final coordinator = ref.read(playbackCoordinatorProvider);
+          if (coordinator.isListResetHeld) {
+            // Cap 38: a reset lands with a fresh navigation activation even on
+            // the same asset, and ahead of the Settings resume below. Outside
+            // Browse the landing waits for the return.
+            if (browseActive && coordinator.hasPendingListResetLanding) {
+              _beginCurrentItemActivation(
+                currentId,
+                source: 'list_reset',
+                activationSource: PlaybackActivationSource.navigation,
+              );
+              coordinator.activateListResetLanding(
+                roundEpoch: view.roundEpoch,
+                displayGeneration: _activeDisplayGeneration!,
+              );
+            }
+          } else if (_browseResumeLatch) {
             _browseResumeLatch = false;
             final alreadyBumpedThisResume =
                 _generationWhenLatchArmed != null &&
@@ -1393,6 +1500,11 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
                       activationSource: isCurrent
                           ? _currentActivationSource
                           : PlaybackActivationSource.navigation,
+                      suppressLiveAutoplay:
+                          isCurrent &&
+                          coordinator.isPausedListResetLanding(
+                            _activeDisplayGeneration,
+                          ),
                     );
                   },
                 ),
@@ -1401,6 +1513,19 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
             ],
           );
         },
+      );
+
+    // One tree shape with and without a reset, so the old page keeps its
+    // Element and its picture while the mask is up.
+    return ColoredBox(
+      key: const Key('mainBrowseFeed'),
+      color: tokens.feedBackground,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(excluding: listResetting, child: content),
+          if (listResetting) _listResetTouchMask(l10n),
+        ],
       ),
     );
   }
@@ -1538,6 +1663,7 @@ class MediaFeedPage extends ConsumerStatefulWidget {
     this.preferHostOverSessionL2Ready = false,
     this.onEpochRemountPreferHostConsumed,
     this.activationSource = PlaybackActivationSource.navigation,
+    this.suppressLiveAutoplay = false,
   });
 
   final String assetIdentifier;
@@ -1586,6 +1712,10 @@ class MediaFeedPage extends ConsumerStatefulWidget {
 
   /// Cap 28.4 / ADR-058: explicit become-current activation source.
   final PlaybackActivationSource activationSource;
+
+  /// Cap 38: reset landing the user paused in advance. Live motion does not
+  /// start by itself; long-press replay still works.
+  final bool suppressLiveAutoplay;
 
   static const String playbackViewType = 'waketok/playback_surface';
   static const String livePhotoViewType = 'waketok/live_photo_surface';
@@ -1639,6 +1769,13 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
   /// Live motion prepare deferred until the remount reveal hold releases, so
   /// Live motion cannot mount (and enable Album / More) before the cover.
   bool _livePrepareDeferredForReveal = false;
+
+  bool get _listResetHeld =>
+      ref.read(playbackCoordinatorProvider).isListResetHeld;
+
+  bool get _skipsLiveAutoplay =>
+      widget.activationSource == PlaybackActivationSource.settingsResume ||
+      widget.suppressLiveAutoplay;
 
   bool get _remountRevealHoldActive {
     final holdPath = _remountRevealHoldPath;
@@ -3437,6 +3574,10 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       _abandonLivePreparingHandoff();
       return;
     }
+    if (_listResetHeld || widget.suppressLiveAutoplay) {
+      _abandonLivePreparingHandoff();
+      return;
+    }
     // Cap 28.4 / ADR-058: Settings resume → static still only (no request/play).
     if (widget.activationSource == PlaybackActivationSource.settingsResume) {
       _abandonLivePreparingHandoff();
@@ -3472,7 +3613,10 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       // stay serialized by this queue; stale-ready safety is
       // [_liveMotionGate] generation, not this line completing first.
       unawaited(_cancelLiveSubscriptions());
-      if (!mounted || !widget.isCurrent || !_isLiveStillMedia(_media)) {
+      if (!mounted ||
+          !widget.isCurrent ||
+          !_isLiveStillMedia(_media) ||
+          _listResetHeld) {
         _abandonLivePreparingHandoff();
         return;
       }
@@ -3565,7 +3709,10 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
     if (!mounted || !widget.isCurrent || !_isLiveStillMedia(_media)) {
       return;
     }
-    if (_liveMotionMounted || _livePreparing || _liveSilentReplayInFlight) {
+    if (_liveMotionMounted ||
+        _livePreparing ||
+        _liveSilentReplayInFlight ||
+        _listResetHeld) {
       return;
     }
     final mag = ref.read(browseMagnificationProvider);
@@ -3850,7 +3997,8 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
     if (!_liveMotionGate.isCurrent(generation) ||
         !_livePhotoReady ||
         !_liveSurfaceReady ||
-        _liveStartIssued) {
+        _liveStartIssued ||
+        _listResetHeld) {
       return;
     }
     // Latch before enqueue so concurrent playOnce calls do not double-start.
@@ -3870,7 +4018,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       final muted = ref.read(sharedMuteProvider);
       try {
         await live.setMute(muted);
-        if (!mounted || !_liveMotionGate.isCurrent(generation)) {
+        if (!mounted ||
+            !_liveMotionGate.isCurrent(generation) ||
+            _listResetHeld) {
           return;
         }
         // Cap 26.4b B: arm only once startPlayback is about to be issued
@@ -5085,10 +5235,7 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       // [_prepareLiveMotion] awaits LiveHostOpSerial.
       // ADR-037: if L2 wait chrome already painted, skip F1 <T on motion.
       // Cap 28.4: settingsResume never arms Live prepare chrome.
-      if (liveStill &&
-          widget.isCurrent &&
-          widget.activationSource !=
-              PlaybackActivationSource.settingsResume) {
+      if (liveStill && widget.isCurrent && !_skipsLiveAutoplay) {
         _livePreparingSkipSuppressBelowT = latchedL2WaitChrome;
         _livePreparing = true;
         _onLivePreparingChanged(true);
@@ -5458,6 +5605,15 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
   Widget build(BuildContext context) {
     _syncPvHandoffSnapshot();
     _listenSharedMuteForLive();
+    ref.listen<bool>(browseListResetProvider.select((s) => s.active), (
+      previous,
+      next,
+    ) {
+      if (next) {
+        _hideLiveReplayFail();
+        unawaited(_interruptLiveMotionForAppLifecycle());
+      }
+    });
     _cap28ProbePageLocalAxes();
     ref.listen<PvTransitionGuardState>(pvTransitionGuardProvider, (prev, next) {
       if (!mounted) {

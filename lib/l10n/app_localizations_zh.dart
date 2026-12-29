@@ -542,6 +542,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mainBrowseOrderSheetCancel => 'Cancel';
 
   @override
+  String get mainBrowseOrderSheetReset => 'Reset current list';
+
+  @override
+  String get mainBrowseOrderSheetResetSemantics =>
+      'Reset current list. Reloads your library and starts over in the selected order.';
+
+  @override
+  String get mainBrowseListResetInProgress => 'Resetting list';
+
+  @override
+  String get mainBrowseListResetDone => 'List reset';
+
+  @override
   String get mainBrowseFeedPlaceholder => 'Feed arrives in a later step.';
 
   @override
@@ -1499,6 +1512,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get mainBrowseOrderSheetCancel => '取消';
+
+  @override
+  String get mainBrowseOrderSheetReset => '重置当前列表';
+
+  @override
+  String get mainBrowseOrderSheetResetSemantics => '重置当前列表。重新读取图库，按所选顺序从第一项开始。';
+
+  @override
+  String get mainBrowseListResetInProgress => '正在重置列表';
+
+  @override
+  String get mainBrowseListResetDone => '列表已重置';
 
   @override
   String get mainBrowseFeedPlaceholder => '信息流将在后续步骤加入。';

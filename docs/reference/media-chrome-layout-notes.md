@@ -177,14 +177,14 @@ Changing meta size without changing Reset/LIVE will break the “same chrome typ
 | Horizontal pad | **10** | `kResetPillHorizontalPad` |
 | Vertical pad | **7** | `kResetPillVerticalPad` (pill height) |
 | Icon↔label gap | **5** | `kResetIconLabelGap` |
-| Icon | `CupertinoIcons.arrow_clockwise` | **no** CustomPaint |
-| Icon size | `fontSize + 2` → **≈14** when `labelOnMedia` is 12 | relative link; see note below |
-| Icon weight | micro-offset stack (`_BoldCupertinoIcon`) | hairline Cupertino reads thin |
+| Icon | `Icons.refresh`, `onMedia` | same as the Order sheet reset button (§12A.1); **no** CustomPaint |
+| Icon size | `fontSize + 6` → **18** when `labelOnMedia` is 12 | relative link; see note below |
+| Icon weight | plain `Icon` | no stacked copies; the Material glyph is heavy enough |
 | Label | l10n `mainBrowseMagnificationReset` | `labelOnMedia` + shadows |
 | Hit min | **44×44** | `kResetMinHitEdge`; visual pill may be shorter; use `IntrinsicWidth/Height` so hit does **not** expand full-feed |
 | Leading of pill | **16** | same as meta; icon sits **inside** horizontal pad (not flush to pill edge) |
 
-**Reset icon size (confirmed):** code uses **`fontSize + 2`** (not a literal `14`) so the glyph stays coupled to `labelOnMedia` / meta / LIVE type. With today’s `fontSize = 12`, device-confirmed visual height is **≈14**. That **supersedes** the earlier layout-spec lock of **28** (`kResetIconSize`); 14 is the owner-confirmed current value, not an accidental leftover. Further tweaks are device-first — keep this notes file in sync with code.
+**Reset icon (owner decision 2026-12-30):** same glyph, size and color as the reset button in the Order sheet (§12A.1). Code uses **`fontSize + 6`** (not a literal `18`) so the icon follows the `labelOnMedia` size. This replaces the Cupertino glyph at `fontSize + 2`: at 14 the `Icons.refresh` shape is only about 9.3pt tall (the old one was about 12.6pt); at 18 it is about 12pt. The icon box is taller than the text line (about 14.4pt), so it overflows that line, centered; the pill height is unchanged and the pill and its hit area are 4pt wider. Guards: `cap20_still_magnification_test.dart` (pill size, centering) and `cap38_3_order_sheet_reset_test.dart` (same icon).
 
 **To adjust:**
 
@@ -194,7 +194,7 @@ Changing meta size without changing Reset/LIVE will break the “same chrome typ
 | Taller/shorter pill | ↑↓ `kResetPillVerticalPad` |
 | Roomier capsule | ↑ `kResetPillHorizontalPad` |
 | Gray shade | `onMediaPillFill` in tokens (keep Color in theme only) |
-| Icon size | change the `+ N` in `magnification_reset_button.dart` (keep relative to `fontSize`) |
+| Icon size | change the `+ N` in `magnification_reset_button.dart` (keep relative to `fontSize`) and the size in `order_control_half_sheet.dart` together |
 
 ---
 
@@ -284,7 +284,8 @@ control type, not copy the nearest number.
 
 **Mute exception (Cap 36):** the Mute icon does not use the disabled
 opacity. It is never dimmed or disabled by actionable, cover-visible or
-Layer 2 state, so it never turns gray (ADR-078 Decision 10; §7.2).
+Layer 2 state (ADR-078 Decision 10; §7.2). Its only disabled state is a
+running list reset (Cap 38, ADR-081), which uses the shared **0.22**.
 
 **Do not:** keep a second “softer” dim for outline glyphs (former Cap 19/24 **0.38**). Glyph shape (fill Share vs outline stack / ellipsis) may still read slightly differently at the same opacity; that is acceptable — opacity/color/shadow must match.
 
@@ -294,7 +295,7 @@ Layer 2 state, so it never turns gray (ADR-078 Decision 10; §7.2).
 
 Mute behaviour and audio session rules follow ADR-078.
 
-Index 3 is the global Mute toggle. It is shown on photos, videos and Live Photos, and it is never dimmed or disabled by actionable, cover-visible or Layer 2 state. It hides with the rest of the column while the feed is unsettled or under PV transition cover (ADR-042 Decision 8). It uses the same hit size **48** and index formula as the other Action Column icons. The Mute icon size is **36** (`kCap36MuteIconSize`), separate from the shared `kActionColumnIconSize` of **32**. The whole button is shifted **1.5pt** to the right (`kCap36MuteButtonShiftX`): `Cap36MuteEntryIconSlot` uses `right: kMediaChromeTrailingInset - kCap36MuteButtonShiftX`. The icon is centered in the 48pt hit area, so the icon, the hit area and the circular tap ripple are concentric.
+Index 3 is the global Mute toggle. It is shown on photos, videos and Live Photos, and it is never dimmed or disabled by actionable, cover-visible or Layer 2 state. The only reason it is disabled is a running list reset (Cap 38, ADR-081): opacity **0.22** (`kActionColumnEntryIconDisabledOpacity`), no tap; the glyph still shows the current Mute state, and the saved value does not change. It hides with the rest of the column while the feed is unsettled or under PV transition cover (ADR-042 Decision 8). It uses the same hit size **48** and index formula as the other Action Column icons. The Mute icon size is **36** (`kCap36MuteIconSize`), separate from the shared `kActionColumnIconSize` of **32**. The whole button is shifted **1.5pt** to the right (`kCap36MuteButtonShiftX`): `Cap36MuteEntryIconSlot` uses `right: kMediaChromeTrailingInset - kCap36MuteButtonShiftX`. The icon is centered in the 48pt hit area, so the icon, the hit area and the circular tap ripple are concentric.
 
 | State | Glyph | Notes |
 |-------|-------|-------|
@@ -389,7 +390,7 @@ size of **36** (§7, §7.2).
 1. MVP Overlay = **exactly 3 rows**. Hiding Location on Overlay is an **intentional MVP product decision**, not a bug or unfinished feature: richer fields (Location, etc.) belong in a **future long-press half-sheet**. `PresentationOverlaySnapshot.locationLabel` may still exist for that future path — **its presence does not mean Overlay row 4 will return**. Guard: `T-20.3-1` asserts `columnHeightFor` stays `3×rowHeight` even when `locationLabel` is set.  
 2. Reset↔meta gap = **12**.  
 3. Reset fill = **gray** (`onMediaPillFill`), **no** border; LIVE keeps **scrim + border**.  
-4. Reset icon = **Cupertino** clockwise at **`fontSize + 2`** (≈14 today; not the old layout lock of 28); no one-off CustomPaint unless owner asks again.  
+4. Reset icon = **`Icons.refresh`** at **`fontSize + 6`** (18 today), the same as the Order sheet reset button (owner decision 2026-12-30; replaces the Cupertino glyph at `fontSize + 2`); no one-off CustomPaint unless owner asks again.  
 5. Action column icon size **32** / hit **48** accepted (independent of Reset glyph size). Mute (Cap 36) and `"…"` (Cap 24) use icon size **36**.  
 6. LIVE **top** lock: band bottom + gap **0**; **left** **8** with Temp chip; **content-sized** `ShapeDecoration` stadium (not Material; not Temp 32 shell); spinner independent bottom-trailing; A2a honesty residual still §13.  
 7. Action column lowest icon follows Reset (formula), **not** the retired fixed `88` inset — see §7.3 deviation note.  
@@ -405,7 +406,7 @@ size of **36** (§7, §7.2).
 4. LIVE top vs Browse band bottom + **0**; left **8** with Temp; Limited band **70** does not bury LIVE in Create helper.  
 5. **Longest realistic row-3 copy** must **not** collide with action chrome under trailing inset (**76**).  
 6. Run: `live_badge_meta_align_test`, Cap 20 still Reset tests (`T-20.3-1` included), `test/architecture/`.  
-7. Cap 36 Mute: icon at index 3 above the album icon; size 36; speaker body aligned with the album icon body; icon, hit area and tap ripple concentric; never dimmed. Mute off shows `speaker_1`; Mute on shows `speaker_slash`. Run `test/features/main_browse/cap36_mute_test.dart`.  
+7. Cap 36 Mute: icon at index 3 above the album icon; size 36; speaker body aligned with the album icon body; icon, hit area and tap ripple concentric; never dimmed except during a list reset (Cap 38). Mute off shows `speaker_1`; Mute on shows `speaker_slash`. Run `test/features/main_browse/cap36_mute_test.dart`.  
 
 ---
 
@@ -676,6 +677,7 @@ Destinations or force a shared shape unless a new owner pass reopens this.
 | Container | **None** — no fill, no stroke capsule |
 | Icon | Custom `swap_vert` at **24**, stroke **visibly thinner** than Browse outlined (implementation: `kBottomTabActionSwapStroke` ≈ **1.45** vs Browse outlined ≈ **1.65**; shaft gap `kBottomTabActionSwapShaftGap` ≈ **9**; tune on device) |
 | Icon / label color | `onMediaMuted` always (never `accent` selected fill) |
+| Disabled | Only during a list reset (Cap 38, ADR-081): no tap, `onMediaMuted` at alpha **0.35**. The slot is also visible on Settings and is disabled there too |
 | Label row | Order copy + expand **12** (§11.4.6) |
 
 #### 11.4.5 Browse glyph (Browse **B** — vertical front + peek UL)
@@ -908,6 +910,44 @@ local kickoff Bounded Visual Preheating / One-item Lookahead Fetch
 (Manual vs Auto-play fetch caps). Cap 8 Overlay still collapses empty
 row 4 when `locationLabel` is unset — that remains presentation layout,
 not a product claim that row 4 is Location’s home.
+
+---
+
+## 12A. Cap 27 / Cap 38 — Order sheet
+
+> Not Overlay chrome. Lives in `order_control_half_sheet.dart`. Surface
+> recipe: §12.0. Behaviour: ADR-055 (Confirm / Cancel) and ADR-081 (Reset).
+
+### 12A.1 Layout
+
+| Part | Value |
+|------|-------|
+| Sheet padding | `fromLTRB(16, 8, 16, 24)` |
+| Grabber | 36×4, bottom margin **16** |
+| Title row | Title in `Expanded`, reset button at the trailing edge. The title is one line with a trailing ellipsis and gives way first |
+| Title style | `titleMedium` with `onMedia` (§14.1; no new consumer) |
+| Reset button | `TextButton.icon`, key `orderControlReset`, `Icons.refresh` at **18**, label `labelOnMedia`; icon and label `onMedia`, no fill or border |
+| Reset button tap area | At least **44×44**; horizontal padding **8**; at most **65%** of the row width |
+| Title row → first option | **4** (was 12 before Cap 38; the row grew to the 44pt button) |
+| Options → Cancel / Confirm | **8**; gap between the two buttons **12** |
+| Sheet height at 375×667 | **324pt** in EN and zh-Hans, from the widget test, not a device measurement. The test limit is 333.5pt (50% of 667) |
+
+Guard: `T-38.3-23` in
+`test/features/main_browse/cap38_3_order_sheet_reset_test.dart` checks the
+height, the tap area and that neither text is cut off, in both languages at
+text scale 1.0 and 1.15 (1.15 stands in for Bold Text).
+
+### 12A.2 Confirm and Reset
+
+The small difference between the two is accepted (owner, 2026-12-30;
+ADR-081). Both rebuild the queue and start from its first item.
+
+| | Confirm | Reset current list |
+|---|---------|--------------------|
+| Photo library | Not read again; the loaded items are reordered | Read again |
+| New or removed items in Photos | Not reflected | Reflected |
+| Order unchanged | Only closes the sheet | Still starts over; Shuffle draws a new order |
+| Waiting state | None of its own | Black screen with a gold spinner after about 0.3 seconds |
 
 ---
 

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
+import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/session/order_policy.dart';
@@ -70,6 +72,48 @@ Future<void> showOrderControlHalfSheet(BuildContext context) {
   ).whenComplete(() => panelOpen.setOpen(false));
 }
 
+/// Cap 38: starts a list reset and announces its progress to VoiceOver.
+///
+/// The reset takes effect synchronously, before this returns its future.
+/// [context] may be disposed right after the call. Nothing is announced
+/// outside Browse, for a superseded reset, or for an empty list (its own text
+/// is read instead).
+Future<void> startBrowseListReset(
+  BuildContext context, {
+  bool showWaitImmediately = false,
+}) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final l10n = AppLocalizations.of(context)!;
+  final view = View.of(context);
+  final textDirection = Directionality.of(context);
+  void announce(String message) {
+    if (container.read(mainBrowseDestinationProvider) !=
+            MainBrowseDestination.browse ||
+        container.read(browseCoveringRouteOpenProvider)) {
+      return;
+    }
+    unawaited(
+      SemanticsService.sendAnnouncement(view, message, textDirection),
+    );
+  }
+
+  final reset = container
+      .read(browseListResetProvider.notifier)
+      .start(showWaitImmediately: showWaitImmediately);
+  announce(l10n.mainBrowseListResetInProgress);
+  switch (await reset) {
+    case BrowseListResetOutcome.completed:
+      final list = container.read(browseSessionProvider).asData?.value;
+      if (list != null && list.orderedAssetIds.isNotEmpty) {
+        announce(l10n.mainBrowseListResetDone);
+      }
+    case BrowseListResetOutcome.failed:
+      announce(l10n.mainBrowseFeedResolveFailed);
+    case BrowseListResetOutcome.superseded:
+      break;
+  }
+}
+
 class OrderControlHalfSheet extends ConsumerStatefulWidget {
   const OrderControlHalfSheet({super.key});
 
@@ -81,17 +125,40 @@ class OrderControlHalfSheet extends ConsumerStatefulWidget {
 class _OrderControlHalfSheetState extends ConsumerState<OrderControlHalfSheet> {
   late OrderPolicy _draft;
 
+  /// Cap 38: a reset takes over from any Confirm still applying.
+  bool _resetRequested = false;
+
   @override
   void initState() {
     super.initState();
     _draft = effectiveBrowseOrderPolicy(ref.read(browseOrderPreferenceProvider));
   }
 
+  void _onReset() {
+    if (_resetRequested) {
+      return;
+    }
+    _resetRequested = true;
+    // The reset uses the order selected here. An unchanged one is not written,
+    // so a null preference stays null.
+    if (_draft !=
+        effectiveBrowseOrderPolicy(ref.read(browseOrderPreferenceProvider))) {
+      ref.read(browseOrderPreferenceProvider.notifier).setPreference(_draft);
+    }
+    unawaited(startBrowseListReset(context));
+    if (ModalRoute.isCurrentOf(context) ?? false) {
+      Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _onConfirm() async {
+    if (_resetRequested) {
+      return;
+    }
     final applied = await ref
         .read(browseSessionProvider.notifier)
         .applyConfirmedOrderPreference(_draft);
-    if (!mounted) {
+    if (!mounted || _resetRequested) {
       return;
     }
     if (applied) {
@@ -162,8 +229,8 @@ class _OrderControlHalfSheetState extends ConsumerState<OrderControlHalfSheet> {
                   ),
                 ),
               ),
-              Text(l10n.mainBrowseOrderSheetTitle, style: titleStyle),
-              const SizedBox(height: 12),
+              _titleRow(l10n: l10n, tokens: tokens, titleStyle: titleStyle),
+              const SizedBox(height: 4),
               for (final policy in OrderPolicy.values)
                 RadioListTile<OrderPolicy>(
                   key: Key('orderControlOption_${policy.name}'),
@@ -214,6 +281,51 @@ class _OrderControlHalfSheetState extends ConsumerState<OrderControlHalfSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Title and the Cap 38 reset button. The title gives way first; the cap on
+  /// the button only matters on narrow screens with enlarged text.
+  Widget _titleRow({
+    required AppLocalizations l10n,
+    required WakeTokTokens tokens,
+    required TextStyle? titleStyle,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          Expanded(
+            child: Text(
+              l10n.mainBrowseOrderSheetTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: titleStyle,
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.65),
+            child: TextButton.icon(
+              key: const Key('orderControlReset'),
+              onPressed: _onReset,
+              style: TextButton.styleFrom(
+                foregroundColor: tokens.onMedia,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.standard,
+              ),
+              icon: Icon(Icons.refresh, size: 18, color: tokens.onMedia),
+              label: Text(
+                l10n.mainBrowseOrderSheetReset,
+                semanticsLabel: l10n.mainBrowseOrderSheetResetSemantics,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.labelOnMedia.copyWith(color: tokens.onMedia),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

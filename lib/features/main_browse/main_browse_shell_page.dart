@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/core/theme/status_bar_style.dart';
@@ -184,6 +185,9 @@ class _MainBrowseBottomBar extends ConsumerWidget {
     final preference = ref.watch(browseOrderPreferenceProvider);
     final effective = effectiveBrowseOrderPolicy(preference);
     final orderLabel = orderPolicySlotLabel(l10n, effective);
+    final listResetting = ref.watch(
+      browseListResetProvider.select((s) => s.active),
+    );
 
     // Do not use Material 3 [NavigationBar]: its SafeArea lives *inside*
     // Material, so height+Home Indicator paints a tall grey block even when
@@ -223,9 +227,14 @@ class _MainBrowseBottomBar extends ConsumerWidget {
                   child: _OrderActionCell(
                     label: orderLabel,
                     labelStyle: labelStyle,
-                    onMediaMuted: tokens.onMediaMuted,
+                    // Cap 38: same muted recipe as the Limited top chrome.
+                    onMediaMuted: listResetting
+                        ? tokens.onMediaMuted.withValues(alpha: 0.35)
+                        : tokens.onMediaMuted,
                     semanticsLabel: l10n.mainBrowseOrderSlotSemantics,
-                    onTap: () => showOrderControlHalfSheet(context),
+                    onTap: listResetting
+                        ? null
+                        : () => showOrderControlHalfSheet(context),
                   ),
                 ),
                 Expanded(
@@ -332,13 +341,16 @@ class _OrderActionCell extends StatelessWidget {
   final TextStyle labelStyle;
   final Color onMediaMuted;
   final String semanticsLabel;
-  final VoidCallback onTap;
+
+  /// Null while the list resets (Cap 38).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       key: const Key('mainBrowseOrderActionSlot'),
       button: true,
+      enabled: onTap != null,
       label: semanticsLabel,
       child: InkWell(
         onTap: onTap,

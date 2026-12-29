@@ -2140,3 +2140,78 @@ Related ADR: ADR-079 Accepted (file name in the "…" half-sheet; naming
 rule; separate request; row order); ADR-052 Decision 7 (row order
 narrowly revised by ADR-079).
 Known debt during Cap 37: no rows added.
+
+## Cap 38 — Reset the current list — completed 2026-12-30
+
+Contract: a button beside the Browse Order title reads the photo library
+again, rebuilds the current list in the order selected in the sheet, and
+starts from the first item at 0 seconds. Sound stops at the tap. The old
+picture stays for about 0.3 seconds, then a black screen with a gold
+spinner appears until the list is ready. No Swift or Pigeon change. ADR-081.
+Legend: [x] done  [~] in progress  [ ] todo  (blocked) noted inline
+
+- [x] 38.1 Design and ADR draft (no code)
+- [x] 38.2 Reset path without an entry point
+      (New reset controller, `resetCurrentList` on the Browse session, a
+      playback hold from the tap until the landing item is activated, and
+      Retry through the reset path after a failed reset. Full
+      `flutter test`: 1587 passed. Full `RunnerTests`: 131 passed.)
+      — work `972dd39`
+- [x] 38.3 Order sheet button, waiting state, copy (EN / zh-Hans)
+      (During a reset the Order slot, the four Action Column buttons and
+      media gestures are disabled, and the old page is hidden from
+      VoiceOver. A tap on the media area keeps the first item from
+      autoplaying. Full `flutter test`: 1610 passed. Full `RunnerTests`:
+      131 passed.)
+      — work `0916435`
+- [x] 38.4 Order rule fix, device check and close-out
+      (Reset first discarded an order that was selected but not confirmed;
+      the owner found this on device. Reset now applies the selected order
+      and keeps it if the reset fails. Full `flutter test`: 1613 passed;
+      `RunnerTests` not run again, no Swift change.)
+      — work `fe1a313`
+
+Device check (owner, 2026-12-30, clean Profile build with the fix):
+
+| Step | iPhone 13 Pro | iPhone 17 |
+|---|---|---|
+| Newest: a video just recorded is the first item after a reset | passed | passed |
+| Select another order, do not Confirm, reset: the list and the Order slot use it | passed | passed |
+| Reset on the first item in mid-play: the same video starts at 0 seconds | passed | passed |
+| Pause, then reset: the first item plays | passed | not done |
+| Sound stops at the tap | passed | not done |
+| Reset, then go to Settings and return: the first item starts at 0 seconds | passed | not done |
+| Reset, then lock the phone and return: silent while locked; the first item starts at 0 seconds | passed | not done |
+
+Not checked on a device; automated tests only:
+- During a reset: tap, swipe and long-press on the media area, the Action
+  Column buttons and the Order slot, switching the source, and opening
+  Create. On iPhone 17 a reset finished too fast to do these by hand.
+- Newest or oldest order across several sources.
+- A source album deleted in Photos. The tests cover a failed library read
+  and Retry, not a real deletion.
+- A first item that is only in iCloud.
+- VoiceOver labels and announcements, and the Chinese UI.
+- Bold Text. The tests use text scaled to 1.15 in its place.
+
+Reset time on iPhone 17, in milliseconds, median / maximum. Measured before
+the order rule fix, with a local measurement build that was not committed.
+"List ready" is from the tap to the new list; "picture ready" is from the
+tap to the first item being ready to show.
+
+| List | Order | Resets | List ready | Picture ready |
+|---|---|---|---|---|
+| About 7,700 items, one source | Shuffle | 16 | 159 / 165 | 307 / 324 |
+| About 7,700 items, one source | Newest | 7 | 158 / 159 | 299 / 307 |
+| 4 items, two sources | Shuffle | 11 | 33 / 40 | 182 / 193 |
+
+iPhone 13 Pro: no measured times. By eye, resetting All showed the black
+screen with the gold spinner for about 2 seconds.
+
+Docs close-out (STATE + PHASE_HISTORY + DECISIONS + reference notes):
+(this commit)
+
+Related ADR: ADR-081 Accepted (reset through its own Session path). It
+supplements or narrows ADR-024, ADR-040, ADR-048, ADR-055, ADR-056,
+ADR-058 and ADR-078; see their Status lines.
+Known debt during Cap 38: **493** added (Open).

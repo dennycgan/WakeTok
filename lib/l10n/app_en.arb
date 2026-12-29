@@ -700,6 +700,22 @@
   "@mainBrowseOrderSheetCancel": {
     "description": "Cap 27 order-control sheet cancel button"
   },
+  "mainBrowseOrderSheetReset": "Reset current list",
+  "@mainBrowseOrderSheetReset": {
+    "description": "Cap 38 order-control sheet button: reload the library and rebuild the current list"
+  },
+  "mainBrowseOrderSheetResetSemantics": "Reset current list. Reloads your library and starts over in the selected order.",
+  "@mainBrowseOrderSheetResetSemantics": {
+    "description": "Cap 38 VoiceOver label for the reset button"
+  },
+  "mainBrowseListResetInProgress": "Resetting list",
+  "@mainBrowseListResetInProgress": {
+    "description": "Cap 38 VoiceOver only: announced when a reset starts and read on the waiting screen"
+  },
+  "mainBrowseListResetDone": "List reset",
+  "@mainBrowseListResetDone": {
+    "description": "Cap 38 VoiceOver only: announced when the reset list is ready"
+  },
   "mainBrowseFeedPlaceholder": "Feed arrives in a later step.",
   "@mainBrowseFeedPlaceholder": {
     "description": "Legacy Cap 7.4 stub; unused after Cap 7.5 feed (kept for key stability)"

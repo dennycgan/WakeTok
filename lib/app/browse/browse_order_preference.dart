@@ -1,8 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/domain/session/order_policy.dart';
 
-/// Cap 27 / ADR-056 D6: process-lifetime order preference (`null` until first
-/// Confirm). Never persisted. Does **not** include Advance/Repeat/Eligibility.
+/// Cap 27 / ADR-056 D6: process-lifetime order preference (`null` until a
+/// Confirm or a list reset first changes it). Never persisted. Does **not**
+/// include Advance/Repeat/Eligibility.
 final browseOrderPreferenceProvider =
     NotifierProvider<BrowseOrderPreferenceNotifier, OrderPolicy?>(
       BrowseOrderPreferenceNotifier.new,

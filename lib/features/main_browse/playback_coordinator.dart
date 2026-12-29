@@ -47,7 +47,116 @@ class PlaybackCoordinator extends ChangeNotifier {
   String? _settingsLeaveAssetId;
   double? _settingsLeavePlayheadSeconds;
 
+  /// Cap 38: advances when the list reset hold begins and ends. A queued
+  /// operation from an older epoch may only pause.
+  int _listResetEpoch = 0;
+  bool _listResetHeld = false;
+
+  /// The new list waiting for its first activation, by session round epoch.
+  int? _listResetLandingRoundEpoch;
+  bool _listResetLandingPaused = false;
+
+  /// Display generation of a landing item that must not autoplay.
+  int? _pausedLandingGeneration;
+
   bool get userIntentWantsPlay => _userIntentWantsPlay;
+
+  /// Cap 38: true from the reset tap until the landing item is activated (or
+  /// the reset ends without one). Nothing may start playback meanwhile.
+  bool get isListResetHeld => _listResetHeld;
+
+  bool get hasPendingListResetLanding =>
+      _listResetHeld && _listResetLandingRoundEpoch != null;
+
+  /// Whether [displayGeneration] is a reset landing the user paused in
+  /// advance. Live Photo autoplay does not go through this coordinator, so
+  /// the Feed asks.
+  bool isPausedListResetLanding(int? displayGeneration) =>
+      displayGeneration != null &&
+      displayGeneration == _pausedLandingGeneration;
+
+  /// Any other activation ends the landing's one-time no-autoplay mark.
+  /// Generations restart with a new Feed State, so it must not linger.
+  void clearPausedListResetLanding() {
+    _pausedLandingGeneration = null;
+  }
+
+  bool _mayDrivePlayback(int resetEpoch) =>
+      !_listResetHeld && resetEpoch == _listResetEpoch;
+
+  void _clearListResetLanding() {
+    _listResetLandingRoundEpoch = null;
+    _listResetLandingPaused = false;
+  }
+
+  /// Stop sound now and keep every page from starting it again.
+  void beginListResetHold() {
+    _listResetEpoch += 1;
+    _listResetHeld = true;
+    _clearListResetLanding();
+    _pausedLandingGeneration = null;
+    // Not queued: a scrub seek may occupy the queue for up to 0.9 s.
+    unawaited(_playback.pause().catchError((_) {}));
+    unawaited(onLeaveCurrent().catchError((_) {}));
+  }
+
+  /// End the hold without a new list to activate.
+  void releaseListResetHold() {
+    if (!_listResetHeld) {
+      return;
+    }
+    _listResetEpoch += 1;
+    _listResetHeld = false;
+    _clearListResetLanding();
+  }
+
+  /// The reset published its result. Drops saved positions and writes the
+  /// play intent. With a [landingRoundEpoch] the hold stays until
+  /// [activateListResetLanding]: the pool is already empty, so a late play
+  /// from the old page would become a pending play for the new video.
+  void commitListReset({
+    required int? landingRoundEpoch,
+    required bool pausedByUser,
+  }) {
+    _clearSettingsLeaveLatch();
+    _lastRuntimeAssetId = null;
+    _lastRuntimePositionSeconds = null;
+    if (landingRoundEpoch == null) {
+      releaseListResetHold();
+      _setUserIntentWantsPlay(true);
+      return;
+    }
+    _listResetLandingRoundEpoch = landingRoundEpoch;
+    _listResetLandingPaused = pausedByUser;
+    _setUserIntentWantsPlay(!pausedByUser);
+  }
+
+  /// The Feed activated the current item of the first list shown after a
+  /// commit. Ends the hold. If [roundEpoch] is another list (source switch or
+  /// access rebuild in between), the pause made during the reset is dropped.
+  ///
+  /// Called during build, so it must not notify listeners synchronously.
+  void activateListResetLanding({
+    required int roundEpoch,
+    required int displayGeneration,
+  }) {
+    if (!hasPendingListResetLanding) {
+      return;
+    }
+    final paused =
+        _listResetLandingPaused && roundEpoch == _listResetLandingRoundEpoch;
+    releaseListResetHold();
+    if (paused) {
+      _pausedLandingGeneration = displayGeneration;
+    } else if (!_userIntentWantsPlay) {
+      _userIntentWantsPlay = true;
+      scheduleMicrotask(() {
+        if (!_disposed) {
+          notifyListeners();
+        }
+      });
+    }
+  }
 
   bool get isForegroundLifecycle => _isForegroundLifecycle;
 
@@ -81,7 +190,7 @@ class PlaybackCoordinator extends ChangeNotifier {
 
   void _onRuntimeEvent(PlaybackRuntimeEvent event) {
     final id = event.currentItemIdentifier;
-    if (id.isEmpty) {
+    if (id.isEmpty || _listResetHeld) {
       return;
     }
     _lastRuntimeAssetId = id;
@@ -195,7 +304,12 @@ class PlaybackCoordinator extends ChangeNotifier {
     PlaybackActivationSource activationSource =
         PlaybackActivationSource.navigation,
   }) {
+    final resetEpoch = _listResetEpoch;
     return _enqueue(() async {
+      if (!_mayDrivePlayback(resetEpoch)) {
+        await _playback.pause();
+        return;
+      }
       final settingsResume =
           activationSource == PlaybackActivationSource.settingsResume;
       final nav = !settingsResume &&
@@ -206,12 +320,13 @@ class PlaybackCoordinator extends ChangeNotifier {
       final allowNavActivation =
           nav && _isForegroundLifecycle && !browseCoverOpen;
       if (allowNavActivation) {
-        _setUserIntentWantsPlay(true);
+        _setUserIntentWantsPlay(!isPausedListResetLanding(displayGeneration));
         _clearSettingsLeaveLatch();
       }
       final resumePlayhead =
           settingsResume ? _takeSettingsResumePlayhead(assetIdentifier) : null;
       await _syncIntentAndPlayback(
+        resetEpoch: resetEpoch,
         assetIdentifier: assetIdentifier,
         displayGeneration: displayGeneration,
         displayGate: displayGate,
@@ -233,9 +348,11 @@ class PlaybackCoordinator extends ChangeNotifier {
     required int displayGeneration,
     required FeedMediaRequestGate displayGate,
   }) {
+    final resetEpoch = _listResetEpoch;
     return _enqueue(() async {
       _setForegroundLifecycle(false);
       await _syncIntentAndPlayback(
+        resetEpoch: resetEpoch,
         assetIdentifier: assetIdentifier,
         displayGeneration: displayGeneration,
         displayGate: displayGate,
@@ -258,8 +375,10 @@ class PlaybackCoordinator extends ChangeNotifier {
   }) {
     // Synchronous so callers building permission after this see foreground=true.
     _setForegroundLifecycle(true);
+    final resetEpoch = _listResetEpoch;
     return _enqueue(() async {
       await _syncIntentAndPlayback(
+        resetEpoch: resetEpoch,
         assetIdentifier: assetIdentifier,
         displayGeneration: displayGeneration,
         displayGate: displayGate,
@@ -280,9 +399,13 @@ class PlaybackCoordinator extends ChangeNotifier {
     required SystemPlaybackPermission permission,
     required bool muted,
   }) {
+    final resetEpoch = _listResetEpoch;
     return _enqueue(() async {
-      _setUserIntentWantsPlay(!_userIntentWantsPlay);
+      if (_mayDrivePlayback(resetEpoch)) {
+        _setUserIntentWantsPlay(!_userIntentWantsPlay);
+      }
       await _syncIntentAndPlayback(
+        resetEpoch: resetEpoch,
         assetIdentifier: assetIdentifier,
         displayGeneration: displayGeneration,
         displayGate: displayGate,
@@ -324,12 +447,16 @@ class PlaybackCoordinator extends ChangeNotifier {
     required SystemPlaybackPermission permission,
     required bool muted,
   }) {
+    final resetEpoch = _listResetEpoch;
     return _enqueue(() async {
       final capturedGen = displayGeneration;
 
       bool stillCurrent() =>
+          _mayDrivePlayback(resetEpoch) &&
           _gateStillCurrent(displayGate, capturedGen);
 
+      // A list reset already paused outside this queue, so an outdated scrub
+      // only has to stop here, including after its seek returns.
       if (!stillCurrent()) {
         return;
       }
@@ -397,15 +524,26 @@ class PlaybackCoordinator extends ChangeNotifier {
   /// Pair with [onVideoBecomeCurrent] `browseCoverOpen: true` so a later
   /// L1→L2 become-current under the cover cannot re-arm nav activation.
   Future<void> onBrowseCoverOpened() {
-    return _enqueue(() async {
+    if (hasPendingListResetLanding) {
+      // Opened after a list reset committed, before its landing activated.
+      _listResetLandingPaused = true;
       _setUserIntentWantsPlay(false);
+    }
+    final resetEpoch = _listResetEpoch;
+    return _enqueue(() async {
+      if (_mayDrivePlayback(resetEpoch)) {
+        _setUserIntentWantsPlay(false);
+      }
       await _playback.pause();
     });
   }
 
   Future<void> _onSystemStop(String assetIdentifier) {
+    final resetEpoch = _listResetEpoch;
     return _enqueue(() async {
-      if (_disposed || assetIdentifier != _lastIntentSyncAssetId) {
+      if (_disposed ||
+          !_mayDrivePlayback(resetEpoch) ||
+          assetIdentifier != _lastIntentSyncAssetId) {
         return;
       }
       _setUserIntentWantsPlay(false);
@@ -420,11 +558,13 @@ class PlaybackCoordinator extends ChangeNotifier {
     required SystemPlaybackPermission permission,
     required bool muted,
   }) {
+    final resetEpoch = _listResetEpoch;
     return _enqueue(() async {
       if (!isStillCurrentPage()) {
         return;
       }
       await _syncIntentAndPlayback(
+        resetEpoch: resetEpoch,
         assetIdentifier: assetIdentifier,
         displayGeneration: _lastIntentSyncDisplayGeneration ?? -1,
         displayGate: null,
@@ -438,6 +578,7 @@ class PlaybackCoordinator extends ChangeNotifier {
   }
 
   Future<void> _syncIntentAndPlayback({
+    required int resetEpoch,
     required String assetIdentifier,
     required int displayGeneration,
     required FeedMediaRequestGate? displayGate,
@@ -448,9 +589,18 @@ class PlaybackCoordinator extends ChangeNotifier {
     bool Function()? staleGuard,
     double? resumePlayheadSeconds,
   }) async {
+    if (!_mayDrivePlayback(resetEpoch)) {
+      await _playback.pause();
+      return;
+    }
     final capturedGen = displayGeneration;
 
+    // A list reset pauses outside this queue when it begins, so an operation
+    // it interrupts only has to stop.
     bool stillCurrent() {
+      if (!_mayDrivePlayback(resetEpoch)) {
+        return false;
+      }
       if (staleGuard != null && !staleGuard()) {
         return false;
       }

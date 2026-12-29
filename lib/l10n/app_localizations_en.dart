@@ -547,6 +547,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mainBrowseOrderSheetCancel => 'Cancel';
 
   @override
+  String get mainBrowseOrderSheetReset => 'Reset current list';
+
+  @override
+  String get mainBrowseOrderSheetResetSemantics =>
+      'Reset current list. Reloads your library and starts over in the selected order.';
+
+  @override
+  String get mainBrowseListResetInProgress => 'Resetting list';
+
+  @override
+  String get mainBrowseListResetDone => 'List reset';
+
+  @override
   String get mainBrowseFeedPlaceholder => 'Feed arrives in a later step.';
 
   @override

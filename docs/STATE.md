@@ -238,13 +238,19 @@
       `requestPresentationFileName`; device acceptance passed on
       iPhone 13 Pro (iOS 26.6) and iPhone 17 (iOS 27.2.1);
       PHASE_HISTORY)
-- [ ] V2 — listen to videos (placeholder)
+- [x] Cap 38 — Reset the current list
+      (ADR-081 Accepted, work `972dd39`, `0916435`, `fe1a313`; button
+      beside the Browse Order title; re-reads the photo library, rebuilds
+      the current list in the order selected in the sheet and starts from
+      the first item; shared with Android; device check passed on
+      iPhone 13 Pro and iPhone 17 for the steps listed in PHASE_HISTORY)
+- [ ] Cap 39 — Listen mode: native background playback and lock-screen
+      controls (opens with a device probe; stop if it fails)
       <-- YOU ARE HERE
-      (owner's next focus after Cap 37: play video audio continuously
-      in the background, with a lock-screen player. Scope undecided;
-      no phases until discussed. The V3 backlog entry "Background
-      Audio, lock-screen playback, system media controls" is
-      unchanged.)
+- [ ] Cap 40 — Listen mode: Browse UI and foreground auto-advance
+- [ ] Cap 41 — Listen mode: iCloud wait, interruptions and audio routes
+- [ ] Cap 42 — Listen mode: device acceptance and App Store release
+      (no App Store release from main between Cap 39 and Cap 42)
 - [ ] V2 — album search in Add to Album and Build a Pool (candidate)
 - [ ] V2 — Open the current item in the All / Oldest-first timeline
       (candidate; from the current item's "…" half-sheet, switch to
@@ -278,12 +284,13 @@
       V3).)
 - [ ] Android — first version, developed in parallel on the `android`
       branch
-      (feature scope: iOS behaviour at `c5406d5`; V2 is not included;
-      distribution: signed APK on GitHub Releases. Android state, history
-      and decisions are in `docs/android/` on that branch, numbered Cap A0
-      and ADR-A001 onwards. Shared domain behaviour stays governed by
-      docs/DECISIONS.md; Android differs only where an Android ADR says
-      so.)
+      (feature scope: iOS behaviour at `c5406d5`; V2 is not included,
+      except Cap 38 (Reset the current list), approved by the owner;
+      recorded in ADR-A010 on the `android` branch; distribution: signed
+      APK on GitHub Releases. Android state, history and decisions are in `docs/android/` on that
+      branch, numbered Cap A0 and ADR-A001 onwards. Shared domain
+      behaviour stays governed by docs/DECISIONS.md; Android differs only
+      where an Android ADR says so.)
 - [ ] V2.1 — location information for the current item
       (candidate; resumes debt **401**)
 - [ ] V2.1 — Hide the current item in Photos
@@ -343,11 +350,16 @@
   indicator; see layout notes §11.4.7 item 4 and re-evaluate when
   this Cap is scoped.
   Paired with Clips v2; leave-Browse keep already satisfied by Cap 28
-  (v1))
+  (v1); ordinary videos are covered by Cap 39–41; re-scope what remains
+  when this item opens)
 - Auto-play One-item Lookahead Fetch, Waiting for Media, and
   iCloud Fallback
-  (renamed so "iCloud Fallback" is Auto-play / ADR-O, not Cap 14)
+  (renamed so "iCloud Fallback" is Auto-play / ADR-O, not Cap 14;
+  ordinary videos are covered by Cap 39–41; re-scope what remains
+  when this item opens)
 - Background Audio, lock-screen playback, system media controls
+  (regular video listen mode is covered by Cap 39–42; remaining scope
+  here is continuous playback of generated clips — debt **412**)
 - SessionCheckpoint and Session Recovery
   (Queue, current Media Item, playback position,
   Waiting for Media, and process-termination contract)
@@ -393,26 +405,17 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Capability Roadmap Cap 37 (File name in the "…" half-sheet) is closed.
-The next Capability Roadmap item is V2 — listen to videos (placeholder).
-Its scope and numbered phases are awaiting the owner's decision; do not
-invent phases here.
+Cap 38 is closed (PHASE_HISTORY). The phases of Cap 39 — Listen mode:
+native background playback and lock-screen controls — are awaiting owner
+approval. No phase is active.
 
 ## Now working on (describe ONLY the in-progress item)
-- Goal (one line): none — Cap 37 closed; next Capability Roadmap item
-      (V2 — listen to videos, placeholder) awaits the owner's scope
-      decision
-- Sub-steps done: Cap 37 closed (implementation `779722e`; 375×667
-      simulator check passed; device acceptance passed on iPhone 13 Pro
-      (iOS 26.6) and iPhone 17 (iOS 27.2.1); ADR-079 Accepted)
-- Next step: owner decides the scope and phases of V2 — listen to
-      videos; do not invent numbered phases until then
-- Related decisions: ADR-079 Accepted (file name in the "…" half-sheet;
-      naming rule; row order Location → File name → File size → Saved
-      time → Add to Album → Delete); ADR-052 Decision 7 (row order
-      narrowly revised by ADR-079); ADR-064 (share still file uses the
-      original filename stem; unchanged); ADR-078 Accepted (Mute);
-      ADR-076 Accepted (app text at the iOS default text size)
+- Goal (one line): Cap 39 — Listen mode: native background playback and
+      lock-screen controls (not started)
+- Sub-steps done: none
+- Next step: owner approval of the Cap 39 phases; the Cap opens with a
+      device probe and stops if the probe fails
+- Related decisions: none yet for Cap 39
 
 ## Contract pointers (don't memorize, go read the source)
 - **BrowseSession ↔ Origin (ADR-057 D6):** `BrowseSessionNotifier` must
@@ -466,6 +469,10 @@ invent phases here.
   Info / chip peek also invalidate on open (ADR-046 D8) — debt **455**
   **Closed by Cap 22**. Session/Queue lag remains ADR-027 / ADR-023 D7
   (orthogonal).
+- **Names of deleted albums (ADR-080):** iOS remembers user-album names in
+  preferences and uses them only for display, in
+  `lib/app/browse/remembering_album_names_asset_source_repository.dart`. Never
+  add remembered albums to `listAssetSources()`.
 - **Cap 21.4b smart-album boundary (live maintenance):** dead whitelist /
   exclude table + live emptiness / brute-enum rules —
   `docs/reference/cap21-smart-album-boundary.md`. New iOS subtypes do
@@ -808,9 +815,9 @@ invent phases here.
 | 408 | Closed | Main Browse Screen |  | **Leave-current did not stop PhotoKit iCloud video materialization; Browse continuously fills device storage; cannot reclaim from the system Photos library** | User-visible, independent of hitch. Optimize iPhone Storage **on** still loses: download rate beats system reclaim. 2026-08-18 replication: Videos V1 ~75 s, wait only first+last iCloud videos to play, flick the rest on cover → disk **200.2 → 207.38 GB (~+7 GB)**. Two watched videos ≠ +7 GB. WakeTok JPEG temps are bounded; growth is Photos library cache. **16.2** leave-cancel (`255656d`); **16.3** one networked `load` (`22ece57`; `requestPlayableVideo` is duration-only); **16.4** dwell 500 ms (`26294f5`). **16.5** (`docs/acceptance/cap16-16.5-notes.md`): no-Instruments Videos **+0.18 GB** / All **+0.02 GB** PASS vs that leak. Instruments GB is **System Data / purgeable**, not Settings Photos (idle attach ~+1.8 GB System Data; Photos 10.17→10.16 across reboot). Do **not** rewrite the 13.6 +7.18 GB as 100% Instruments (product cancel was also missing then). A late `cancel` after leave may still let A briefly enter prepare (not proven zero disk). App has **no public API** to delete Photos-library downloads (kickoff forbids an app-owned persistent media cache). Reclaim = iOS idle / reboot. **Second 13.6 gate-foundation defect** (Cap 14 was the first) — **product leak path paid by Cap 16**; 13.6 closed under ADR-030 §5 (everyday availability), not another 25 ms/s retest. | Closed by Cap 16 (ADR-029); 13.6 closed ADR-030 | ADR-025 D4 / ADR-029 / ADR-006 |
 | 409 | Closed | Main Browse Screen |  | Tab leave does not cancel `PlaybackApiHost.prepareActive` iCloud video download | **Closed by 16.2** (`255656d`): `cancelInFlightPrepare` on leave current / dispose / leave Browse, including same-id. Dwell landed in 16.4 (`26294f5`). 16.5 measured no-Instruments storage PASS; remaining Instruments GB is System Data (notes), not missing leave-cancel. | Closed by Cap 16.2 (ADR-029) | ADR-025 D4 / ADR-029 / ADR-006 |
 | 410 | Accepted (permanent) | Main Browse Screen |  | Debug/Profile builds show the iOS Local Network prompt before Photos; its body text is “Allow Flutter tools on your computer to connect and debug your application. This prompt will not appear on release builds.” | Not product code: flutter_tools `bin/xcode_backend.dart` (`addVmServiceBonjourService`) inserts `NSLocalNetworkUsageDescription` + `NSBonjourServices` into the built Info.plist for Debug/Profile only and returns early for Release; `ios/Runner/Info.plist` declares neither key. Owner device check 2026-10-01 (iPhone 13 Pro, zh system, Release build of `69f0dfc`, fresh install): cold launch shows only the Photos permission prompt; no Local Network prompt. | Unassigned | — |
-| 411 | Open | POC-03 |  | WeChat/VoIP interrupt: no auto-resume on lock screen or iOS home without opening app | Q1=B: 3.3 PASS when shouldResume + poll/foreground resumes; suspended lock/home path deferred | Production Background Audio | ADR-002 |
+| 411 | Open | POC-03 |  | WeChat/VoIP interrupt: no auto-resume on lock screen or iOS home without opening app | Q1=B: 3.3 PASS when shouldResume + poll/foreground resumes; suspended lock/home path deferred | Cap 41 | ADR-002 |
 | 412 | Open | POC-03 |  | Real physical-clip integration after POC-09 (≥3 exported clips locked queue) | Bundle WAV proved service shape only; confirm Photos-backed segments, order, Now Playing, no Dart per transition | Production Background Audio (prerequisite: Generated Clip Source available after Physical Clip Export Core + Photos import) | ADR-002 |
-| 413 | Open | POC-03 |  | iCloud Asset download interrupt during background audio | P2=A: out of POC-03 scope | Production Background Audio | ADR-002 |
+| 413 | Open | POC-03 |  | iCloud Asset download interrupt during background audio | P2=A: out of POC-03 scope | Cap 41 | ADR-002 |
 | 414 | Open | POC-09 |  | Slow-motion frame-rate / audio-pitch beyond duration gate | 9.3 passed duration only | Physical Clip Export Core | ADR-004 |
 | 415 | Open | POC-09 |  | Multi-audio-track selection UX | 9.4 default track only | POC-07 | ADR-004 |
 | 416 | Closed | App Foundation |  | iOS 18 simulator smoke (no 18.x runtime installed) | Floor is 18.0 (ADR-007); day-to-day verify on 26.x only. No iOS 18 device; the runtime is installable on the dev Mac. Runner Swift compiles against 18.0 with no `#available` branches, so unguarded newer APIs would fail the build; behaviour / layout on iOS 18 and plugin native code stay unverified. **Closed (Cap 34.2):** owner smoke 2026-10-07 on an iPhone SE (3rd generation) iOS 18.0 simulator, English (UK), debug build: launch, Photos permission (Full Access; then Limited with nothing selected → empty panel and Manage selection), Browse, Settings and Light/Dark passed; no runtime exception or layout overflow in the log. One small-screen finding (permission-page button label) goes to v1.0.1. The `native_assets` "SdkRoot" build message also appears on iOS 26.3, so it is not iOS 18 specific. A Release build on iOS 18 stays unverified (no device) | Closed by Cap 34.2 | ADR-007 |
@@ -901,6 +908,7 @@ invent phases here.
 | 490 | Closed | Main Browse Screen | Cap 35.2b | Browse chrome text follows the iOS Larger Text setting and breaks at accessibility sizes: top bar labels overlap, bottom bar labels clip at different sizes, date and loading text overlap (Action Column icons unaffected) | Every `Text` follows the system text size while the chrome geometry assumes the default size; present since v1.0.0 (a Cap 27.4 test already noted the shell overflowing at 2x text on SE). Found on device during the Cap 35.2b check (2026-10-11). Owner moved the fix into v1.0.1 on 2026-10-11 | Closed by Cap 35.2c | ADR-076 |
 | 491 | Accepted (phase) | App-wide | Cap 35.2c | With iOS Bold Text on, Latin letters and digits draw about one weight step heavier, and wider, at the same size and position; Chinese glyphs are unchanged. The system font is fixed when the app process starts: turning Bold Text on or off while the app runs changes nothing until the app is force-quit and reopened (SE simulator pixel comparison and owner check on Kafka, 2026-10-12). On a 375 pt SE in English the top bar gap between "Saved pools" and "Create Pool" narrows from about 5 pt to about 2 pt, and on the permission request page the first point and the button label wrap to two lines; no overflow or overlap found (SE simulator en and zh-Hans, Kafka English) | `MediaQuery.boldText` false removes only the framework bold; the iOS engine still takes the system font with Bold Text applied (flutter/flutter#162804, open, not fixed in Flutter 3.41.9), resolves it once per process and does not reload it when Bold Text changes. Bundling an app font would change the typeface on every screen. Owner accepted the residual on 2026-10-11 | Re-evaluate when flutter/flutter#162804 is fixed | ADR-076 |
 | 492 | Accepted (phase) | App Foundation | post Cap 35 | Architecture guards: `dependency_test` / `localization_test` / `file_content_read_test` scan the real tree only (no violate→must-fail samples); conditional-import second URI (`if (dart.library.io) '…'`) unscanned; `_posixRel` in `dependency_test` and `localization_test` can drop the filename in failure paths. 2026-10-31 temp-worktree probes: core bans red; conditional-import miss; TextStyle still debt **424** | No known escaped violation in tree; deferred on necessity | Next `dependency_test` change (e.g. new boundary) or Android port kickoff: extract pure scanners, add violate + clean samples (incl. conditional import), fix `_posixRel`, extract shared helpers in the same change | ADR-009 / ADR-012 / ADR-067 |
+| 493 | Open | Main Browse Screen / Cap 14, Cap 28 | Cap 38.4 | After a return from Settings to an empty list or a load failure screen, the return marker stays set. If the user then switches the source, the first item of the new source is treated as a return from Settings and does not autoplay when playback was paused by hand before, or when that item is a Live Photo. The failure screen of a list reset is not affected | Found by code reading during Cap 38; not reproduced. `_browseResumeLatch` in `vertical_media_feed.dart` is consumed only when a non-empty list is shown. A fix changes the Settings return logic of Cap 14 and Cap 28; the owner decided not to fix it in Cap 38 | When the Settings return logic is next changed, or if seen in normal use | ADR-058; ADR-081 |
 
 > Known debt ID **402 is permanently retired and must not be reused**:
 > historical append-only notes used “UX-1 (402)” for debt **436**, while an
