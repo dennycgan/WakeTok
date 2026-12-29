@@ -598,6 +598,34 @@ class BrowseSessionView {
   List<String> get orderedAssetIds => session.queue.orderedAssetIds;
 }
 
+/// How a list reset ended (Cap 38).
+///
+/// [completed] includes a successfully resolved empty list. [superseded]
+/// means a newer load took over and the reset published nothing.
+enum BrowseListResetOutcome { completed, failed, superseded }
+
+/// Published as the Session error when a list reset fails (Cap 38).
+///
+/// Its type tells the failure state that Retry must run the reset again.
+/// No other load produces it.
+class BrowseListResetFailure implements Exception {
+  const BrowseListResetFailure([this.cause]);
+
+  final Object? cause;
+
+  @override
+  String toString() => 'BrowseListResetFailure($cause)';
+}
+
+/// Runs synchronously right after a reset publishes its result.
+///
+/// [landingRoundEpoch] is null when nothing can be activated (empty list or
+/// failure); otherwise it identifies the new list.
+typedef BrowseListResetCommit = void Function({
+  required int landingIndex,
+  required int? landingRoundEpoch,
+});
+
 /// Main Browse Consumption Session: Snapshot cache + Shuffle Queue (ADR-023).
 ///
 /// Origin changes are handled **imperatively** (ADR-057): [build] registers a
@@ -617,7 +645,27 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
   int _roundEpoch = 0;
 
   /// Cap 14.6: one generation for both [build] and [restartSession] loads.
-  int _loadGen = 0;
+  int _loadGenValue = 0;
+
+  int get _loadGen => _loadGenValue;
+
+  /// Every newer load ends a pending list reset at once, instead of when the
+  /// reset's own library read returns (Cap 38). Completing a completer is
+  /// asynchronous, so this is safe inside [build].
+  set _loadGen(int value) {
+    _loadGenValue = value;
+    _supersedePendingReset();
+  }
+
+  Completer<void>? _pendingResetSuperseded;
+
+  void _supersedePendingReset() {
+    final pending = _pendingResetSuperseded;
+    _pendingResetSuperseded = null;
+    if (pending != null && !pending.isCompleted) {
+      pending.complete();
+    }
+  }
 
   Random _random() => ref.read(browseShuffleRandomFactoryProvider)();
 
@@ -935,6 +983,135 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
       }
       state = AsyncError(error, stackTrace);
     }
+  }
+
+  /// Cap 38: reload the current Origin and rebuild its list with the applied
+  /// order, keeping the old list in [state] until the new one is ready.
+  ///
+  /// The load generation advances before the first await, so the caller can
+  /// clear the Snapshot cache in the same synchronous section. The result is
+  /// published together with [onCommit] in one synchronous section. When
+  /// superseded, nothing is published and [onCommit] does not run.
+  ///
+  /// [landingIndex] maps a non-empty new list to the index to land on.
+  Future<BrowseListResetOutcome> resetCurrentList({
+    required int Function(List<String> orderedAssetIds) landingIndex,
+    required BrowseListResetCommit onCommit,
+  }) {
+    final gen = ++_loadGen;
+    final superseded = Completer<void>();
+    _pendingResetSuperseded = superseded;
+    ref.onDispose(() {
+      if (!superseded.isCompleted) {
+        superseded.complete();
+      }
+    });
+    return Future.any<BrowseListResetOutcome>([
+      _loadAndCommitReset(
+        gen: gen,
+        isCurrent: () => !superseded.isCompleted && _isCurrentLoad(gen),
+        landingIndex: landingIndex,
+        onCommit: onCommit,
+      ),
+      superseded.future.then((_) => BrowseListResetOutcome.superseded),
+    ]);
+  }
+
+  Future<BrowseListResetOutcome> _loadAndCommitReset({
+    required int gen,
+    required bool Function() isCurrent,
+    required int Function(List<String> orderedAssetIds) landingIndex,
+    required BrowseListResetCommit onCommit,
+  }) async {
+    final ConsumptionSession session;
+    final int landing;
+    try {
+      final definition = _definitionFor(ref.read(browseChromeStateProvider));
+      final snapshot = await _snapshotFor(definition, gen: gen);
+      if (!isCurrent()) {
+        return BrowseListResetOutcome.superseded;
+      }
+      final forSession = _snapshotForNewSession(snapshot);
+      if (forSession.coalescedAssetIds.isEmpty && _hasHardFailure(forSession)) {
+        throw const BrowseListResetFailure('no source could be read');
+      }
+      final configuration = _configurationFor(
+        definition: definition,
+        snapshot: forSession,
+      );
+      final ranks = await _requiredRanksForReset(
+        definition: definition,
+        order: configuration.orderPolicy,
+        snapshot: forSession,
+      );
+      if (!isCurrent()) {
+        return BrowseListResetOutcome.superseded;
+      }
+      session = startConsumptionSession(
+        snapshot: forSession,
+        configuration: configuration,
+        random: _random(),
+        allRanks: ranks,
+      );
+      final ids = session.queue.orderedAssetIds;
+      landing = ids.isEmpty ? 0 : landingIndex(ids);
+    } catch (error, stackTrace) {
+      if (!isCurrent()) {
+        return BrowseListResetOutcome.superseded;
+      }
+      _pendingResetSuperseded = null;
+      _noteResetSessionBoundary();
+      state = AsyncError(
+        error is BrowseListResetFailure ? error : BrowseListResetFailure(error),
+        stackTrace,
+      );
+      onCommit(landingIndex: 0, landingRoundEpoch: null);
+      return BrowseListResetOutcome.failed;
+    }
+    _pendingResetSuperseded = null;
+    _noteResetSessionBoundary();
+    _roundEpoch += 1;
+    state = AsyncData(
+      BrowseSessionView(session: session, roundEpoch: _roundEpoch),
+    );
+    onCommit(
+      landingIndex: landing,
+      landingRoundEpoch: session.queue.orderedAssetIds.isEmpty
+          ? null
+          : _roundEpoch,
+    );
+    return BrowseListResetOutcome.completed;
+  }
+
+  /// A reset is a real Session boundary, but only once its result is known:
+  /// clearing the sticky feed id earlier could change the old PageView key.
+  void _noteResetSessionBoundary() {
+    ref
+        .read(browseOriginSessionDeltaProvider.notifier)
+        .markRealSessionBoundary();
+    ref.read(browseStickyFeedDataSourceIdProvider.notifier).clear();
+    ref.read(browseL2ReadySessionProvider.notifier).clear();
+    ref.read(browseLiveMotionWatchdogSkipIdsProvider.notifier).clear();
+  }
+
+  /// Like [_ranksForOrder], but a multi-source newest/oldest reset fails when
+  /// All cannot be read instead of falling back to source order. Uses the
+  /// returned Snapshot directly, so a later cache clear cannot drop ranks.
+  Future<Map<String, int>?> _requiredRanksForReset({
+    required SourcePoolDefinition definition,
+    required OrderPolicy order,
+    required ResolvedPoolSnapshot snapshot,
+  }) async {
+    if (order == OrderPolicy.shuffle ||
+        definition.orderedSourceReferences.length <= 1 ||
+        snapshot.coalescedAssetIds.isEmpty) {
+      return null;
+    }
+    final all = await ensureBrowseAllSnapshotCached(ref);
+    if (all == null || all.coalescedAssetIds.isEmpty) {
+      throw const BrowseListResetFailure('All ranks are unavailable');
+    }
+    return ref.read(browseAllRankMapFactoryProvider)(all.coalescedAssetIds);
   }
 
   SessionConfiguration _configurationFor({
