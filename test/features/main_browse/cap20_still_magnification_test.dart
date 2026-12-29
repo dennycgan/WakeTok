@@ -130,6 +130,55 @@ void main() {
     expect(find.byKey(const Key('magnificationResetButton')), findsNothing);
   });
 
+  testWidgets('Reset pill keeps its height with the 18 pt icon', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: waketokTheme(Brightness.dark),
+          home: const Scaffold(
+            body: MagnificationResetButton(overlaySnapshot: null),
+          ),
+        ),
+      ),
+    );
+    ProviderScope.containerOf(
+      tester.element(find.byType(MagnificationResetButton)),
+    ).read(browseMagnificationProvider.notifier).setStillMagnified(true);
+    await tester.pumpAndSettle();
+
+    final hit = find.byKey(const Key('magnificationResetButton'));
+    final pill = tester.getRect(
+      find.descendant(of: hit, matching: find.byType(Material)),
+    );
+    final icon = tester.getRect(
+      find.descendant(of: hit, matching: find.byType(Icon)),
+    );
+    final text = tester.getRect(
+      find.descendant(of: hit, matching: find.byType(Text)),
+    );
+    // Measured with the 14 pt icon: 100.25 x 28.4. Only the width grows by 4.
+    expect(pill.height, moreOrLessEquals(28.4, epsilon: 0.01));
+    expect(pill.width, moreOrLessEquals(104.25, epsilon: 0.01));
+    expect(tester.getSize(hit).height, kResetMinHitEdge);
+    expect(icon.width, moreOrLessEquals(18, epsilon: 0.01));
+    expect(icon.height, moreOrLessEquals(18, epsilon: 0.01));
+    expect(icon.center.dy, moreOrLessEquals(text.center.dy, epsilon: 0.01));
+    expect(icon.center.dy, moreOrLessEquals(pill.center.dy, epsilon: 0.01));
+    expect(
+      icon.left - pill.left,
+      moreOrLessEquals(kResetPillHorizontalPad, epsilon: 0.01),
+    );
+    expect(
+      text.left - icon.right,
+      moreOrLessEquals(kResetIconLabelGap, epsilon: 0.01),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'T-20.3-4 magnified still sets PageView NeverScrollableScrollPhysics',
     (tester) async {

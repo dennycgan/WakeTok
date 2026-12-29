@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
@@ -40,8 +39,8 @@ class MagnificationResetButton extends ConsumerWidget {
     );
     final fontSize = labelStyle.fontSize ?? 12;
     final lineBox = fontSize * (labelStyle.height ?? 1.0);
-    // Slightly larger than label; Cupertino hairline reads thin at 1×.
-    final iconSize = fontSize + 2;
+    // Same glyph and size (18) as the reset button in the order sheet.
+    final iconSize = fontSize + 6;
     final radius = BorderRadius.circular(kResetMinHitEdge);
 
     return Align(
@@ -89,9 +88,13 @@ class MagnificationResetButton extends ConsumerWidget {
                               SizedBox(
                                 width: iconSize,
                                 height: lineBox,
-                                child: Center(
-                                  child: _BoldCupertinoIcon(
-                                    CupertinoIcons.arrow_clockwise,
+                                // The icon is taller than the text line; let
+                                // it overflow so the pill keeps its height.
+                                child: OverflowBox(
+                                  minHeight: iconSize,
+                                  maxHeight: iconSize,
+                                  child: Icon(
+                                    Icons.refresh,
                                     size: iconSize,
                                     color: tokens.onMedia,
                                   ),
@@ -114,37 +117,6 @@ class MagnificationResetButton extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Cupertino glyphs are hairline; stack micro-offsets to read heavier.
-class _BoldCupertinoIcon extends StatelessWidget {
-  const _BoldCupertinoIcon(
-    this.icon, {
-    required this.size,
-    required this.color,
-  });
-
-  final IconData icon;
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    const d = 0.35;
-    Widget layer(Offset o) => Transform.translate(
-      offset: o,
-      child: Icon(icon, size: size, color: color),
-    );
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        layer(const Offset(-d, 0)),
-        layer(const Offset(d, 0)),
-        layer(const Offset(0, -d)),
-        layer(Offset.zero),
-      ],
     );
   }
 }

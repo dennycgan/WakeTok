@@ -177,14 +177,14 @@ Changing meta size without changing Reset/LIVE will break the “same chrome typ
 | Horizontal pad | **10** | `kResetPillHorizontalPad` |
 | Vertical pad | **7** | `kResetPillVerticalPad` (pill height) |
 | Icon↔label gap | **5** | `kResetIconLabelGap` |
-| Icon | `CupertinoIcons.arrow_clockwise` | **no** CustomPaint |
-| Icon size | `fontSize + 2` → **≈14** when `labelOnMedia` is 12 | relative link; see note below |
-| Icon weight | micro-offset stack (`_BoldCupertinoIcon`) | hairline Cupertino reads thin |
+| Icon | `Icons.refresh`, `onMedia` | same as the Order sheet reset button (§12A.1); **no** CustomPaint |
+| Icon size | `fontSize + 6` → **18** when `labelOnMedia` is 12 | relative link; see note below |
+| Icon weight | plain `Icon` | no stacked copies; the Material glyph is heavy enough |
 | Label | l10n `mainBrowseMagnificationReset` | `labelOnMedia` + shadows |
 | Hit min | **44×44** | `kResetMinHitEdge`; visual pill may be shorter; use `IntrinsicWidth/Height` so hit does **not** expand full-feed |
 | Leading of pill | **16** | same as meta; icon sits **inside** horizontal pad (not flush to pill edge) |
 
-**Reset icon size (confirmed):** code uses **`fontSize + 2`** (not a literal `14`) so the glyph stays coupled to `labelOnMedia` / meta / LIVE type. With today’s `fontSize = 12`, device-confirmed visual height is **≈14**. That **supersedes** the earlier layout-spec lock of **28** (`kResetIconSize`); 14 is the owner-confirmed current value, not an accidental leftover. Further tweaks are device-first — keep this notes file in sync with code.
+**Reset icon (owner decision 2026-12-30):** same glyph, size and color as the reset button in the Order sheet (§12A.1). Code uses **`fontSize + 6`** (not a literal `18`) so the icon follows the `labelOnMedia` size. This replaces the Cupertino glyph at `fontSize + 2`: at 14 the `Icons.refresh` shape is only about 9.3pt tall (the old one was about 12.6pt); at 18 it is about 12pt. The icon box is taller than the text line (about 14.4pt), so it overflows that line, centered; the pill height is unchanged and the pill and its hit area are 4pt wider. Guards: `cap20_still_magnification_test.dart` (pill size, centering) and `cap38_3_order_sheet_reset_test.dart` (same icon).
 
 **To adjust:**
 
@@ -194,7 +194,7 @@ Changing meta size without changing Reset/LIVE will break the “same chrome typ
 | Taller/shorter pill | ↑↓ `kResetPillVerticalPad` |
 | Roomier capsule | ↑ `kResetPillHorizontalPad` |
 | Gray shade | `onMediaPillFill` in tokens (keep Color in theme only) |
-| Icon size | change the `+ N` in `magnification_reset_button.dart` (keep relative to `fontSize`) |
+| Icon size | change the `+ N` in `magnification_reset_button.dart` (keep relative to `fontSize`) and the size in `order_control_half_sheet.dart` together |
 
 ---
 
@@ -390,7 +390,7 @@ size of **36** (§7, §7.2).
 1. MVP Overlay = **exactly 3 rows**. Hiding Location on Overlay is an **intentional MVP product decision**, not a bug or unfinished feature: richer fields (Location, etc.) belong in a **future long-press half-sheet**. `PresentationOverlaySnapshot.locationLabel` may still exist for that future path — **its presence does not mean Overlay row 4 will return**. Guard: `T-20.3-1` asserts `columnHeightFor` stays `3×rowHeight` even when `locationLabel` is set.  
 2. Reset↔meta gap = **12**.  
 3. Reset fill = **gray** (`onMediaPillFill`), **no** border; LIVE keeps **scrim + border**.  
-4. Reset icon = **Cupertino** clockwise at **`fontSize + 2`** (≈14 today; not the old layout lock of 28); no one-off CustomPaint unless owner asks again.  
+4. Reset icon = **`Icons.refresh`** at **`fontSize + 6`** (18 today), the same as the Order sheet reset button (owner decision 2026-12-30; replaces the Cupertino glyph at `fontSize + 2`); no one-off CustomPaint unless owner asks again.  
 5. Action column icon size **32** / hit **48** accepted (independent of Reset glyph size). Mute (Cap 36) and `"…"` (Cap 24) use icon size **36**.  
 6. LIVE **top** lock: band bottom + gap **0**; **left** **8** with Temp chip; **content-sized** `ShapeDecoration` stadium (not Material; not Temp 32 shell); spinner independent bottom-trailing; A2a honesty residual still §13.  
 7. Action column lowest icon follows Reset (formula), **not** the retired fixed `88` inset — see §7.3 deviation note.  

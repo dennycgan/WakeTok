@@ -15,6 +15,8 @@ import 'package:waketok/domain/session/order_policy.dart';
 import 'package:waketok/features/authorization/photos_authorization_notifier.dart';
 import 'package:waketok/features/library_smoke/asset_source_providers.dart';
 import 'package:waketok/features/library_smoke/playback_providers.dart';
+import 'package:waketok/features/main_browse/browse_magnification.dart';
+import 'package:waketok/features/main_browse/magnification_reset_button.dart';
 import 'package:waketok/features/main_browse/main_browse_providers.dart';
 import 'package:waketok/features/main_browse/order_control_half_sheet.dart';
 import 'package:waketok/l10n/app_localizations.dart';
@@ -119,6 +121,34 @@ RenderParagraph _paragraph(WidgetTester tester, String text) =>
     );
 
 void main() {
+  testWidgets('the magnification Reset uses the same icon', (tester) async {
+    Icon iconIn(Key key) => tester.widget<Icon>(
+      find.descendant(of: find.byKey(key), matching: find.byType(Icon)),
+    );
+    final container = await _pumpHost(tester);
+    final sheetIcon = iconIn(_reset);
+
+    container.read(browseMagnificationProvider.notifier).setStillMagnified(true);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: waketokTheme(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: MagnificationResetButton(overlaySnapshot: null),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final pillIcon = iconIn(const Key('magnificationResetButton'));
+    expect(pillIcon.icon, sheetIcon.icon);
+    expect(pillIcon.size, sheetIcon.size);
+    expect(pillIcon.color, sheetIcon.color);
+  });
+
   const zh = Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans');
   void fits(Locale locale) {
     // 1.15 stands in for Bold Text, which draws English about 10% wider.
