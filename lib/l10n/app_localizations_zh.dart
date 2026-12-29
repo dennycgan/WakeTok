@@ -546,7 +546,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mainBrowseOrderSheetResetSemantics =>
-      'Reset current list. Reloads your library and starts from the first item.';
+      'Reset current list. Reloads your library and starts over in the selected order.';
 
   @override
   String get mainBrowseListResetInProgress => 'Resetting list';
@@ -1517,7 +1517,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get mainBrowseOrderSheetReset => '重置当前列表';
 
   @override
-  String get mainBrowseOrderSheetResetSemantics => '重置当前列表。重新读取图库，并从第一项开始。';
+  String get mainBrowseOrderSheetResetSemantics => '重置当前列表。重新读取图库，按所选顺序从第一项开始。';
 
   @override
   String get mainBrowseListResetInProgress => '正在重置列表';

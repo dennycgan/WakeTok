@@ -551,7 +551,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mainBrowseOrderSheetResetSemantics =>
-      'Reset current list. Reloads your library and starts from the first item.';
+      'Reset current list. Reloads your library and starts over in the selected order.';
 
   @override
   String get mainBrowseListResetInProgress => 'Resetting list';

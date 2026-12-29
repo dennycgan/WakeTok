@@ -1053,7 +1053,7 @@ abstract class AppLocalizations {
   /// Cap 38 VoiceOver label for the reset button
   ///
   /// In en, this message translates to:
-  /// **'Reset current list. Reloads your library and starts from the first item.'**
+  /// **'Reset current list. Reloads your library and starts over in the selected order.'**
   String get mainBrowseOrderSheetResetSemantics;
 
   /// Cap 38 VoiceOver only: announced when a reset starts and read on the waiting screen

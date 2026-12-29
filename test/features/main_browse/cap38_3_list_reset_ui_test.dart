@@ -59,34 +59,92 @@ InkWell _orderInk(WidgetTester tester) => tester.widget<InkWell>(
   find.descendant(of: find.byKey(_order), matching: find.byType(InkWell)),
 );
 
+Finder _slotLabel(String text) =>
+    find.descendant(of: find.byKey(_order), matching: find.text(text));
+
+List<String> _queue(ListResetRig rig) => rig.container
+    .read(browseSessionProvider)
+    .requireValue
+    .session
+    .queue
+    .orderedAssetIds;
+
 List<String> _announced(WidgetTester tester) => [
   for (final a in tester.takeAnnouncements()) a.message,
 ];
 
 void main() {
-  testWidgets('T-38.3-19 the button closes the sheet and drops the draft', (
+  testWidgets(
+    'T-38.3-19 the button resets in the order selected in the sheet',
+    (tester) async {
+      final rig = ListResetRig(tester);
+      await rig.pump();
+      final reads = rig.sources.resolveCalls;
+      await _openSheet(tester);
+      await tester.tap(find.byKey(const Key('orderControlOption_oldestFirst')));
+      await tester.pump();
+      final hold = rig.holdNextRead();
+      expect(_slotLabel('New first'), findsOneWidget);
+      await _tapReset(tester);
+      expect(rig.container.read(browseListResetProvider).active, isTrue);
+      expect(_slotLabel('Old first'), findsOneWidget);
+      // Not the Confirm path: the old list stays until the read completes.
+      expect(rig.page.assetIdentifier, 'v1');
+      hold.complete();
+      await rig.work(30);
+
+      expect(find.byKey(_sheet), findsNothing);
+      expect(rig.sources.resolveCalls, reads + 1);
+      expect(
+        rig.container.read(browseOrderPreferenceProvider),
+        OrderPolicy.oldestFirst,
+      );
+      expect(_queue(rig), ['v3', 'v2', 'v1']);
+      expect(rig.page.assetIdentifier, 'v3');
+      expect(rig.plays, greaterThan(0));
+      await rig.dispose();
+    },
+  );
+
+  testWidgets('T-38.3-19b an unchanged selection keeps the preference', (
     tester,
   ) async {
     final rig = ListResetRig(tester);
     await rig.pump();
-    final reads = rig.sources.resolveCalls;
     await _openSheet(tester);
-    await tester.tap(find.byKey(const Key('orderControlOption_oldestFirst')));
-    await tester.pump();
-    final hold = rig.holdNextRead();
     await _tapReset(tester);
-    expect(rig.container.read(browseListResetProvider).active, isTrue);
-    hold.complete();
     await rig.work(30);
-
-    expect(find.byKey(_sheet), findsNothing);
-    expect(rig.sources.resolveCalls, reads + 1);
     expect(
       rig.container.read(browseOrderPreferenceProvider),
       OrderPolicy.newestFirst,
     );
-    expect(rig.page.assetIdentifier, 'v1');
-    expect(rig.plays, greaterThan(0));
+    expect(_queue(rig), listResetVideos);
+    await rig.dispose();
+  });
+
+  testWidgets('T-38.3-19c a failed reset keeps the new order for Retry', (
+    tester,
+  ) async {
+    final rig = ListResetRig(tester);
+    await rig.pump();
+    await _openSheet(tester);
+    await tester.tap(find.byKey(const Key('orderControlOption_oldestFirst')));
+    await tester.pump();
+    rig.failReads = true;
+    await _tapReset(tester);
+    await rig.work(30);
+    expect(find.byKey(_failed), findsOneWidget);
+    expect(
+      rig.container.read(browseOrderPreferenceProvider),
+      OrderPolicy.oldestFirst,
+    );
+    expect(_slotLabel('Old first'), findsOneWidget);
+
+    rig.failReads = false;
+    await tester.tap(find.byKey(const Key('mainBrowseFeedRetry')));
+    await rig.work(30);
+    expect(_queue(rig), ['v3', 'v2', 'v1']);
+    expect(rig.page.assetIdentifier, 'v3');
     await rig.dispose();
   });
 

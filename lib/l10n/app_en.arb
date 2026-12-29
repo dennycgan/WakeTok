@@ -704,7 +704,7 @@
   "@mainBrowseOrderSheetReset": {
     "description": "Cap 38 order-control sheet button: reload the library and rebuild the current list"
   },
-  "mainBrowseOrderSheetResetSemantics": "Reset current list. Reloads your library and starts from the first item.",
+  "mainBrowseOrderSheetResetSemantics": "Reset current list. Reloads your library and starts over in the selected order.",
   "@mainBrowseOrderSheetResetSemantics": {
     "description": "Cap 38 VoiceOver label for the reset button"
   },

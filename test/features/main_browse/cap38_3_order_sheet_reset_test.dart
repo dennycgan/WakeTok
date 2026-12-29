@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:waketok/app/browse/browse_list_reset.dart';
+import 'package:waketok/app/browse/browse_session_providers.dart'
+    show browseOrderPreferenceProvider;
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/domain/session/order_policy.dart';
@@ -178,7 +180,18 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('T-38.3-19 a reset during Confirm pops once, writes nothing', (
+  testWidgets('T-38.3-19b an unchanged selection keeps a null preference', (
+    tester,
+  ) async {
+    final container = await _pumpHost(tester);
+    expect(container.read(browseOrderPreferenceProvider), isNull);
+    await tester.tap(find.byKey(_reset));
+    await tester.pumpAndSettle();
+    expect(find.byType(OrderControlHalfSheet), findsNothing);
+    expect(container.read(browseOrderPreferenceProvider), isNull);
+  });
+
+  testWidgets('T-38.3-19 a reset during Confirm pops once, keeps the index', (
     tester,
   ) async {
     final gate = Completer<void>();

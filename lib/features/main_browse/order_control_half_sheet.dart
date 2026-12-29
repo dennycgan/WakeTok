@@ -125,7 +125,7 @@ class OrderControlHalfSheet extends ConsumerStatefulWidget {
 class _OrderControlHalfSheetState extends ConsumerState<OrderControlHalfSheet> {
   late OrderPolicy _draft;
 
-  /// Cap 38: a reset discards the draft and any Confirm still applying.
+  /// Cap 38: a reset takes over from any Confirm still applying.
   bool _resetRequested = false;
 
   @override
@@ -139,6 +139,12 @@ class _OrderControlHalfSheetState extends ConsumerState<OrderControlHalfSheet> {
       return;
     }
     _resetRequested = true;
+    // The reset uses the order selected here. An unchanged one is not written,
+    // so a null preference stays null.
+    if (_draft !=
+        effectiveBrowseOrderPolicy(ref.read(browseOrderPreferenceProvider))) {
+      ref.read(browseOrderPreferenceProvider.notifier).setPreference(_draft);
+    }
     unawaited(startBrowseListReset(context));
     if (ModalRoute.isCurrentOf(context) ?? false) {
       Navigator.of(context).pop();
