@@ -11,7 +11,8 @@
 - Branch: `android`. iOS is developed on `main`, which is merged into
   `android` often. `android` is merged into `main` at milestones, with merge
   commits only.
-- Feature scope: iOS behaviour at `c5406d5`, with the differences in ADR-A001.
+- Feature scope: iOS behaviour at `c5406d5`, with the differences in ADR-A001
+  and the single exception in ADR-A010 (iOS Cap 38, Reset the current list).
 - Architecture: Flutter interface and shared Dart rules, Kotlin media layer,
   Pigeon in between (ADR-A002).
 - Application id: `com.dennycgan.waketok`; debug builds add `.debug` and
@@ -62,7 +63,11 @@
 - [ ] Cap A6: Favourites (test first, owner decides, then build)
       (already decided: Favourites joins the Android system albums in first
       place; Cap A4 reserves the place and does not show it)
-- [ ] Cap A7: Share, Settings, first-launch guidance, app icon and copy
+- [ ] Cap A7: Share, Settings, first-launch guidance, app icon, copy and
+      Reset the current list (ADR-A010; depends on iOS Cap 38 being finished
+      and merged from `main` into `android`; verify on a real device that a
+      newly added video appears after reset in both a folder source and a
+      system album; also check SD card removal, partial access and system Back)
 - [ ] Cap A8: Layout, partial access and stability checks
       (includes memory after long scrolling)
 - [ ] Cap A9: Signed release

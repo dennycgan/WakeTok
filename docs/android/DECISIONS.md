@@ -34,7 +34,7 @@
 
 ## ADR-A001: Scope of the first Android version
 
-- Status: Accepted (2026-12-24)
+- Status: Accepted (2026-12-24); Decision 1 partially amended by ADR-A010 (2026-12-29)
 - Commit/PR anchor: docs-only decision, no code; this commit
 - Plain summary (owner reads this):
   The first Android version does what the iPhone app does at one fixed commit,
@@ -727,3 +727,45 @@
     phone check (owner's decision).
   - Listing 61 folders with about 9,000 items took at most 335 ms on Device-B.
     The state check took at most 76 ms on Device-A and 50 ms on Device-B.
+
+---
+
+## ADR-A010: Include Reset the current list (iOS Cap 38) in Android V1
+
+- Status: Accepted (2026-12-29)
+- Commit/PR anchor: docs-only decision, no code; this commit
+- Plain summary (owner reads this):
+  Android V1 includes the "Reset the current list" button from iOS Cap 38. It
+  is the only exception to freezing Android V1 at `c5406d5`; all other iOS V2
+  features stay out.
+- Context / what problem forced this:
+  ADR-A001 Decision 1 froze the Android V1 feature scope at `c5406d5` (iOS Caps
+  1 to 37) and excluded iOS V2 and later. On `main`, iOS Cap 38 will add a
+  "Reset the current list" button to the right of the Browse Order title in the
+  order half-sheet: it reads the media library again, rebuilds the current list
+  in the active order, and starts from the first item. The implementation will
+  live in shared `lib/` code, so merging `main` into `android` will bring it to
+  Android automatically.
+- Decision (what was chosen):
+  1. **Single exception to ADR-A001 Decision 1.** Android V1 includes iOS Cap
+     38 ("Reset the current list").
+  2. **Other iOS V2 features stay out.** No other iOS V2 work (including
+     listening to videos in the background, iOS Caps 39 to 42) is in scope for
+     Android V1.
+  3. **Verification in Cap A7.** Once iOS Cap 38 is finished on `main` and
+     merged into `android`, Cap A7 verifies on a real device that a newly added
+     video appears after a reset, both in a folder source and in a system
+     album, and checks SD card removal, partial access and system Back.
+- Rejected alternatives (why not):
+  - **Hide or disable the button on Android.** Because the feature is in shared
+    `lib/` and useful on Android as well, adding an Android-only capability
+    flag just to turn it off would add platform-specific branching without
+    user benefit.
+- Consequences / constraints accepted:
+  - Android V1 gains a useful shared capability with no extra platform-gating
+    code.
+  - Cap A7 depends on iOS Cap 38 being completed and merged from `main` into
+    `android` before that part of Cap A7 can be verified.
+  - Folder sources query the media library each time. System albums use the
+    folder catalogue, which is read again when the library state changes. No
+    Android-specific cache change is expected; Cap A7 confirms this.
