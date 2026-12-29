@@ -405,16 +405,15 @@
 ## Phase Roadmap (active capability only)
 Cap 38 — Reset the current list:
 
-- [ ] 38.1 Design and ADR draft (no code)
-- [ ] 38.2 Reset path: re-read the library, rebuild the list, landing target
+- [x] 38.1 Design and ADR draft (no code)
+- [x] 38.2 Reset path: re-read the library, rebuild the list, landing target (`972dd39`)
 - [ ] 38.3 Order sheet button, wait state, copy (EN / zh-Hans)
 - [ ] 38.4 Device acceptance on both iPhones, docs close-out
 
 ## Now working on (describe ONLY the in-progress item)
 - Goal (one line): Cap 38 — Reset the current list
-- Sub-steps done: none (Cap 37 closed, implementation `779722e`, ADR-079
-      Accepted; Cap 38–42 roadmap added)
-- Next step: 38.1 — Design and ADR draft (no code)
+- Sub-steps done: 38.1 Design and ADR draft; 38.2 Reset path (`972dd39`)
+- Next step: 38.3 — Order sheet button, wait state, copy (EN / zh-Hans)
 - Related decisions: ADR-055 (order-control half-sheet); ADR-056
       (confirm-to-apply order preference); ADR-059 Decision 10 (cache
       clear and index 0 on access-scope change, distinct from user reset)
