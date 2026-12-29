@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/features/main_browse/main_browse_providers.dart';
 import 'package:waketok/features/main_browse/still_in_library_dialogs.dart';
 
@@ -8,7 +9,7 @@ import 'package:waketok/features/main_browse/still_in_library_dialogs.dart';
 /// Returns `true` only when the current asset may proceed to mutation chrome
 /// or Host mutation. Shows the shared unavailable dialog iff the probe ends
 /// in [StillInLibraryStatus.missing]. Silent `false` for busy / stale / not
-/// actionable.
+/// actionable, and when a list reset started during the probe (Cap 38).
 Future<bool> ensureCurrentAssetStillInLibraryForMutation({
   required WidgetRef ref,
   required BuildContext context,
@@ -21,7 +22,11 @@ Future<bool> ensureCurrentAssetStillInLibraryForMutation({
     return false;
   }
 
+  final container = ProviderScope.containerOf(context, listen: false);
   final ok = await gate.probeCurrentAssetStillInLibrary();
+  if (container.read(browseListResetProvider).active) {
+    return false;
+  }
   if (ok) {
     return true;
   }

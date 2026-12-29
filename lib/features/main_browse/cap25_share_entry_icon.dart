@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/core/errors/app_error.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/features/library_smoke/asset_share_providers.dart';
@@ -55,18 +56,23 @@ class Cap25ShareEntryIcon extends ConsumerWidget {
       layer2DisplayReady: layer2Ready,
       liveMotionMounted: liveMotion,
     );
+    // Cap 38: no action on the old item while the list resets.
+    final listResetting = ref.watch(
+      browseListResetProvider.select((s) => s.active),
+    );
+    final tapEnabled = enable.tapEnabled && !listResetting;
 
     return Semantics(
       button: true,
-      enabled: enable.tapEnabled,
+      enabled: tapEnabled,
       label: l10n.cap25ShareEntryIconSemantics,
       child: Opacity(
-        opacity: enable.tapEnabled ? 1.0 : kActionColumnEntryIconDisabledOpacity,
+        opacity: tapEnabled ? 1.0 : kActionColumnEntryIconDisabledOpacity,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             key: const Key('cap25ShareEntryIcon'),
-            onTap: enable.tapEnabled
+            onTap: tapEnabled
                 ? () => _onShareTap(context: context, ref: ref, l10n: l10n)
                 : null,
             customBorder: const CircleBorder(),

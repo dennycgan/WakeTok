@@ -51,6 +51,7 @@ import 'package:waketok/features/main_browse/cap19_left_swipe_session.dart';
 import 'package:waketok/features/main_browse/cap24_more_panel_open.dart';
 import 'package:waketok/features/main_browse/cap28_chrome_axis_probe.dart';
 import 'package:waketok/features/main_browse/cap28_live_probe.dart';
+import 'package:waketok/features/main_browse/order_control_half_sheet.dart';
 import 'package:waketok/features/main_browse/order_control_panel_open.dart';
 import 'package:waketok/features/main_browse/cap26_live_long_press_arbitration.dart';
 import 'package:waketok/features/main_browse/cap26_live_long_press_gesture.dart';
@@ -820,14 +821,44 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
   /// Cap 38: only a failed reset retries through the reset path.
   void _retrySessionLoad(Object error) {
     if (error is BrowseListResetFailure) {
-      unawaited(
-        ref
-            .read(browseListResetProvider.notifier)
-            .start(showWaitImmediately: true),
-      );
+      unawaited(startBrowseListReset(context, showWaitImmediately: true));
       return;
     }
     ref.invalidate(browseSessionProvider);
+  }
+
+  /// Cap 38: black with a centred spinner and no text, instead of the old
+  /// picture. The label comes from [_listResetTouchMask].
+  Widget _listResetWait(WakeTokTokens tokens) {
+    _notePreheatInputs(
+      browseActive: false,
+      feedIndex: 0,
+      queueLength: 0,
+      roundEpoch: -1,
+    );
+    return Center(
+      key: const Key('mainBrowseListResetWait'),
+      child: CircularProgressIndicator(color: tokens.brandGold),
+    );
+  }
+
+  /// Cap 38: covers the media area during a reset. A tap means "do not
+  /// autoplay the landing item"; the empty long-press handler keeps a held
+  /// finger from counting as a tap.
+  Widget _listResetTouchMask(AppLocalizations l10n) {
+    final notePauseTap = ref.read(browseListResetProvider.notifier).notePauseTap;
+    return Semantics(
+      container: true,
+      label: l10n.mainBrowseListResetInProgress,
+      onTap: notePauseTap,
+      child: GestureDetector(
+        key: const Key('mainBrowseListResetMask'),
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: notePauseTap,
+        onLongPress: () {},
+      ),
+    );
   }
 
   void _noteLayer1Seed(String assetId, FeedPageMedia media) {
@@ -1171,10 +1202,20 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
       }
     });
 
-    return ColoredBox(
-      key: const Key('mainBrowseFeed'),
-      color: tokens.feedBackground,
-      child: asyncSession.when(
+    final (listResetting, showListResetWait) = ref.watch(
+      browseListResetProvider.select((s) => (s.active, s.showWait)),
+    );
+    // Cap 38: a return from Settings during a reset, or to a failed one, is
+    // not a resume. Cleared here because the waiting and failure states do not
+    // reach the data branch, and the next source would inherit the latch.
+    if (browseActive &&
+        (_listResetHeld || asyncSession.error is BrowseListResetFailure)) {
+      _browseResumeLatch = false;
+    }
+
+    final content = showListResetWait
+        ? _listResetWait(tokens)
+        : asyncSession.when(
         loading: () {
           _notePreheatInputs(
             browseActive: false,
@@ -1288,19 +1329,16 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
             // Cap 38: a reset lands with a fresh navigation activation even on
             // the same asset, and ahead of the Settings resume below. Outside
             // Browse the landing waits for the return.
-            if (browseActive) {
-              _browseResumeLatch = false;
-              if (coordinator.hasPendingListResetLanding) {
-                _beginCurrentItemActivation(
-                  currentId,
-                  source: 'list_reset',
-                  activationSource: PlaybackActivationSource.navigation,
-                );
-                coordinator.activateListResetLanding(
-                  roundEpoch: view.roundEpoch,
-                  displayGeneration: _activeDisplayGeneration!,
-                );
-              }
+            if (browseActive && coordinator.hasPendingListResetLanding) {
+              _beginCurrentItemActivation(
+                currentId,
+                source: 'list_reset',
+                activationSource: PlaybackActivationSource.navigation,
+              );
+              coordinator.activateListResetLanding(
+                roundEpoch: view.roundEpoch,
+                displayGeneration: _activeDisplayGeneration!,
+              );
             }
           } else if (_browseResumeLatch) {
             _browseResumeLatch = false;
@@ -1475,6 +1513,19 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
             ],
           );
         },
+      );
+
+    // One tree shape with and without a reset, so the old page keeps its
+    // Element and its picture while the mask is up.
+    return ColoredBox(
+      key: const Key('mainBrowseFeed'),
+      color: tokens.feedBackground,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(excluding: listResetting, child: content),
+          if (listResetting) _listResetTouchMask(l10n),
+        ],
       ),
     );
   }

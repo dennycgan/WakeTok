@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/features/main_browse/cap19_actions_half_sheet.dart';
@@ -46,8 +47,12 @@ class Cap19EntryIcon extends ConsumerWidget {
       transitionCovering: covering,
     );
     // Cap 26.4c / ADR-054: cover-visible AND chrome (Opacity + Semantics).
-    final entryEnabled = chromeReady && coverVisible;
-    final entryOpaque = actionable && coverVisible;
+    // Cap 38: no action on the old item while the list resets.
+    final listResetting = ref.watch(
+      browseListResetProvider.select((s) => s.active),
+    );
+    final entryEnabled = chromeReady && coverVisible && !listResetting;
+    final entryOpaque = actionable && coverVisible && !listResetting;
 
     return Semantics(
       button: true,

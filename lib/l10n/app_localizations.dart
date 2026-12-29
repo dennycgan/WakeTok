@@ -1044,6 +1044,30 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get mainBrowseOrderSheetCancel;
 
+  /// Cap 38 order-control sheet button: reload the library and rebuild the current list
+  ///
+  /// In en, this message translates to:
+  /// **'Reset current list'**
+  String get mainBrowseOrderSheetReset;
+
+  /// Cap 38 VoiceOver label for the reset button
+  ///
+  /// In en, this message translates to:
+  /// **'Reset current list. Reloads your library and starts from the first item.'**
+  String get mainBrowseOrderSheetResetSemantics;
+
+  /// Cap 38 VoiceOver only: announced when a reset starts and read on the waiting screen
+  ///
+  /// In en, this message translates to:
+  /// **'Resetting list'**
+  String get mainBrowseListResetInProgress;
+
+  /// Cap 38 VoiceOver only: announced when the reset list is ready
+  ///
+  /// In en, this message translates to:
+  /// **'List reset'**
+  String get mainBrowseListResetDone;
+
   /// Legacy Cap 7.4 stub; unused after Cap 7.5 feed (kept for key stability)
   ///
   /// In en, this message translates to:
