@@ -2077,7 +2077,9 @@ remain `false`. Kickoff Data Contract field no longer placeholder-only.
 
 ## ADR-024: Cap 13.8 Browse Snapshot cache — never cache an empty resolve; a mapped failure is not “empty”
 
-- Status: Accepted (2026-08-15)
+- Status: Accepted (2026-08-15);
+  supplemented by ADR-081 (2026-12-30): a list reset also clears the
+  cache.
 - Commit/PR anchor: 1a4f316
 - Plain summary (owner reads this):
   When a Browse tab resolves to zero items, WakeTok no longer remembers
@@ -3868,7 +3870,10 @@ remain `false`. Kickoff Data Contract field no longer placeholder-only.
   implementing anchor when Cap 26.2+ lands); Settings resume is **not**
   a trusted new navigation activation per ADR-058 (Accepted 2026-09-22,
   anchor `2c6e3b3`) — explicit `settingsResume` source; vertical swipe
-  become-current navigation activation unchanged
+  become-current navigation activation unchanged.
+  Decision 4 supplemented by ADR-081 (2026-12-30): a list reset is a new
+  navigation activation even for the same asset, and a pause during the
+  reset is kept for it.
 - Commit/PR anchor: `0df9ceb` (Cap 18.4 work — tap, center affordance,
   lifecycle auto-resume pivot; follows Cap 18.3 dual-signal work
   `84ef30c`); Cap 18.5 supplement anchor `04ef327`; Cap 18.5 preview
@@ -5542,7 +5547,9 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
 
 ## ADR-048: Browse Snapshot cache — invalidate on successful in-app album membership writes
 
-- Status: Accepted (2026-09-10)
+- Status: Accepted (2026-09-10);
+  supplemented by ADR-081 (2026-12-30): a list reset clears the whole
+  cache.
 - Commit/PR anchor: fbf2e82
 - Plain summary (owner reads this):
   After WakeTok successfully adds a photo or video to a user album
@@ -6988,6 +6995,8 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
   ADR-027 **reset strength** unchanged is **narrowly superseded by
   ADR-058** (Accepted 2026-09-22, anchor `2c6e3b3`). Trigger-set narrow
   amend (`{Settings}` only) remains.
+  Decision 3 narrowed by ADR-081 (2026-12-30): a draft order applies on
+  Confirm or on Reset.
 - Commit/PR anchor: 893c296
 - **Owner amend (2026-09-21):** Removed the unimplemented "Reserved
   two-line height" clause in Decision 2 and the sheet "reserves vertical
@@ -7083,7 +7092,9 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
 
 ## ADR-056: Cap 27 OrderPolicy newest/oldest/shuffle + process preference + All-rank sort
 
-- Status: Accepted (2026-09-20)
+- Status: Accepted (2026-09-20); Decision 6 narrowed by ADR-081
+  (2026-12-30): a list reset can also set the preference; the Decision 7
+  fallback when All is missing does not apply to a list reset.
 - Commit/PR anchor: ec7fbb1
 - Plain summary (owner reads this):
   Browse order choices become Newest, Oldest, and Shuffle. A
@@ -7355,6 +7366,8 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
   Settings resume is **not** a trusted new navigation activation;
   narrowly supersedes **ADR-055** Decision 8 clause that Cap 27 leaves
   ADR-027 reset strength unchanged.
+  Decision 3 narrowed by ADR-081 (2026-12-30): a return to Browse after a
+  list reset finished outside Browse is a navigation activation.
 - Commit/PR anchor: `2c6e3b3` (Cap 28.4 keep + `settingsResume` + A′
   soft completed-video resume; Profile `wtlive.log` probes)
 - Plain summary (owner reads this):
@@ -9208,7 +9221,9 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
 
 ## ADR-078: Mute silences WakeTok audio and lets other apps' audio continue
 
-- Status: **Accepted** (2026-12-22)
+- Status: **Accepted** (2026-12-22);
+  supplemented by ADR-081 (2026-12-30): the Mute button is disabled
+  during a list reset.
 - Commit/PR anchor: fe64bd1
 - Plain summary (owner reads this):
   The Mute button in the Action Column silences WakeTok videos and Live
@@ -9514,3 +9529,142 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
     refilling it.
   - ADR-048: unchanged. It removes only the entries of one album, and Decision 6
     does not apply to it.
+
+---
+
+## ADR-081: Reset the current list reloads the library through its own Session path
+
+- Status: Accepted (2026-12-30)
+- Commit/PR anchor: `972dd39` (reset path); `0916435` (button and waiting
+  state); `fe1a313` (selected order)
+- Plain summary (owner reads this):
+  A button in the Browse Order sheet reloads the photo library, rebuilds
+  the current list in the order selected in the sheet, and starts from the
+  first item at 0 seconds. Confirm is not needed. Sound stops at once. The
+  old picture stays for about 0.3 seconds, then a black screen with a gold
+  spinner appears until the new list is ready.
+- Context / what problem forced this:
+  - Browse Snapshots are cached for the process (ADR-024). New items in
+    Photos do not appear in the current list until the cache is cleared.
+  - Changing the order deliberately reuses the Snapshot (ADR-056 D7), so
+    it cannot serve as a reload.
+  - `restartSession()` publishes `AsyncLoading` before its first await, so
+    it cannot keep the old picture. ADR-059 D10 also keeps cache clearing
+    out of it.
+  - When the new first item is the same video, the Feed creates no new
+    activation and the Host reuses the existing player. Playback would
+    neither restart from zero nor restore the play intent.
+  - Setting the index to 0 while the old list is mounted makes the Feed
+    jump to and activate the old first item.
+- Decision (what was chosen):
+  1. **Separate path.** Reset has its own controller and its own Session
+     method. `restartSession()` and its guard tests do not change.
+     Features start a reset only through the controller.
+  2. **Two synchronous sections.** The tap section holds playback, clears
+     the Snapshot cache and advances the load generation. The commit
+     section publishes the list, sets the landing index, clears per-item
+     state and clears the playback pool. The old list and index do not
+     change between them.
+  3. **Selected order.** Reset uses the order selected in the sheet, and
+     the tap applies it without Confirm. If it differs from the effective
+     order, the process preference is written in the same synchronous
+     section, before the reset starts. An unchanged selection writes
+     nothing, so a null preference stays null. The new order is kept if
+     the reset fails or is superseded. The light Confirm path is not used.
+     Shuffle draws a new order. Newest and oldest return to the first item.
+  4. **Landing is a parameter.** Cap 38 implements only the first item.
+     Later capabilities may add landings without a second reset path.
+  5. **Playback hold.** From the tap, no page, Live Photo, lifecycle,
+     scrub or transition event may start playback. Operations queued
+     before the reset only pause. For a non-empty list the hold ends when
+     the Feed activates the landing item, not at the commit. For an empty
+     list, a failure or a cancelled reset it ends at once.
+  6. **Start from the beginning.** The commit always causes one new
+     navigation activation, even for the same asset, and it takes
+     priority over `settingsResume`. A pause from before the reset does
+     not carry over.
+  7. **Pause during reset.** A tap on the media area during the reset, or
+     opening Create, keeps the landing item from autoplaying. The choice
+     lasts until that item's first activation, including an iCloud wait,
+     and does not affect other items. A second tap does not undo it. A
+     Live Photo landing does not autoplay either; long-press still plays
+     it. If another list replaces the new one before its first activation,
+     the choice is dropped.
+  8. **Waiting state.** The old picture stays for about 0.3 seconds. After
+     that a black screen with a centred gold spinner and no text appears.
+     Other loading states do not change. There is no minimum display
+     time.
+  9. **Controls.** During a reset the Order slot, the four Action Column
+     buttons and media gestures are disabled. Settings, source switching
+     and Create stay available. Switching the source or an access-scope
+     rebuild cancels the reset at once.
+  10. **Failure.** A failed reset shows the existing failure state and
+      keeps the selected order. Its Retry runs the reset path again and
+      shows the waiting state. Retry for other failures does not change.
+  11. **All ranks are required.** For a multi-source list in newest or
+      oldest order, a failed All read fails the reset. It does not fall
+      back to source order.
+  12. **Soft-deleted items.** Reset does not clear the process list of
+      soft-deleted assets. An item deleted in WakeTok and recovered in
+      Photos still needs an app restart to appear.
+- Rejected alternatives:
+  - Discarding a choice that was not confirmed (the first version of this
+    design): a user who selected Newest and tapped Reset still got
+    Shuffle, which did not match the sheet.
+  - Calling `restartSession()` after clearing the cache: it drops the old
+    picture at once and does not restart the same video.
+  - Clearing the cache inside `restartSession()`: rejected by ADR-059 D10;
+    source switching would lose its cache.
+  - Setting the index to 0 before the reload, as the access-scope path
+    does: the old list would jump and activate its first item.
+  - `ref.invalidate` for Retry after a failed reset: the failure state
+    stays on screen during the reload, so the user gets no feedback.
+  - Ending the playback hold at the commit: the pool is already empty, so
+    a late `play()` from the old page becomes a pending play on the Host
+    and starts the new video, even after a pause during the reset.
+  - Marking the old page as not current to stop sound: its video surface
+    would be removed, so the old picture would be lost.
+  - A new Pigeon method to restart the current item: clearing the pool
+    already gives a new player at zero.
+- Consequences:
+  - Accepted difference between Confirm and Reset (owner, 2026-12-30).
+    Both rebuild the queue. Confirm reorders the items that are already
+    loaded, so new photos and videos do not appear, and an unchanged order
+    does nothing. Reset reads the photo library again, so new items appear
+    and removed items disappear, and it starts over even when the order is
+    unchanged.
+  - All cached Snapshots are dropped. The next visit to another source is
+    slower once. Reset does not preload All again.
+  - An empty result still waits for the existing 0.5, 1 and 2 second
+    retries.
+  - Accepted limit: if the tap falls inside a Host seek-to-zero, that
+    seek's completion can start sound briefly. It ends when the pool is
+    cleared, at the waiting screen or the commit.
+  - Shared Dart code changes also reach Android. No Pigeon contract or
+    platform capability value changes. Android must verify pool clearing
+    and late system-stop events on a device.
+- Relationship:
+  - ADR-024 and ADR-048: supplements them with one more user-triggered
+    reason to clear the Browse Snapshot cache. Empty results are still
+    not cached.
+  - ADR-025 D8: unchanged; its empty-result retries also apply here.
+  - ADR-040 D4: supplements it. A completed reset is a new navigation
+    activation even for the same asset. Decision 7 above is a narrow
+    exception to the default play intent of that activation.
+  - ADR-045: unchanged; a partly failed pool still plays.
+  - ADR-050: unchanged; the soft-delete exclusion list is kept.
+  - ADR-055 D3: narrowed. Draft edits apply on Confirm or on Reset.
+    Cancel still discards them, and Confirm does not change.
+  - ADR-056 D6: narrowed. The preference is null until a Confirm or a
+    reset first changes it. It is still never persisted.
+  - ADR-056 D7: unchanged for changing the order. The fallback when All is
+    missing is narrowed for the reset path only.
+  - ADR-057: a reset is a real Session boundary.
+  - ADR-058 D3: narrowed. If a reset finishes outside Browse, the return
+    uses navigation activation instead of `settingsResume`.
+  - ADR-059 D10: followed. Its clear, index and restart order still
+    applies to the access-scope path only.
+  - ADR-066: followed; the reset advances the round epoch.
+  - ADR-076: followed; no large-text layout is added.
+  - ADR-078: supplements the Mute button with one disabled state, during a
+    reset. The Mute value and audio session rules do not change.

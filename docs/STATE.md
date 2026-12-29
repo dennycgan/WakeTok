@@ -238,13 +238,15 @@
       `requestPresentationFileName`; device acceptance passed on
       iPhone 13 Pro (iOS 26.6) and iPhone 17 (iOS 27.2.1);
       PHASE_HISTORY)
-- [ ] Cap 38 — Reset the current list
-      <-- YOU ARE HERE
-      (button beside the Browse Order title; re-reads the photo library,
-      rebuilds the current list with the applied order and starts from the
-      first item; iOS and Android)
+- [x] Cap 38 — Reset the current list
+      (ADR-081 Accepted, work `972dd39`, `0916435`, `fe1a313`; button
+      beside the Browse Order title; re-reads the photo library, rebuilds
+      the current list in the order selected in the sheet and starts from
+      the first item; shared with Android; device check passed on
+      iPhone 13 Pro and iPhone 17 for the steps listed in PHASE_HISTORY)
 - [ ] Cap 39 — Listen mode: native background playback and lock-screen
       controls (opens with a device probe; stop if it fails)
+      <-- YOU ARE HERE
 - [ ] Cap 40 — Listen mode: Browse UI and foreground auto-advance
 - [ ] Cap 41 — Listen mode: iCloud wait, interruptions and audio routes
 - [ ] Cap 42 — Listen mode: device acceptance and App Store release
@@ -403,20 +405,17 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Cap 38 — Reset the current list:
-
-- [x] 38.1 Design and ADR draft (no code)
-- [x] 38.2 Reset path: re-read the library, rebuild the list, landing target (`972dd39`)
-- [ ] 38.3 Order sheet button, wait state, copy (EN / zh-Hans)
-- [ ] 38.4 Device acceptance on both iPhones, docs close-out
+Cap 38 is closed (PHASE_HISTORY). The phases of Cap 39 — Listen mode:
+native background playback and lock-screen controls — are awaiting owner
+approval. No phase is active.
 
 ## Now working on (describe ONLY the in-progress item)
-- Goal (one line): Cap 38 — Reset the current list
-- Sub-steps done: 38.1 Design and ADR draft; 38.2 Reset path (`972dd39`)
-- Next step: 38.3 — Order sheet button, wait state, copy (EN / zh-Hans)
-- Related decisions: ADR-055 (order-control half-sheet); ADR-056
-      (confirm-to-apply order preference); ADR-059 Decision 10 (cache
-      clear and index 0 on access-scope change, distinct from user reset)
+- Goal (one line): Cap 39 — Listen mode: native background playback and
+      lock-screen controls (not started)
+- Sub-steps done: none
+- Next step: owner approval of the Cap 39 phases; the Cap opens with a
+      device probe and stops if the probe fails
+- Related decisions: none yet for Cap 39
 
 ## Contract pointers (don't memorize, go read the source)
 - **BrowseSession ↔ Origin (ADR-057 D6):** `BrowseSessionNotifier` must
@@ -909,6 +908,7 @@ Cap 38 — Reset the current list:
 | 490 | Closed | Main Browse Screen | Cap 35.2b | Browse chrome text follows the iOS Larger Text setting and breaks at accessibility sizes: top bar labels overlap, bottom bar labels clip at different sizes, date and loading text overlap (Action Column icons unaffected) | Every `Text` follows the system text size while the chrome geometry assumes the default size; present since v1.0.0 (a Cap 27.4 test already noted the shell overflowing at 2x text on SE). Found on device during the Cap 35.2b check (2026-10-11). Owner moved the fix into v1.0.1 on 2026-10-11 | Closed by Cap 35.2c | ADR-076 |
 | 491 | Accepted (phase) | App-wide | Cap 35.2c | With iOS Bold Text on, Latin letters and digits draw about one weight step heavier, and wider, at the same size and position; Chinese glyphs are unchanged. The system font is fixed when the app process starts: turning Bold Text on or off while the app runs changes nothing until the app is force-quit and reopened (SE simulator pixel comparison and owner check on Kafka, 2026-10-12). On a 375 pt SE in English the top bar gap between "Saved pools" and "Create Pool" narrows from about 5 pt to about 2 pt, and on the permission request page the first point and the button label wrap to two lines; no overflow or overlap found (SE simulator en and zh-Hans, Kafka English) | `MediaQuery.boldText` false removes only the framework bold; the iOS engine still takes the system font with Bold Text applied (flutter/flutter#162804, open, not fixed in Flutter 3.41.9), resolves it once per process and does not reload it when Bold Text changes. Bundling an app font would change the typeface on every screen. Owner accepted the residual on 2026-10-11 | Re-evaluate when flutter/flutter#162804 is fixed | ADR-076 |
 | 492 | Accepted (phase) | App Foundation | post Cap 35 | Architecture guards: `dependency_test` / `localization_test` / `file_content_read_test` scan the real tree only (no violate→must-fail samples); conditional-import second URI (`if (dart.library.io) '…'`) unscanned; `_posixRel` in `dependency_test` and `localization_test` can drop the filename in failure paths. 2026-10-31 temp-worktree probes: core bans red; conditional-import miss; TextStyle still debt **424** | No known escaped violation in tree; deferred on necessity | Next `dependency_test` change (e.g. new boundary) or Android port kickoff: extract pure scanners, add violate + clean samples (incl. conditional import), fix `_posixRel`, extract shared helpers in the same change | ADR-009 / ADR-012 / ADR-067 |
+| 493 | Open | Main Browse Screen / Cap 14, Cap 28 | Cap 38.4 | After a return from Settings to an empty list or a load failure screen, the return marker stays set. If the user then switches the source, the first item of the new source is treated as a return from Settings and does not autoplay when playback was paused by hand before, or when that item is a Live Photo. The failure screen of a list reset is not affected | Found by code reading during Cap 38; not reproduced. `_browseResumeLatch` in `vertical_media_feed.dart` is consumed only when a non-empty list is shown. A fix changes the Settings return logic of Cap 14 and Cap 28; the owner decided not to fix it in Cap 38 | When the Settings return logic is next changed, or if seen in normal use | ADR-058; ADR-081 |
 
 > Known debt ID **402 is permanently retired and must not be reused**:
 > historical append-only notes used “UX-1 (402)” for debt **436**, while an
