@@ -64,10 +64,16 @@
       (already decided: Favourites joins the Android system albums in first
       place; Cap A4 reserves the place and does not show it)
 - [ ] Cap A7: Share, Settings, first-launch guidance, app icon, copy and
-      Reset the current list (ADR-A010; depends on iOS Cap 38 being finished
-      and merged from `main` into `android`; verify on a real device that a
-      newly added video appears after reset in both a folder source and a
-      system album; also check SD card removal, partial access and system Back)
+      Reset the current list (ADR-A010; iOS Cap 38 is merged from `main` into
+      `android`; reset uses the order currently selected in the order
+      half-sheet without tapping Confirm first, ADR-081; verify on a real
+      device that a newly added video appears after reset in both a folder
+      source and a system album, that the same video restarts from 0 seconds
+      after reset, and that a late system playback-stop event from the old
+      video does not stop the new video; also check SD card removal, partial
+      access and system Back; the Reset icon when zooming a photo now matches
+      the order half-sheet, verify its size and vertical centring on a real
+      device — shared visual change from `main`, no new Android ADR needed)
 - [ ] Cap A8: Layout, partial access and stability checks
       (includes memory after long scrolling)
 - [ ] Cap A9: Signed release
