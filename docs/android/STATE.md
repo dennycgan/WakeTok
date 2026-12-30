@@ -58,7 +58,7 @@
 - [x] Cap A4: Folder sources, Build a Pool, Saved pools
       (PHASE_HISTORY)
 - [ ] Cap A5: "…" half-sheet, Move to Album, permanent delete
-      (starts with a data-safety test on generated files)
+      (starts with a data-safety test on generated and newly taken files)
       <-- YOU ARE HERE
 - [ ] Cap A6: Favourites (test first, owner decides, then build)
       (already decided: Favourites joins the Android system albums in first
@@ -79,13 +79,30 @@
 - [ ] Cap A9: Signed release
 
 ## Phase Roadmap (active capability only)
-Cap A5: "…" half-sheet, Move to Album and permanent delete. Not planned yet.
+Cap A5: "…" half-sheet, Move to Album and permanent delete on Device-A and
+Device-B.
+Legend: [x] done  [~] in progress  [ ] todo
+
+The phases run in this order, one at a time. A move within one storage can be
+undone, so it comes before permanent delete. Copying and then deleting the
+original is the most complex, so it comes last.
+
+- [ ] A5.0 Data-safety test, report and ADR-A011, on an experiment branch that
+      is not merged. Emulators first, then both phones.
+- [ ] A5.1 Contract and capabilities (shared); file path and file name in the
+      "…" half-sheet. The Mac does not change Pigeon until it is merged.
+- [ ] A5.2 Move within one storage.
+- [ ] A5.3 Permanent delete.
+- [ ] A5.4 Copy, then delete the original; progress and recovery.
+- [ ] A5.5 Rerun every scenario on production code, remove the test lock and
+      close.
 
 ## Now working on
 - Goal: Cap A5, "…" half-sheet, Move to Album and permanent delete.
 - Done: Cap A0 to Cap A4 (PHASE_HISTORY).
-- Next step: Cap A5 design. It starts with a data-safety test that uses only
-  generated files, before any code that moves or deletes the owner's files.
+- Next step: A5.0, the data-safety test on emulators, before any production
+  code that moves or deletes files. On the phones it may only touch files made
+  or taken after the test started; code locks everything else.
 - Related decisions: ADR-A001 (Decisions 5 and 6: moving and deleting), ADR-A005
   (identifiers and library access) and ADR-A009 (folder sources).
 
