@@ -1422,6 +1422,60 @@ abstract class AppLocalizations {
   /// **'Couldn\'t add to album. Try again.'**
   String get cap19PanelAddToAlbumError;
 
+  /// Cap A5.2 move panel title, Cap 24 button, and entry semantics on Android
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Album'**
+  String get capA5MoveToAlbumTitle;
+
+  /// Cap A5.2 badge on the item's current folder row
+  ///
+  /// In en, this message translates to:
+  /// **'Current album'**
+  String get capA5MoveCurrentAlbumBadge;
+
+  /// Cap A5.2 footer under the move target list for a photo
+  ///
+  /// In en, this message translates to:
+  /// **'Only albums that can hold this photo are shown.'**
+  String get capA5MoveTargetsFooterPhoto;
+
+  /// Cap A5.2 footer under the move target list for a video
+  ///
+  /// In en, this message translates to:
+  /// **'Only albums that can hold this video are shown.'**
+  String get capA5MoveTargetsFooterVideo;
+
+  /// Cap A5.2 empty move targets for a photo
+  ///
+  /// In en, this message translates to:
+  /// **'No other album can hold this photo.'**
+  String get capA5MoveTargetsEmptyPhoto;
+
+  /// Cap A5.2 empty move targets for a video
+  ///
+  /// In en, this message translates to:
+  /// **'No other album can hold this video.'**
+  String get capA5MoveTargetsEmptyVideo;
+
+  /// Cap A5.2 move success toast
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to {album}'**
+  String capA5MoveSuccess(String album);
+
+  /// Cap A5.2 move success toast when the host renamed the file
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to {album} as {name}'**
+  String capA5MoveSuccessRenamed(String album, String name);
+
+  /// Cap A5.2 move failure toast
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t move. Try again.'**
+  String get capA5MoveError;
+
   /// Cap 19.5b Favorites section header above album list
   ///
   /// In en, this message translates to:

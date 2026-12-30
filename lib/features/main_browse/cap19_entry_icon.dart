@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
+import 'package:waketok/features/library_smoke/android_move_providers.dart';
 import 'package:waketok/features/main_browse/cap19_actions_half_sheet.dart';
 import 'package:waketok/features/main_browse/cap19_entry_layout.dart';
 import 'package:waketok/features/main_browse/main_browse_providers.dart';
@@ -37,6 +38,7 @@ class Cap19EntryIcon extends ConsumerWidget {
 
     final l10n = AppLocalizations.of(context)!;
     final tokens = Theme.of(context).extension<WakeTokTokens>()!;
+    final isMove = ref.watch(androidMoveRepositoryProvider) != null;
     final actionable = ref.watch(mainBrowseCurrentAssetActionableProvider);
     final coverVisible = ref.watch(
       mainBrowseCurrentAssetMediaCoverVisibleProvider,
@@ -57,7 +59,9 @@ class Cap19EntryIcon extends ConsumerWidget {
     return Semantics(
       button: true,
       enabled: entryEnabled,
-      label: l10n.cap19EntryIconSemantics,
+      label: isMove
+          ? l10n.capA5MoveToAlbumTitle
+          : l10n.cap19EntryIconSemantics,
       child: Opacity(
         opacity: entryOpaque ? 1.0 : kActionColumnEntryIconDisabledOpacity,
         child: Material(

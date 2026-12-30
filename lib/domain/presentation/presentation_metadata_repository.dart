@@ -18,7 +18,8 @@ abstract class PresentationMetadataRepository {
     String assetIdentifier,
   );
 
-  /// Cap 37: display file name without its extension. Null when unavailable.
-  /// Requested only when the "…" half-sheet opens.
+  /// Cap 37 / ADR-A012: display file name. iOS omits the extension; Android
+  /// includes it. Null when unavailable. Requested only when the "…"
+  /// half-sheet opens.
   Future<String?> requestPresentationFileName(String assetIdentifier);
 }

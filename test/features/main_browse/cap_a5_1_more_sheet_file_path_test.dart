@@ -10,6 +10,7 @@ import 'package:waketok/l10n/app_localizations.dart';
 
 import '../../library_smoke/fake_asset_source_repository.dart';
 import '../../library_smoke/fake_presentation_file_path_repository.dart';
+import '../../library_smoke/fake_presentation_metadata_repository.dart';
 import '../authorization/permission_ui_test_harness.dart';
 import 'still_cover_test_helpers.dart';
 
@@ -324,6 +325,142 @@ void main() {
           tester.state<ScrollableState>(scrollable).position;
       expect(position.pixels, 0);
       expect(position.maxScrollExtent, 0);
+
+      final deleteRect = tester.getRect(
+        find.byKey(const Key('cap24SoftDeleteSheetDelete')),
+      );
+      final sheetRect = tester.getRect(
+        find.byKey(const Key('cap24MoreHalfSheet')),
+      );
+      expect(deleteRect.bottom, lessThanOrEqualTo(sheetRect.bottom + 0.5));
+      expect(deleteRect.top, greaterThanOrEqualTo(sheetRect.top - 0.5));
+    },
+  );
+
+  testWidgets('W-A5.2-file-name path provider wraps file name', (tester) async {
+    const longName =
+        'VeryLongAndroidFileName_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789.jpg';
+    await tester.pumpWidget(
+      permissionUiHarness(
+        repo: ControllablePhotosAuthorizationRepository(PhotosAccess.full),
+        assetSources: _localSources(),
+        presentationFilePath: FakePresentationFilePathRepository(
+          path: const PresentationFilePath(
+            onRemovableVolume: false,
+            relativePath: 'Pictures/Trips/',
+          ),
+        ),
+        presentationMetadata: FakePresentationMetadataRepository(
+          fileNameById: {'a1': longName},
+        ),
+        minuteLandmarkLoader: _landmark,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openMoreSheet(tester);
+
+    final wrapText = tester.widget<Text>(
+      find.byKey(const Key('cap24MoreSheetFileNameValue')),
+    );
+    expect(wrapText.maxLines, isNull);
+    expect(wrapText.overflow, TextOverflow.visible);
+  });
+
+  testWidgets('W-A5.2-file-name null path provider keeps ellipsis', (
+    tester,
+  ) async {
+    const longName =
+        'VeryLongAndroidFileName_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789.jpg';
+    await tester.pumpWidget(
+      permissionUiHarness(
+        repo: ControllablePhotosAuthorizationRepository(PhotosAccess.full),
+        assetSources: _localSources(),
+        presentationMetadata: FakePresentationMetadataRepository(
+          fileNameById: {'a1': longName},
+        ),
+        minuteLandmarkLoader: _landmark,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openMoreSheet(tester);
+
+    final ellipsisText = tester.widget<Text>(
+      find.byKey(const Key('cap24MoreSheetFileNameValue')),
+    );
+    expect(ellipsisText.maxLines, 1);
+    expect(ellipsisText.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets(
+    'W-A5.2-360x640: long SD path + 60-char name; wrap; scroll keeps Delete',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const folder =
+          'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijkl';
+      expect(folder.length, 74);
+      const fileName =
+          'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrst.jpg';
+      expect(fileName.length, 60);
+
+      await tester.pumpWidget(
+        permissionUiHarness(
+          repo: ControllablePhotosAuthorizationRepository(PhotosAccess.full),
+          assetSources: _localSources(),
+          presentationFilePath: FakePresentationFilePathRepository(
+            path: const PresentationFilePath(
+              onRemovableVolume: true,
+              relativePath: '$folder/',
+            ),
+          ),
+          presentationMetadata: FakePresentationMetadataRepository(
+            fileNameById: {'a1': fileName},
+          ),
+          minuteLandmarkLoader: _landmark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openMoreSheet(tester);
+
+      final pathText = tester.widget<Text>(
+        find.byKey(const Key('cap24MoreSheetFilePathValue')),
+      );
+      expect(pathText.maxLines, isNull);
+      expect(
+        _pathValue(tester)!.replaceAll('\u200B', ''),
+        'SD card/$folder',
+      );
+
+      final nameText = tester.widget<Text>(
+        find.byKey(const Key('cap24MoreSheetFileNameValue')),
+      );
+      expect(nameText.maxLines, isNull);
+      expect(nameText.overflow, TextOverflow.visible);
+      expect(nameText.data, fileName);
+      expect(
+        find.byKey(const Key('cap24MoreSheetSavedTimeBlock')),
+        findsOneWidget,
+      );
+
+      final sheetContext = tester.element(
+        find.byKey(const Key('cap24MoreHalfSheet')),
+      );
+      final valueStyle = Theme.of(sheetContext).textTheme.bodyMedium;
+      expect(nameText.style?.fontSize, valueStyle?.fontSize);
+      expect(pathText.style?.fontSize, valueStyle?.fontSize);
+
+      final scrollable = find.descendant(
+        of: find.byKey(const Key('cap24MoreHalfSheet')),
+        matching: find.byType(Scrollable),
+      );
+      final position = tester.state<ScrollableState>(scrollable).position;
+      if (position.maxScrollExtent > 0) {
+        await tester.drag(scrollable, Offset(0, -position.maxScrollExtent));
+        await tester.pumpAndSettle();
+      }
 
       final deleteRect = tester.getRect(
         find.byKey(const Key('cap24SoftDeleteSheetDelete')),

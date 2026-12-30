@@ -14,6 +14,7 @@ import 'package:waketok/core/theme/status_bar_style.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/domain/authorization/photos_authorization_repository.dart';
+import 'package:waketok/domain/library/android_move_repository.dart';
 import 'package:waketok/domain/presentation/presentation_file_path_repository.dart';
 import 'package:waketok/features/authorization/open_app_settings.dart';
 import 'package:waketok/features/authorization/photos_access_gate.dart';
@@ -21,6 +22,7 @@ import 'package:waketok/features/authorization/photos_authorization_notifier.dar
 import 'package:waketok/domain/live_photo/live_photo_repository.dart';
 import 'package:waketok/features/library_smoke/album_cover_providers.dart';
 import 'package:waketok/features/library_smoke/album_mutation_providers.dart';
+import 'package:waketok/features/library_smoke/android_move_providers.dart';
 import 'package:waketok/features/library_smoke/asset_favorite_providers.dart';
 import 'package:waketok/features/library_smoke/asset_share_providers.dart';
 import 'package:waketok/features/library_smoke/asset_soft_delete_providers.dart';
@@ -105,6 +107,7 @@ Widget permissionUiHarness({
   FakePlaybackRepository? playback,
   FakePresentationMetadataRepository? presentationMetadata,
   PresentationFilePathRepository? presentationFilePath,
+  AndroidMoveRepository? androidMove,
   LivePhotoRepository? livePhoto,
   FakeSavedPoolRepository? savedPools,
   bool sharedMuteInitiallyMuted = false,
@@ -191,6 +194,8 @@ Widget permissionUiHarness({
         presentationFilePathRepositoryProvider.overrideWithValue(
           presentationFilePath,
         ),
+      if (androidMove != null)
+        androidMoveRepositoryProvider.overrideWithValue(androidMove),
       livePhotoRepositoryProvider.overrideWithValue(
         livePhoto ?? FakeLivePhotoRepository(),
       ),

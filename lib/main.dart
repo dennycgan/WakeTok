@@ -8,6 +8,7 @@ import 'package:waketok/app/android_video_surface.dart';
 import 'package:waketok/app/browse/android_asset_source_repository.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/app/browse/remembering_album_names_asset_source_repository.dart';
+import 'package:waketok/app/browse/snapshot_clearing_android_move_repository.dart';
 import 'package:waketok/app/browse/snapshot_invalidating_album_mutation_repository.dart';
 import 'package:waketok/app/cap19_left_swipe_providers.dart';
 import 'package:waketok/app/cap30_first_launch_guide_providers.dart';
@@ -47,6 +48,7 @@ import 'package:waketok/features/authorization/photos_access_gate.dart';
 import 'package:waketok/features/authorization/photos_authorization_notifier.dart';
 import 'package:waketok/features/library_smoke/album_cover_providers.dart';
 import 'package:waketok/features/library_smoke/album_mutation_providers.dart';
+import 'package:waketok/features/library_smoke/android_move_providers.dart';
 import 'package:waketok/features/library_smoke/asset_favorite_providers.dart';
 import 'package:waketok/features/library_smoke/asset_share_providers.dart';
 import 'package:waketok/features/library_smoke/asset_soft_delete_providers.dart';
@@ -194,6 +196,14 @@ Future<void> main() async {
           presentationFilePathRepositoryProvider.overrideWithValue(
             androidMediaMutationGateway,
           ),
+          androidMoveRepositoryProvider.overrideWith((ref) {
+            return SnapshotClearingAndroidMoveRepository(
+              inner: androidMediaMutationGateway!,
+              onMoved: () {
+                ref.read(browseSnapshotCacheProvider.notifier).clear();
+              },
+            );
+          }),
           openAppSettingsProvider.overrideWithValue(
             AndroidPlatformGateway().openAppSettings,
           ),

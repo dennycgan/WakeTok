@@ -788,6 +788,41 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cap19PanelAddToAlbumError => 'Couldn\'t add to album. Try again.';
 
   @override
+  String get capA5MoveToAlbumTitle => 'Move to Album';
+
+  @override
+  String get capA5MoveCurrentAlbumBadge => 'Current album';
+
+  @override
+  String get capA5MoveTargetsFooterPhoto =>
+      'Only albums that can hold this photo are shown.';
+
+  @override
+  String get capA5MoveTargetsFooterVideo =>
+      'Only albums that can hold this video are shown.';
+
+  @override
+  String get capA5MoveTargetsEmptyPhoto =>
+      'No other album can hold this photo.';
+
+  @override
+  String get capA5MoveTargetsEmptyVideo =>
+      'No other album can hold this video.';
+
+  @override
+  String capA5MoveSuccess(String album) {
+    return 'Moved to $album';
+  }
+
+  @override
+  String capA5MoveSuccessRenamed(String album, String name) {
+    return 'Moved to $album as $name';
+  }
+
+  @override
+  String get capA5MoveError => 'Couldn\'t move. Try again.';
+
+  @override
   String get cap19PanelFavoritesSectionTitle => 'Quick action';
 
   @override
@@ -1808,6 +1843,37 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get cap19PanelAddToAlbumError => '无法添加到相册，请重试。';
+
+  @override
+  String get capA5MoveToAlbumTitle => '移动到相册';
+
+  @override
+  String get capA5MoveCurrentAlbumBadge => '当前相册';
+
+  @override
+  String get capA5MoveTargetsFooterPhoto => '仅显示可放入此照片的相册。';
+
+  @override
+  String get capA5MoveTargetsFooterVideo => '仅显示可放入此视频的相册。';
+
+  @override
+  String get capA5MoveTargetsEmptyPhoto => '没有其他相册可放入此照片。';
+
+  @override
+  String get capA5MoveTargetsEmptyVideo => '没有其他相册可放入此视频。';
+
+  @override
+  String capA5MoveSuccess(String album) {
+    return '已移动到 $album';
+  }
+
+  @override
+  String capA5MoveSuccessRenamed(String album, String name) {
+    return '已移动到 $album，文件名为 $name';
+  }
+
+  @override
+  String get capA5MoveError => '无法移动，请重试。';
 
   @override
   String get cap19PanelFavoritesSectionTitle => '快捷操作';

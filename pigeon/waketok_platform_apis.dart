@@ -552,11 +552,13 @@ abstract class PhotoLibraryApi {
   @async
   PresentationFileSizeDto requestPresentationFileSize(String assetIdentifier);
 
-  /// Cap 37: display file name of one asset, without its extension.
+  /// Cap 37 / ADR-A012: display file name of one asset.
   ///
-  /// Requested only when the "…" half-sheet opens. Reads resource metadata
-  /// only; never downloads iCloud content. Null when the name is
-  /// unavailable. Missing asset → [ErrorCode.assetUnavailable].
+  /// iOS returns the name without its extension; Android returns the media
+  /// library display name including the extension. Requested only when the
+  /// "…" half-sheet opens. Reads resource metadata only; never downloads
+  /// iCloud content. Null when the name is unavailable. Missing asset →
+  /// [ErrorCode.assetUnavailable].
   @async
   String? requestPresentationFileName(String assetIdentifier);
 
@@ -1046,8 +1048,9 @@ class AndroidMoveResultDto {
   /// Identifier of the file in the target folder after the move.
   String assetIdentifier;
 
-  /// Display name without extension when the host renamed the file; null when
-  /// the name is unchanged. Same rules as [PhotoLibraryApi.requestPresentationFileName].
+  /// Display name when the host renamed the file; null when the name is
+  /// unchanged. iOS would omit the extension; Android includes it
+  /// (ADR-A012), matching [PhotoLibraryApi.requestPresentationFileName].
   String? newDisplayName;
 }
 
@@ -1077,9 +1080,12 @@ class AndroidInterruptedMoveDto {
 ///   target cannot hold this kind [ErrorCode.albumNotWritable], not enough
 ///   space [ErrorCode.insufficientStorage]. Any thrown error means the
 ///   original is unchanged and the destination folder has no new visible
-///   file. If a storage volume disappears mid-copy, an unpublished temporary
-///   file may remain until that volume returns and is cleaned up. Both files
-///   present is [AndroidMoveOutcome.keptBoth], not an error.
+///   file. Same-storage moves are an exception: when the post-move check
+///   fails after the file has already been relocated, the host still throws,
+///   and the intact file may already be in the destination folder. If a
+///   storage volume disappears mid-copy, an unpublished temporary file may
+///   remain until that volume returns and is cleaned up. Both files present
+///   is [AndroidMoveOutcome.keptBoth], not an error.
 /// - When [deleteAsset] throws any error other than
 ///   [ErrorCode.operationCancelled], the file may still exist or its fate may
 ///   be unknown. Dart must keep the item in the session queue.
