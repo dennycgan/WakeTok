@@ -87,8 +87,8 @@ The phases run in this order, one at a time. A move within one storage can be
 undone, so it comes before permanent delete. Copying and then deleting the
 original is the most complex, so it comes last.
 
-- [ ] A5.0 Data-safety test, report and ADR-A011, on an experiment branch that
-      is not merged. Emulators first, then both phones.
+- [x] A5.0 Data-safety test, report and ADR-A011, on an experiment branch that
+      is not merged. Passed on emulators, Device-B and Device-A.
 - [ ] A5.1 Contract and capabilities (shared); file path and file name in the
       "…" half-sheet. The Mac does not change Pigeon until it is merged.
 - [ ] A5.2 Move within one storage.
@@ -99,12 +99,13 @@ original is the most complex, so it comes last.
 
 ## Now working on
 - Goal: Cap A5, "…" half-sheet, Move to Album and permanent delete.
-- Done: Cap A0 to Cap A4 (PHASE_HISTORY).
-- Next step: A5.0, the data-safety test on emulators, before any production
-  code that moves or deletes files. On the phones it may only touch files made
-  or taken after the test started; code locks everything else.
+- Done: Cap A0 to Cap A4 (PHASE_HISTORY); A5.0
+  (`docs/android/poc/cap-a5-data-safety.md`).
+- Next step: A5.1, the shared contract and capabilities, then the file path and
+  file name in the "…" half-sheet. It moves and deletes nothing.
 - Related decisions: ADR-A001 (Decisions 5 and 6: moving and deleting), ADR-A005
-  (identifiers and library access) and ADR-A009 (folder sources).
+  (identifiers and library access), ADR-A009 (folder sources) and ADR-A011
+  (moving and deleting).
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -160,6 +161,8 @@ original is the most complex, so it comes last.
 - Device survey: `docs/android/device-survey.md`.
 - Build settings, guards and CI: ADR-A003.
 - Video surface and first-frame target: ADR-A004. Playback rules: ADR-A008.
+- Moving and deleting: ADR-A011. Test code to port from: `360fa3e` on
+  `android-poc-a5`.
 
 ## Do NOT touch
 - `ios/`, `docs/STATE.md`, `docs/DECISIONS.md` and `docs/PHASE_HISTORY.md`,

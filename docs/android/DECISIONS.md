@@ -131,7 +131,7 @@
 
 ## ADR-A002: Android architecture and technology stack
 
-- Status: Accepted (2026-12-25)
+- Status: Accepted (2026-12-25); Decision 7 partially amended by ADR-A011 (2026-12-30)
 - Commit/PR anchor: `9893e78` (pull request #5), `8cf4b4b`, `47536f1` and
   `292d8b0` (pull request #6)
 - Plain summary (owner reads this):
@@ -769,3 +769,76 @@
   - Folder sources query the media library each time. System albums use the
     folder catalogue, which is read again when the library state changes. No
     Android-specific cache change is expected; Cap A7 confirms this.
+
+---
+
+## ADR-A011: Moving and permanently deleting files on Android
+
+- Status: Accepted (2026-12-30)
+- Commit/PR anchor: experiment `360fa3e` on `android-poc-a5`, not merged; report
+  `docs/android/poc/cap-a5-data-safety.md`; this commit
+- Plain summary (owner reads this):
+  Moving a photo or video puts the same file in another folder. If that needs a
+  copy, the original is deleted only after the copy has been checked in full. If
+  anything is uncertain, both files stay. Delete is permanent and always asks
+  first in the app.
+- Context / what problem forced this:
+  ADR-A001 makes Add to Album a move and delete permanent, so a mistake can lose
+  a file. Android 10 and 11 have different rules for writing. Cap A5.0 tested
+  them on emulators and on both phones before any production code was written.
+- Decision (what was chosen):
+  1. **Targets.** Only folders that can take the current item are listed.
+     - Android 11: folders under `DCIM` and `Pictures`, for videos also
+       `Movies`, and every folder that already holds an item of the same kind.
+     - Android 10: every folder with photos or videos on internal storage.
+     - Screenshots and Screen Recordings folders are listed like any other, so an
+       item can be moved out and back.
+  2. **Within one storage.** Android 11 lets the media library move the file.
+     Android 10 uses legacy storage and changes the path itself, after reserving
+     the name with a new empty file, so no file is replaced. The identifier stays
+     the same.
+  3. **By copying.** Used between storages, and within one storage when the
+     target allows only new files. In this order: check the space and the
+     unredacted original, ask once in the system dialog, copy to a pending file,
+     read the whole copy back and compare it, publish it, check that the original
+     has not changed, delete it, check that it is gone.
+     - The user can cancel until the copy is published.
+     - After publishing, any doubt or error keeps both files and tells the user.
+     - After a restart only unpublished temporary files are removed. A published
+       file is never deleted automatically.
+  4. **Results are checked again.** A success reported by the system is not
+     enough. An item leaves the queue only when its file and its entry are gone.
+  5. **What stays the same.** Content, location, capture time and favourite mark.
+     The modified time may differ by up to two seconds after a copy, because of
+     the SD card. The name stays, except for a number when the name is taken.
+  6. **Permanent delete.** The app asks first on both systems. Android 11 then
+     shows its own delete dialog. Android 10 shows none, so the app's question is
+     the only protection.
+  7. **Long copies.** No background service. The screen stays on and the user is
+     asked to keep WakeTok open.
+  8. **File path in the "…" half-sheet, Android only.** Above File name, with the
+     title `File path`: the storage and the folder, for example
+     `Internal storage/Pictures/Trips`, always shown in full.
+  9. **Test lock.** Until A5.5 passes, debug and profile builds refuse to change
+     any file that existed when the lock was set. Removing the lock is a separate
+     commit with its own approval. No milestone is merged into `main` before that.
+- Changes to earlier decisions:
+  - **ADR-A002, Decision 7:** the system dialog comes before the copy, not after
+    it. A refusal then costs nothing, and no second dialog appears at the end.
+    The other checks stay.
+  - **ADR-079:** the half-sheet has one more item on Android. iOS does not change.
+- Rejected alternatives (why not):
+  - Asking after the copy: the user waits for a long copy and can then still
+    refuse, which leaves two files.
+  - Android 10 through the media library: videos could only go to `DCIM` and
+    `Movies`.
+  - Listing every folder and showing an error afterwards.
+  - Continuing an interrupted copy automatically: more complex, and the user may
+    have changed either file.
+- Consequences / constraints accepted:
+  - Some folders are missing from the list for a photo or a video.
+  - A copy needs free space for a second file and reads the file twice.
+  - An installed earlier version may ask for the storage permission once more.
+    No release exists yet, so only the owner's phones are affected.
+  - The media library may take a few seconds to list a new file completely.
+  - Android 12 and later were not tested. Cap A8 checks them on emulators.
