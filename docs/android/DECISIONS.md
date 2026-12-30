@@ -842,3 +842,37 @@
     No release exists yet, so only the owner's phones are affected.
   - The media library may take a few seconds to list a new file completely.
   - Android 12 and later were not tested. Cap A8 checks them on emulators.
+
+---
+
+## ADR-A012: File names keep their extension on Android
+
+- Status: Accepted (2026-12-30)
+- Commit/PR anchor: `abb7e95`
+- Plain summary (owner reads this):
+  On Android the "…" half-sheet shows the whole file name with its extension,
+  for example `IMG_1234.jpg`. The iPhone app still leaves the extension out.
+- Context / what problem forced this:
+  ADR-079 removes the extension because the iOS Photos info page shows the name
+  without it. Android has no such habit: file managers show the whole name, and
+  the half-sheet also shows the folder of the file (ADR-A011).
+- Decision (what was chosen):
+  1. **Whole name.** `requestPresentationFileName` returns the name that the
+     media library has, unchanged. An empty name is null and shows as "—".
+  2. **Shown in full.** A long name wraps and is not cut off, because the
+     extension is at the end. This is a change in shared code for Android only
+     and comes with the shared pull request of A5.2. Until then a long name ends
+     with an ellipsis.
+  3. **Same rule after a move.** When a move changes the name, the new name in
+     the message also has its extension.
+- Changes to earlier decisions:
+  - **ADR-079, Decisions 2 and 8:** the extension rule and the single line do
+    not apply on Android. iOS does not change.
+- Rejected alternatives (why not):
+  - The iOS rule on Android: hides a part of the name that Android users see
+    everywhere else, and two files that differ only in the extension look the
+    same.
+- Consequences / constraints accepted:
+  - The two platforms show different text for the same kind of file.
+  - The comments in the shared contract still say "without its extension" until
+    A5.2 corrects them.

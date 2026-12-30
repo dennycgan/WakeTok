@@ -42,8 +42,8 @@
   1518 at `97ae630`, 1535 at `e87805f`, 1543 at `81f54df`, 1546 at
   `c94a5fa` and 1642 at `93b2111`, 0 failed.
   Android unit tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at
-  `30771cf`, 158 at `7d3762b`, 184 at `e0a6fb8` and 199 at `5bd9a3c`,
-  including 50 guards.
+  `30771cf`, 158 at `7d3762b`, 184 at `e0a6fb8`, 199 at `5bd9a3c` and 192 at
+  `abb7e95`, including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -91,8 +91,8 @@ original is the most complex, so it comes last.
 - [x] A5.0 Data-safety test, report and ADR-A011, on an experiment branch that
       is not merged. Passed on emulators, Device-B and Device-A.
 - [x] A5.1 Contract (shared) and the file path and file name in the "…"
-      half-sheet — pull request #17 and work `5bd9a3c`. Device-A and Device-B
-      accepted.
+      half-sheet — pull request #17 and work `5bd9a3c` and `abb7e95`. Device-A
+      and Device-B accepted.
 - [ ] A5.2 Move within one storage.
 - [ ] A5.3 Permanent delete.
 - [ ] A5.4 Copy, then delete the original; progress and recovery.
@@ -106,8 +106,8 @@ original is the most complex, so it comes last.
 - Next step: A5.2, move within one storage. It changes the manifest, brings the
   test lock into production code and is the first phase that changes files.
 - Related decisions: ADR-A001 (Decisions 5 and 6: moving and deleting), ADR-A005
-  (identifiers and library access), ADR-A009 (folder sources) and ADR-A011
-  (moving and deleting).
+  (identifiers and library access), ADR-A009 (folder sources), ADR-A011
+  (moving and deleting) and ADR-A012 (file names).
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -168,8 +168,7 @@ original is the most complex, so it comes last.
   Dart gateway `lib/platform/android_media_mutation_gateway.dart`. ADR-A011.
   Test code to port from: `360fa3e` on `android-poc-a5`.
 - File path row: `presentationFilePathRepositoryProvider`, null on iOS. File
-  name rule: `presentationDisplayName` in the Kotlin `library` package, the same
-  rule as ADR-079.
+  names keep their extension on Android, unlike ADR-079. ADR-A012.
 
 ## Do NOT touch
 - `ios/`, `docs/STATE.md`, `docs/DECISIONS.md` and `docs/PHASE_HISTORY.md`,
