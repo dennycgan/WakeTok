@@ -405,17 +405,24 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Cap 38 is closed (PHASE_HISTORY). The phases of Cap 39 — Listen mode:
-native background playback and lock-screen controls — are awaiting owner
-approval. No phase is active.
+Cap 39 — Listen mode: native background playback and lock-screen controls:
+
+- [x] 39.1 Device probe (passed on iPhone 13 Pro, iOS 26.6, and
+      iPhone 17, iOS 27.2.1; throwaway code, not on `main`)
+- [x] 39.2 Design and ADR-082 draft, rule updates, separate Listen
+      Pigeon contract (`6bf144f`)
+- [ ] 39.3 Playback engine, lock-screen controls, headphone-disconnect
+      pause, Debug / Profile entry, device acceptance on both iPhones
 
 ## Now working on (describe ONLY the in-progress item)
 - Goal (one line): Cap 39 — Listen mode: native background playback and
-      lock-screen controls (not started)
-- Sub-steps done: none
-- Next step: owner approval of the Cap 39 phases; the Cap opens with a
-      device probe and stops if the probe fails
-- Related decisions: none yet for Cap 39
+      lock-screen controls
+- Sub-steps done: 39.1 Device probe; 39.2 Design and Listen contract
+      (`6bf144f`)
+- Next step: 39.3 — Playback engine, lock-screen controls,
+      headphone-disconnect pause and debug entry
+- Related decisions: ADR-002, ADR-006, ADR-009 and ADR-078; ADR-082 is
+      planned
 
 ## Contract pointers (don't memorize, go read the source)
 - **BrowseSession ↔ Origin (ADR-057 D6):** `BrowseSessionNotifier` must
