@@ -1,7 +1,6 @@
 package com.dennycgan.waketok.host
 
 import android.os.CancellationSignal
-import android.webkit.MimeTypeMap
 import com.dennycgan.waketok.MediaId
 import com.dennycgan.waketok.generated.AssetAvailabilityDto
 import com.dennycgan.waketok.generated.AssetSourceAvailabilityDto
@@ -29,11 +28,9 @@ import com.dennycgan.waketok.library.LibraryAsset
 import com.dennycgan.waketok.library.LibraryUnauthorizedException
 import com.dennycgan.waketok.library.MediaDetails
 import com.dennycgan.waketok.library.MediaLibrary
-import com.dennycgan.waketok.library.presentationDisplayName
 import com.dennycgan.waketok.permission.LibraryAccess
 import com.dennycgan.waketok.permission.PermissionController
 import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -268,12 +265,8 @@ internal class PhotoLibraryHost(
         fileNames.load(assetIdentifier, { result ->
             callback(result.map { it.value })
         }) { asset, _ ->
-            PresentationFileNameBox(
-                presentationDisplayName(asset.displayName) { extension ->
-                    MimeTypeMap.getSingleton()
-                        .hasExtension(extension.lowercase(Locale.US))
-                },
-            )
+            val name = asset.displayName
+            PresentationFileNameBox(if (name.isNullOrEmpty()) null else name)
         }
     }
 
