@@ -39,10 +39,11 @@
 - Test baseline: full `flutter test`, 1385 passed at `c5406d5`, 1396 at
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
   1458 at `19e0133`, 1479 at `e03f26e`, 1502 at `ac97030`, 1524 at `b586321`,
-  1518 at `97ae630`, 1535 at `e87805f`, 1543 at `81f54df` and 1546 at
-  `c94a5fa`, 0 failed.
+  1518 at `97ae630`, 1535 at `e87805f`, 1543 at `81f54df`, 1546 at
+  `c94a5fa` and 1642 at `93b2111`, 0 failed.
   Android unit tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at
-  `30771cf`, 158 at `7d3762b` and 184 at `e0a6fb8`, including 50 guards.
+  `30771cf`, 158 at `7d3762b`, 184 at `e0a6fb8` and 199 at `5bd9a3c`,
+  including 50 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -89,8 +90,9 @@ original is the most complex, so it comes last.
 
 - [x] A5.0 Data-safety test, report and ADR-A011, on an experiment branch that
       is not merged. Passed on emulators, Device-B and Device-A.
-- [ ] A5.1 Contract and capabilities (shared); file path and file name in the
-      "…" half-sheet. The Mac does not change Pigeon until it is merged.
+- [x] A5.1 Contract (shared) and the file path and file name in the "…"
+      half-sheet — pull request #17 and work `5bd9a3c`. Device-A and Device-B
+      accepted.
 - [ ] A5.2 Move within one storage.
 - [ ] A5.3 Permanent delete.
 - [ ] A5.4 Copy, then delete the original; progress and recovery.
@@ -100,9 +102,9 @@ original is the most complex, so it comes last.
 ## Now working on
 - Goal: Cap A5, "…" half-sheet, Move to Album and permanent delete.
 - Done: Cap A0 to Cap A4 (PHASE_HISTORY); A5.0
-  (`docs/android/poc/cap-a5-data-safety.md`).
-- Next step: A5.1, the shared contract and capabilities, then the file path and
-  file name in the "…" half-sheet. It moves and deletes nothing.
+  (`docs/android/poc/cap-a5-data-safety.md`); A5.1.
+- Next step: A5.2, move within one storage. It changes the manifest, brings the
+  test lock into production code and is the first phase that changes files.
 - Related decisions: ADR-A001 (Decisions 5 and 6: moving and deleting), ADR-A005
   (identifiers and library access), ADR-A009 (folder sources) and ADR-A011
   (moving and deleting).
@@ -161,8 +163,13 @@ original is the most complex, so it comes last.
 - Device survey: `docs/android/device-survey.md`.
 - Build settings, guards and CI: ADR-A003.
 - Video surface and first-frame target: ADR-A004. Playback rules: ADR-A008.
-- Moving and deleting: ADR-A011. Test code to port from: `360fa3e` on
-  `android-poc-a5`.
+- Moving and deleting: `AndroidMediaMutationApi` in the Pigeon source. Only
+  `filePath` works so far; the Kotlin host is `AndroidMediaMutationHost` and the
+  Dart gateway `lib/platform/android_media_mutation_gateway.dart`. ADR-A011.
+  Test code to port from: `360fa3e` on `android-poc-a5`.
+- File path row: `presentationFilePathRepositoryProvider`, null on iOS. File
+  name rule: `presentationDisplayName` in the Kotlin `library` package, the same
+  rule as ADR-079.
 
 ## Do NOT touch
 - `ios/`, `docs/STATE.md`, `docs/DECISIONS.md` and `docs/PHASE_HISTORY.md`,
