@@ -414,7 +414,8 @@ Cap 40 — Listen mode: Browse UI and foreground auto-advance:
       — work `1eaedc6`; device check passed on iPhone 13 Pro and iPhone 17
       (sound continues on exit, no leak with Mute on, Lock Screen card
       removed)
-- [ ] 40.3 Dart list, reset, entry, exit and failures; no entry point
+- [x] 40.3 Dart list, reset, entry, exit and failures; no entry point
+      — work `4d9e390`; automated tests only; no entry point yet
 - [ ] 40.4 Feed follows the sound; entry and exit in the Order sheet
 - [ ] 40.5 Top-right icons, disabled controls, notices, VoiceOver; remove
       the debug page
@@ -423,9 +424,9 @@ Cap 40 — Listen mode: Browse UI and foreground auto-advance:
 ## Now working on (describe ONLY the in-progress item)
 - Goal (one line): Cap 40 — Listen mode: Browse UI and foreground
       auto-advance
-- Sub-steps done: 40.1, 40.2
-- Next step: 40.3 Dart list, reset, entry, exit and failures; no entry
-      point
+- Sub-steps done: 40.1, 40.2, 40.3
+- Next step: 40.4 Feed follows the sound; entry and exit in the Order
+      sheet
 - Related decisions: ADR-082 (exit must re-decide audio-session
       deactivation); ADR-002, ADR-006, ADR-009, ADR-078; ADR-083 is a
       draft
