@@ -9,6 +9,18 @@ final class ListenApiHost: ListenApi {
     }
   }
 
+  func armListen(fallbackTitle: String) throws -> ListenStateDto {
+    do {
+      return try service.arm(fallbackTitle: fallbackTitle)
+    } catch ListenEnterError.audioSession(let error) {
+      throw PigeonError(
+        code: "listenAudioSessionFailed",
+        message: String(describing: error),
+        details: nil
+      )
+    }
+  }
+
   func enterListen(plan: ListenPlanDto) throws -> ListenStateDto {
     do {
       return try service.enter(plan)
@@ -27,8 +39,8 @@ final class ListenApiHost: ListenApi {
     }
   }
 
-  func exitListen(sessionId: Int64) throws {
-    service.exit(sessionId: sessionId)
+  func exitListen(sessionId: Int64, mode: ListenExitModeDto) throws -> ListenExitResultDto {
+    service.exit(sessionId: sessionId, mode: mode)
   }
 
   func playListen(sessionId: Int64) throws -> Bool {
@@ -53,6 +65,10 @@ final class ListenApiHost: ListenApi {
 
   func seekListen(sessionId: Int64, playToken: Int64, seconds: Double) throws -> Bool {
     service.seek(sessionId: sessionId, playToken: playToken, seconds: seconds)
+  }
+
+  func playListenAsset(sessionId: Int64, assetId: String) throws -> Bool {
+    service.playAsset(sessionId: sessionId, assetId: assetId)
   }
 
   func getListenState() throws -> ListenStateDto {

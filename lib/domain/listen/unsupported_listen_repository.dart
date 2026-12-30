@@ -9,12 +9,24 @@ class UnsupportedListenRepository implements ListenRepository {
   Stream<ListenState> get states => const Stream.empty();
 
   @override
+  Future<ListenState> arm(String fallbackTitle) {
+    throw UnsupportedError('Listen mode is not available');
+  }
+
+  @override
   Future<ListenState> enter(ListenPlan plan) {
     throw UnsupportedError('Listen mode is not available');
   }
 
   @override
-  Future<void> exit(int sessionId) async {}
+  Future<ListenExitResult> exit(int sessionId, ListenExitMode mode) async {
+    return ListenExitResult(
+      sessionId: sessionId,
+      positionSeconds: 0,
+      wantsPlay: false,
+      handedOff: false,
+    );
+  }
 
   @override
   Future<bool> play(int sessionId) async => false;
@@ -34,6 +46,9 @@ class UnsupportedListenRepository implements ListenRepository {
   @override
   Future<bool> seek(int sessionId, int playToken, double seconds) async =>
       false;
+
+  @override
+  Future<bool> playAsset(int sessionId, String assetId) async => false;
 
   @override
   Future<ListenState> currentState() async => ListenState.inactive;

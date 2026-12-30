@@ -1282,7 +1282,15 @@
   },
   "listenDebugExit": "Exit",
   "@listenDebugExit": {
-    "description": "Cap 39 Listen debug page (not in Release): Exit"
+    "description": "Cap 39 Listen debug page (not in Release): Exit (discard)"
+  },
+  "listenDebugExitContinue": "Exit and keep playing",
+  "@listenDebugExitContinue": {
+    "description": "Cap 40 Listen debug page (not in Release): Exit with continueAndHandoff"
+  },
+  "listenDebugPhaseAwaitingPlan": "Waiting for list",
+  "@listenDebugPhaseAwaitingPlan": {
+    "description": "Cap 40 Listen debug page (not in Release): awaitingPlan phase"
   },
   "listenDebugPlay": "Play",
   "@listenDebugPlay": {

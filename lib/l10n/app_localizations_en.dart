@@ -1026,6 +1026,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listenDebugExit => 'Exit';
 
   @override
+  String get listenDebugExitContinue => 'Exit and keep playing';
+
+  @override
+  String get listenDebugPhaseAwaitingPlan => 'Waiting for list';
+
+  @override
   String get listenDebugPlay => 'Play';
 
   @override

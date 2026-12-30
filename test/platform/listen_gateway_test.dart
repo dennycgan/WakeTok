@@ -10,6 +10,17 @@ class _FakeListenApi extends Fake implements pigeon.ListenApi {
   pigeon.ListenRoundOrderDto? order;
   pigeon.ListenPlanDto? plan;
   String? enterErrorCode;
+  String? armErrorCode;
+  pigeon.ListenExitResultDto? exitResult;
+  (int, pigeon.ListenExitModeDto)? lastExit;
+  (int, String)? lastPlayAsset;
+
+  @override
+  Future<pigeon.ListenStateDto> armListen(String fallbackTitle) async {
+    final code = armErrorCode;
+    if (code != null) throw PlatformException(code: code);
+    return state;
+  }
 
   @override
   Future<pigeon.ListenStateDto> enterListen(pigeon.ListenPlanDto plan) async {
@@ -17,6 +28,28 @@ class _FakeListenApi extends Fake implements pigeon.ListenApi {
     final code = enterErrorCode;
     if (code != null) throw PlatformException(code: code);
     return state;
+  }
+
+  @override
+  Future<pigeon.ListenExitResultDto> exitListen(
+    int sessionId,
+    pigeon.ListenExitModeDto mode,
+  ) async {
+    lastExit = (sessionId, mode);
+    return exitResult ??
+        pigeon.ListenExitResultDto(
+          sessionId: sessionId,
+          assetId: 'a',
+          positionSeconds: 1.25,
+          wantsPlay: true,
+          handedOff: mode == pigeon.ListenExitModeDto.continueAndHandoff,
+        );
+  }
+
+  @override
+  Future<bool> playListenAsset(int sessionId, String assetId) async {
+    lastPlayAsset = (sessionId, assetId);
+    return true;
   }
 
   @override
@@ -33,6 +66,7 @@ pigeon.ListenStateDto _dto({
   int round = 0,
   pigeon.ListenPhaseDto phase = pigeon.ListenPhaseDto.playing,
   pigeon.ListenBlockReasonDto? blockReason,
+  bool wantsPlay = true,
 }) {
   return pigeon.ListenStateDto(
     sessionId: sessionId,
@@ -46,6 +80,7 @@ pigeon.ListenStateDto _dto({
     positionSeconds: 1.5,
     durationSeconds: 9,
     repeatOne: true,
+    wantsPlay: wantsPlay,
   );
 }
 
@@ -64,13 +99,14 @@ void main() {
     addTearDown(gateway.dispose);
   });
 
-  test('maps every state field', () async {
+  test('maps every state field including wantsPlay', () async {
     gateway.onListenStateChanged(
       _dto(
         revision: 3,
         round: 4,
         phase: pigeon.ListenPhaseDto.blocked,
         blockReason: pigeon.ListenBlockReasonDto.noAudio,
+        wantsPlay: false,
       ),
     );
     await pumpEventQueue();
@@ -86,6 +122,7 @@ void main() {
     expect(state.positionSeconds, 1.5);
     expect(state.durationSeconds, 9);
     expect(state.repeatOne, isTrue);
+    expect(state.wantsPlay, isFalse);
   });
 
   test('phases and reasons keep their names', () async {
@@ -162,5 +199,30 @@ void main() {
     }
     api.enterErrorCode = 'other';
     await expectLater(gateway.enter(plan), throwsA(isA<PlatformException>()));
+  });
+
+  test('arm maps audio session failure', () async {
+    api.armErrorCode = 'listenAudioSessionFailed';
+    await expectLater(
+      gateway.arm('Video'),
+      throwsA(
+        isA<ListenEnterException>().having(
+          (error) => error.failure,
+          'failure',
+          ListenEnterFailure.audioSession,
+        ),
+      ),
+    );
+  });
+
+  test('exit and playAsset forward the new contract', () async {
+    api.state = _dto(revision: 9, phase: pigeon.ListenPhaseDto.inactive);
+    final result = await gateway.exit(3, ListenExitMode.pauseAndHandoff);
+    expect(api.lastExit, (3, pigeon.ListenExitModeDto.pauseAndHandoff));
+    expect(result.sessionId, 3);
+    expect(result.assetId, 'a');
+    expect(result.handedOff, isFalse);
+    expect(await gateway.playAsset(3, 'x'), isTrue);
+    expect(api.lastPlayAsset, (3, 'x'));
   });
 }

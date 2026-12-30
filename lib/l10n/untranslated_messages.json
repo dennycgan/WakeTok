@@ -261,6 +261,8 @@
     "listenDebugRepeatOne",
     "listenDebugEnter",
     "listenDebugExit",
+    "listenDebugExitContinue",
+    "listenDebugPhaseAwaitingPlan",
     "listenDebugPlay",
     "listenDebugPause",
     "listenDebugPrevious",

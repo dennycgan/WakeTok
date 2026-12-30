@@ -1,4 +1,4 @@
-/// Listen mode contract (Cap 39 / ADR-082). iOS only.
+/// Listen mode contract (Cap 39–40 / ADR-082 / ADR-083). iOS only.
 ///
 /// Generates Dart and Swift. Do not set `kotlinOut`: Android does not
 /// register this channel and must not call it.
@@ -25,6 +25,9 @@ enum ListenOrderDto { newest, oldest, shuffle }
 enum ListenPhaseDto {
   inactive,
 
+  /// Session is active and waiting for the first-round list (after [ListenApi.armListen]).
+  awaitingPlan,
+
   /// The target is not in the player yet. The previous item may still sound.
   loading,
   playing,
@@ -38,6 +41,19 @@ enum ListenPhaseDto {
 }
 
 enum ListenBlockReasonDto { notOnDevice, noAudio, assetMissing, playbackFailed }
+
+/// How [ListenApi.exitListen] finishes Listen mode (Cap 40).
+enum ListenExitModeDto {
+  /// Keep playing and hand the queue player to Browse.
+  continueAndHandoff,
+
+  /// Pause inside Swift, then hand off. Returned [ListenExitResultDto.wantsPlay]
+  /// is the value from before that pause.
+  pauseAndHandoff,
+
+  /// Drop the Listen player. Do not hand off.
+  discard,
+}
 
 class ListenPlanDto {
   ListenPlanDto({
@@ -83,9 +99,10 @@ class ListenStateDto {
     required this.positionSeconds,
     required this.durationSeconds,
     required this.repeatOne,
+    required this.wantsPlay,
   });
 
-  /// Increases on every enter, including enter while active.
+  /// Increases on every arm, and on enter from inactive / active without arm.
   int sessionId;
 
   /// Increases on every change. Drop a state older than the one held.
@@ -102,26 +119,63 @@ class ListenStateDto {
   /// Identifies one play of one item. Pass it to [ListenApi.seekListen].
   int playToken;
 
-  /// Null when inactive.
+  /// Null when inactive, or while awaiting the first plan with no prior item.
   String? assetId;
   double positionSeconds;
   double durationSeconds;
   bool repeatOne;
+
+  /// Whether playback should resume when an asset becomes ready.
+  bool wantsPlay;
+}
+
+/// Result of [ListenApi.exitListen].
+class ListenExitResultDto {
+  ListenExitResultDto({
+    required this.sessionId,
+    this.assetId,
+    required this.positionSeconds,
+    required this.wantsPlay,
+    required this.handedOff,
+  });
+
+  int sessionId;
+
+  /// Landing asset id. Null only when the session id is stale, or when
+  /// exiting awaitingPlan on a first enter that never had an item.
+  String? assetId;
+  double positionSeconds;
+
+  /// For [ListenExitModeDto.pauseAndHandoff], the value from before the pause.
+  bool wantsPlay;
+
+  /// True when the same AVQueuePlayer was adopted by Browse.
+  bool handedOff;
 }
 
 /// Commands return false when [sessionId] is stale or the command cannot run
 /// now. The real outcome is the state that follows.
 @HostApi()
 abstract class ListenApi {
-  /// Starts from the first item. While already active, replaces the list
-  /// under a new session id without deactivating the audio session.
+  /// Activates or keeps the playback session, pauses the current item, drops
+  /// the prepared item, and refuses old-list seeks. Does not clear the
+  /// current item. Always bumps [ListenStateDto.sessionId]. Sets wantsPlay.
+  ///
+  /// Throws `listenAudioSessionFailed` when activation fails from inactive.
+  ListenStateDto armListen(String fallbackTitle);
+
+  /// Starts from the first item at zero seconds (same id still restarts).
+  ///
+  /// From [ListenPhaseDto.awaitingPlan]: keeps sessionId and wantsPlay.
+  /// Without a prior arm: bumps sessionId and sets wantsPlay (Cap 39).
+  /// While already active without awaitingPlan: replaces the list under a
+  /// new session id without deactivating the audio session.
   ///
   /// Throws `listenInvalidPlan` for an empty list or repeated ids, and
   /// `listenAudioSessionFailed` when activation fails from inactive.
   ListenStateDto enterListen(ListenPlanDto plan);
 
-  /// Does nothing when [sessionId] is stale.
-  void exitListen(int sessionId);
+  ListenExitResultDto exitListen(int sessionId, ListenExitModeDto mode);
 
   bool playListen(int sessionId);
 
@@ -134,6 +188,10 @@ abstract class ListenApi {
   bool setListenRepeatOne(int sessionId, bool repeatOne);
 
   bool seekListen(int sessionId, int playToken, double seconds);
+
+  /// Plays [assetId] in the current round and sets wantsPlay. Same target
+  /// does not restart. Refused while awaitingPlan or when the id is absent.
+  bool playListenAsset(int sessionId, String assetId);
 
   ListenStateDto getListenState();
 

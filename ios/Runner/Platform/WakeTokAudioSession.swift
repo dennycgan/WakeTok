@@ -107,17 +107,10 @@ final class WakeTokAudioSession {
     try listenAccess.activate()
   }
 
-  /// The Listen player must be stopped first.
+  /// Cap 40: restore the Mute category without deactivating the session, so
+  /// Browse can keep playing the handed-off player. Never notifies others.
   func endListen() {
     guard isListening else { return }
-    do {
-      try listenAccess.deactivate()
-    } catch {
-      NSLog(
-        "WakeTok audio session: deactivation failed: %@",
-        String(describing: error)
-      )
-    }
     writeCategoryIfNeeded(userMuted ? .ambient : .soloAmbient)
     isListening = false
   }

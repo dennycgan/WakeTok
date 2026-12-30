@@ -30,11 +30,12 @@ ListenState _playing(int sessionId) => ListenState(
   positionSeconds: 0,
   durationSeconds: 5,
   repeatOne: false,
+  wantsPlay: true,
 );
 
 class _FakeListenRepository extends UnsupportedListenRepository {
   final List<ListenPlan> plans = [];
-  final List<int> exits = [];
+  final List<(int, ListenExitMode)> exits = [];
   Completer<void>? enterHold;
   ListenEnterFailure? failure;
 
@@ -48,7 +49,15 @@ class _FakeListenRepository extends UnsupportedListenRepository {
   }
 
   @override
-  Future<void> exit(int sessionId) async => exits.add(sessionId);
+  Future<ListenExitResult> exit(int sessionId, ListenExitMode mode) async {
+    exits.add((sessionId, mode));
+    return ListenExitResult(
+      sessionId: sessionId,
+      positionSeconds: 0,
+      wantsPlay: false,
+      handedOff: mode == ListenExitMode.continueAndHandoff,
+    );
+  }
 }
 
 void main() {
@@ -117,7 +126,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(listen.exits, [1]);
+    expect(listen.exits, [(1, ListenExitMode.discard)]);
   });
 
   testWidgets('closing the page while entering still leaves Listen mode', (
@@ -132,7 +141,7 @@ void main() {
     expect(listen.exits, isEmpty);
     listen.enterHold!.complete();
     await tester.pumpAndSettle();
-    expect(listen.exits, [1]);
+    expect(listen.exits, [(1, ListenExitMode.discard)]);
   });
 
   testWidgets('shows why Listen mode did not start', (tester) async {
@@ -142,5 +151,13 @@ void main() {
     await tapKey(tester, 'listenDebugEnter');
     final l10n = await AppLocalizations.delegate.load(const Locale('en'));
     expect(find.text(l10n.listenDebugAudioSessionFailed), findsOneWidget);
+  });
+
+  testWidgets('Exit and keep playing uses continueAndHandoff', (tester) async {
+    await pumpPage(tester);
+    await tapKey(tester, 'listenDebugVideo-v1');
+    await tapKey(tester, 'listenDebugEnter');
+    await tapKey(tester, 'listenDebugExitContinue');
+    expect(listen.exits, [(1, ListenExitMode.continueAndHandoff)]);
   });
 }

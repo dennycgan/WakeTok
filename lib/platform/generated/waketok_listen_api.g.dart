@@ -116,6 +116,8 @@ enum ListenOrderDto {
 
 enum ListenPhaseDto {
   inactive,
+  /// Session is active and waiting for the first-round list (after [ListenApi.armListen]).
+  awaitingPlan,
   /// The target is not in the player yet. The previous item may still sound.
   loading,
   playing,
@@ -131,6 +133,17 @@ enum ListenBlockReasonDto {
   noAudio,
   assetMissing,
   playbackFailed,
+}
+
+/// How [ListenApi.exitListen] finishes Listen mode (Cap 40).
+enum ListenExitModeDto {
+  /// Keep playing and hand the queue player to Browse.
+  continueAndHandoff,
+  /// Pause inside Swift, then hand off. Returned [ListenExitResultDto.wantsPlay]
+  /// is the value from before that pause.
+  pauseAndHandoff,
+  /// Drop the Listen player. Do not hand off.
+  discard,
 }
 
 class ListenPlanDto {
@@ -265,9 +278,10 @@ class ListenStateDto {
     required this.positionSeconds,
     required this.durationSeconds,
     required this.repeatOne,
+    required this.wantsPlay,
   });
 
-  /// Increases on every enter, including enter while active.
+  /// Increases on every arm, and on enter from inactive / active without arm.
   int sessionId;
 
   /// Increases on every change. Drop a state older than the one held.
@@ -286,7 +300,7 @@ class ListenStateDto {
   /// Identifies one play of one item. Pass it to [ListenApi.seekListen].
   int playToken;
 
-  /// Null when inactive.
+  /// Null when inactive, or while awaiting the first plan with no prior item.
   String? assetId;
 
   double positionSeconds;
@@ -294,6 +308,9 @@ class ListenStateDto {
   double durationSeconds;
 
   bool repeatOne;
+
+  /// Whether playback should resume when an asset becomes ready.
+  bool wantsPlay;
 
   List<Object?> _toList() {
     return <Object?>[
@@ -308,6 +325,7 @@ class ListenStateDto {
       positionSeconds,
       durationSeconds,
       repeatOne,
+      wantsPlay,
     ];
   }
 
@@ -328,6 +346,7 @@ class ListenStateDto {
       positionSeconds: result[8]! as double,
       durationSeconds: result[9]! as double,
       repeatOne: result[10]! as bool,
+      wantsPlay: result[11]! as bool,
     );
   }
 
@@ -340,7 +359,7 @@ class ListenStateDto {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(sessionId, other.sessionId) && _deepEquals(revision, other.revision) && _deepEquals(phase, other.phase) && _deepEquals(blockReason, other.blockReason) && _deepEquals(round, other.round) && _deepEquals(position, other.position) && _deepEquals(playToken, other.playToken) && _deepEquals(assetId, other.assetId) && _deepEquals(positionSeconds, other.positionSeconds) && _deepEquals(durationSeconds, other.durationSeconds) && _deepEquals(repeatOne, other.repeatOne);
+    return _deepEquals(sessionId, other.sessionId) && _deepEquals(revision, other.revision) && _deepEquals(phase, other.phase) && _deepEquals(blockReason, other.blockReason) && _deepEquals(round, other.round) && _deepEquals(position, other.position) && _deepEquals(playToken, other.playToken) && _deepEquals(assetId, other.assetId) && _deepEquals(positionSeconds, other.positionSeconds) && _deepEquals(durationSeconds, other.durationSeconds) && _deepEquals(repeatOne, other.repeatOne) && _deepEquals(wantsPlay, other.wantsPlay);
   }
 
   @override
@@ -349,7 +368,77 @@ class ListenStateDto {
 
   @override
   String toString() {
-    return 'ListenStateDto(sessionId: $sessionId, revision: $revision, phase: $phase, blockReason: $blockReason, round: $round, position: $position, playToken: $playToken, assetId: $assetId, positionSeconds: $positionSeconds, durationSeconds: $durationSeconds, repeatOne: $repeatOne)';
+    return 'ListenStateDto(sessionId: $sessionId, revision: $revision, phase: $phase, blockReason: $blockReason, round: $round, position: $position, playToken: $playToken, assetId: $assetId, positionSeconds: $positionSeconds, durationSeconds: $durationSeconds, repeatOne: $repeatOne, wantsPlay: $wantsPlay)';
+  }
+}
+
+/// Result of [ListenApi.exitListen].
+class ListenExitResultDto {
+  ListenExitResultDto({
+    required this.sessionId,
+    this.assetId,
+    required this.positionSeconds,
+    required this.wantsPlay,
+    required this.handedOff,
+  });
+
+  int sessionId;
+
+  /// Landing asset id. Null only when the session id is stale, or when
+  /// exiting awaitingPlan on a first enter that never had an item.
+  String? assetId;
+
+  double positionSeconds;
+
+  /// For [ListenExitModeDto.pauseAndHandoff], the value from before the pause.
+  bool wantsPlay;
+
+  /// True when the same AVQueuePlayer was adopted by Browse.
+  bool handedOff;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      sessionId,
+      assetId,
+      positionSeconds,
+      wantsPlay,
+      handedOff,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static ListenExitResultDto decode(Object result) {
+    result as List<Object?>;
+    return ListenExitResultDto(
+      sessionId: result[0]! as int,
+      assetId: result[1] as String?,
+      positionSeconds: result[2]! as double,
+      wantsPlay: result[3]! as bool,
+      handedOff: result[4]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ListenExitResultDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(sessionId, other.sessionId) && _deepEquals(assetId, other.assetId) && _deepEquals(positionSeconds, other.positionSeconds) && _deepEquals(wantsPlay, other.wantsPlay) && _deepEquals(handedOff, other.handedOff);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ListenExitResultDto(sessionId: $sessionId, assetId: $assetId, positionSeconds: $positionSeconds, wantsPlay: $wantsPlay, handedOff: $handedOff)';
   }
 }
 
@@ -370,14 +459,20 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is ListenBlockReasonDto) {
       buffer.putUint8(131);
       writeValue(buffer, value.index);
-    }    else if (value is ListenPlanDto) {
+    }    else if (value is ListenExitModeDto) {
       buffer.putUint8(132);
-      writeValue(buffer, value.encode());
-    }    else if (value is ListenRoundOrderDto) {
+      writeValue(buffer, value.index);
+    }    else if (value is ListenPlanDto) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is ListenStateDto) {
+    }    else if (value is ListenRoundOrderDto) {
       buffer.putUint8(134);
+      writeValue(buffer, value.encode());
+    }    else if (value is ListenStateDto) {
+      buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    }    else if (value is ListenExitResultDto) {
+      buffer.putUint8(136);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -397,11 +492,16 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : ListenBlockReasonDto.values[value];
       case 132:
-        return ListenPlanDto.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : ListenExitModeDto.values[value];
       case 133:
-        return ListenRoundOrderDto.decode(readValue(buffer)!);
+        return ListenPlanDto.decode(readValue(buffer)!);
       case 134:
+        return ListenRoundOrderDto.decode(readValue(buffer)!);
+      case 135:
         return ListenStateDto.decode(readValue(buffer)!);
+      case 136:
+        return ListenExitResultDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -423,8 +523,36 @@ class ListenApi {
 
   final String pigeonVar_messageChannelSuffix;
 
-  /// Starts from the first item. While already active, replaces the list
-  /// under a new session id without deactivating the audio session.
+  /// Activates or keeps the playback session, pauses the current item, drops
+  /// the prepared item, and refuses old-list seeks. Does not clear the
+  /// current item. Always bumps [ListenStateDto.sessionId]. Sets wantsPlay.
+  ///
+  /// Throws `listenAudioSessionFailed` when activation fails from inactive.
+  Future<ListenStateDto> armListen(String fallbackTitle) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.ListenApi.armListen$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[fallbackTitle]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as ListenStateDto;
+  }
+
+  /// Starts from the first item at zero seconds (same id still restarts).
+  ///
+  /// From [ListenPhaseDto.awaitingPlan]: keeps sessionId and wantsPlay.
+  /// Without a prior arm: bumps sessionId and sets wantsPlay (Cap 39).
+  /// While already active without awaitingPlan: replaces the list under a
+  /// new session id without deactivating the audio session.
   ///
   /// Throws `listenInvalidPlan` for an empty list or repeated ids, and
   /// `listenAudioSessionFailed` when activation fails from inactive.
@@ -447,23 +575,23 @@ class ListenApi {
     return pigeonVar_replyValue! as ListenStateDto;
   }
 
-  /// Does nothing when [sessionId] is stale.
-  Future<void> exitListen(int sessionId) async {
+  Future<ListenExitResultDto> exitListen(int sessionId, ListenExitModeDto mode) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.ListenApi.exitListen$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[sessionId]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[sessionId, mode]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
-    _extractReplyValueOrThrow(
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
         pigeonVar_replyList,
         pigeonVar_channelName,
-        isNullValid: true,
+        isNullValid: false,
     )
     ;
+    return pigeonVar_replyValue! as ListenExitResultDto;
   }
 
   Future<bool> playListen(int sessionId) async {
@@ -569,6 +697,27 @@ class ListenApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[sessionId, playToken, seconds]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// Plays [assetId] in the current round and sets wantsPlay. Same target
+  /// does not restart. Refused while awaitingPlan or when the id is absent.
+  Future<bool> playListenAsset(int sessionId, String assetId) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.ListenApi.playListenAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[sessionId, assetId]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(

@@ -17,6 +17,7 @@ final class ListenModeService {
   private struct Slot {
     let assetId: String
     let item: AVPlayerItem
+    let hasAudio: Bool
   }
 
   /// Longer than the pause AVPlayer reports by itself during a track change
@@ -24,6 +25,10 @@ final class ListenModeService {
   private static let externalPauseDelay: TimeInterval = 0.5
 
   var onStateChange: ((ListenStateDto) -> Void)?
+  /// Cap 40: Host re-evaluates surface attach when the sounding item changes.
+  var onCurrentItemChanged: (() -> Void)?
+  /// Cap 40: set by AppDelegate for player handoff.
+  weak var playbackHost: PlaybackApiHost?
 
   private let audioSession: WakeTokAudioSession
   private let loader: ListenAssetLoading
@@ -32,8 +37,10 @@ final class ListenModeService {
   private var player = AVQueuePlayer()
   private var playerNeedsRebuild = false
 
-  /// nil while Listen mode is off.
+  /// nil while Listen mode is off (and not awaiting a plan).
   private var playlist: ListenPlaylist?
+  /// Cap 40: armed, waiting for enterListen with the first-round list.
+  private var awaitingPlan = false
   private var sessionId: Int64 = 0
   private var playToken: Int64 = 0
   private var prepareToken: Int64 = 0
@@ -45,6 +52,23 @@ final class ListenModeService {
   /// yet. [playing] may still hold the previous video.
   private var isLoading = false
   private var blockReason: ListenBlockReasonDto?
+
+  /// Cap 40: surface attach while Listen mode owns the picture, including
+  /// awaitingPlan (the paused current item stays on screen).
+  var surfacePlayer: AVQueuePlayer? {
+    audioSession.isListening ? player : nil
+  }
+
+  var surfaceAssetId: String? { playing?.assetId }
+
+  func currentItemAsset() -> AVAsset? { playing?.item.asset }
+
+  private var isSessionActive: Bool { awaitingPlan || playlist != nil }
+
+  /// Tests latch [isInBackground]; production also reads the app state.
+  private var appIsInBackground: Bool {
+    isInBackground || UIApplication.shared.applicationState == .background
+  }
 
   private var playing: Slot?
   private var prepared: Slot?
@@ -60,6 +84,8 @@ final class ListenModeService {
   private var playerObservations: [NSKeyValueObservation] = []
   private var itemObservation: NSKeyValueObservation?
   private var notificationTokens: [NSObjectProtocol] = []
+  /// Latched from lifecycle notifications so tests can simulate background.
+  private var isInBackground = false
 
   init(
     audioSession: WakeTokAudioSession,
@@ -82,14 +108,52 @@ final class ListenModeService {
 
   // MARK: - Commands
 
+  /// Cap 40: activate Listen audio and wait for the first-round list.
+  func arm(fallbackTitle: String) throws -> ListenStateDto {
+    // Adopt a natural advance before dropping the prepared item.
+    if !awaitingPlan { syncCurrentItem() }
+    if !isSessionActive {
+      do {
+        try audioSession.beginListen()
+        log("session active (arm)")
+      } catch {
+        log("session activation FAILED \(error)")
+        throw ListenEnterError.audioSession(error)
+      }
+      if nowPlaying.start(fallbackTitle: fallbackTitle) {
+        log("commands registered")
+      }
+    } else if nowPlaying.start(fallbackTitle: fallbackTitle) {
+      log("commands registered")
+    }
+    sessionId += 1
+    awaitingPlan = true
+    wantsPlay = true
+    isLoading = false
+    blockReason = nil
+    playToken += 1
+    clearPrepared()
+    player.pause()
+    cancelExternalPauseCheck()
+    beginBackgroundTime()
+    log("arm")
+    publish()
+    return state
+  }
+
   /// While active this replaces the list and keeps the audio session active.
+  /// From awaitingPlan keeps sessionId and wantsPlay (Cap 40).
   /// Throws [ListenEnterError] and changes nothing when it cannot start.
   func enter(_ plan: ListenPlanDto) throws -> ListenStateDto {
     let ids = plan.orderedAssetIds
     guard !ids.isEmpty, Set(ids).count == ids.count else {
       throw ListenEnterError.invalidPlan
     }
-    if playlist == nil {
+    let fromArm = awaitingPlan
+    if fromArm {
+      awaitingPlan = false
+      endBackgroundTime()
+    } else if playlist == nil {
       do {
         try audioSession.beginListen()
         log("session active")
@@ -97,43 +161,184 @@ final class ListenModeService {
         log("session activation FAILED \(error)")
         throw ListenEnterError.audioSession(error)
       }
+      sessionId += 1
+      wantsPlay = true
+      if nowPlaying.start(fallbackTitle: plan.fallbackTitle) {
+        log("commands registered")
+      }
+    } else {
+      sessionId += 1
+      wantsPlay = true
     }
     clearQueue()
-    sessionId += 1
     playlist = ListenPlaylist(
       firstRoundIds: ids,
       order: plan.order,
       repeatOne: plan.repeatOne
     )
-    wantsPlay = true
-    log("enter count=\(ids.count) order=\(plan.order) repeatOne=\(plan.repeatOne)")
-    if nowPlaying.start(fallbackTitle: plan.fallbackTitle) {
-      log("commands registered")
-    }
+    log(
+      "enter count=\(ids.count) order=\(plan.order) repeatOne=\(plan.repeatOne) "
+        + "fromArm=\(fromArm)"
+    )
     startTarget(assetAtHand: nil)
     return state
   }
 
-  func exit(sessionId: Int64) {
-    guard accepts(sessionId) else { return }
-    log("exit")
+  /// Cap 40: exit with mode. Stale session returns empty ids / no handoff.
+  @discardableResult
+  func exit(sessionId: Int64, mode: ListenExitModeDto) -> ListenExitResultDto {
+    guard accepts(sessionId) else {
+      return ListenExitResultDto(
+        sessionId: sessionId,
+        assetId: nil,
+        positionSeconds: 0,
+        wantsPlay: false,
+        handedOff: false
+      )
+    }
+    // Adopt a natural advance before reading the sounding item for handoff.
+    if !awaitingPlan { syncCurrentItem() }
+    log("exit mode=\(mode)")
+
+    if mode == .pauseAndHandoff {
+      player.pause()
+      cancelExternalPauseCheck()
+    }
+
+    let wasLoading = isLoading
+    let wasAwaiting = awaitingPlan
+    let targetId = playlist?.current.assetId
+    let sounding = playing
+    let positionSeconds = Self.seconds(sounding?.item.currentTime())
+
+    // §3.3: decide landing, wantsPlay, and whether a handoff is allowed.
+    let assetId: String?
+    let position: Double
+    let returnedWantsPlay: Bool
+    var canHandOff: Bool
+    if wasAwaiting, let sounding {
+      assetId = sounding.assetId
+      position = positionSeconds
+      returnedWantsPlay = false
+      canHandOff = mode != .discard
+    } else if wasAwaiting {
+      assetId = targetId
+      position = 0
+      returnedWantsPlay = wantsPlay
+      canHandOff = false
+    } else if wasLoading || blockReason != nil {
+      assetId = targetId
+      position = 0
+      returnedWantsPlay = wantsPlay
+      canHandOff = false
+    } else if let sounding, player.currentItem != nil {
+      assetId = sounding.assetId
+      position = positionSeconds
+      returnedWantsPlay = wantsPlay
+      canHandOff = mode != .discard
+    } else {
+      assetId = targetId
+      position = 0
+      returnedWantsPlay = wantsPlay
+      canHandOff = false
+    }
+    // No Host to adopt → discard (still return landing ids / wantsPlay).
+    if canHandOff, let host = playbackHost, let assetId {
+      return finishExitHandingOff(
+        host: host,
+        sessionId: sessionId,
+        assetId: assetId,
+        positionSeconds: position,
+        wantsPlay: returnedWantsPlay
+      )
+    }
+    let result = ListenExitResultDto(
+      sessionId: sessionId,
+      assetId: assetId,
+      positionSeconds: position,
+      wantsPlay: returnedWantsPlay,
+      handedOff: false
+    )
+    finishExitDiscardingPlayer()
+    return result
+  }
+
+  private func finishExitDiscardingPlayer() {
     clearQueue()
     nowPlaying.stop()
     log("commands removed")
     playToken += 1
     playlist = nil
+    awaitingPlan = false
     wantsPlay = false
     isLoading = false
     blockReason = nil
     endBackgroundTime()
+    tearPlayerObservations()
+    player = AVQueuePlayer()
+    configurePlayer()
     audioSession.endListen()
     publish()
+    onCurrentItemChanged?()
+  }
+
+  private func finishExitHandingOff(
+    host: PlaybackApiHost,
+    sessionId: Int64,
+    assetId: String,
+    positionSeconds: Double,
+    wantsPlay returnedWantsPlay: Bool
+  ) -> ListenExitResultDto {
+    if awaitingPlan { player.pause() }
+    clearPrepared()
+    player.actionAtItemEnd = .pause
+    player.audiovisualBackgroundPlaybackPolicy = .automatic
+    host.applyHandoffMute(to: player)
+    nowPlaying.stop()
+    log("commands removed")
+    tearPlayerObservations()
+    let handed = player
+    player = AVQueuePlayer()
+    configurePlayer()
+    playToken += 1
+    playlist = nil
+    awaitingPlan = false
+    self.wantsPlay = false
+    isLoading = false
+    blockReason = nil
+    playing = nil
+    endBackgroundTime()
+    // Category restore after mute; do not deactivate.
+    audioSession.endListen()
+    host.adoptQueuePlayer(handed, assetId: assetId)
+    publish()
+    onCurrentItemChanged?()
+    return ListenExitResultDto(
+      sessionId: sessionId,
+      assetId: assetId,
+      positionSeconds: positionSeconds,
+      wantsPlay: returnedWantsPlay,
+      handedOff: true
+    )
+  }
+
+  private func tearPlayerObservations() {
+    playerObservations = []
+    itemObservation = nil
   }
 
   /// The commands return false when they are stale or cannot run now.
   func play(sessionId: Int64) -> Bool {
     guard accepts(sessionId) else { return false }
+    if awaitingPlan {
+      wantsPlay = true
+      publish()
+      return true
+    }
     syncCurrentItem()
+    if appIsInBackground, playing?.hasAudio == false {
+      return false
+    }
     wantsPlay = true
     if blockReason != nil {
       startTarget(assetAtHand: nil)
@@ -154,15 +359,17 @@ final class ListenModeService {
   }
 
   func next(sessionId: Int64) -> Bool {
-    step(sessionId) { $0.stepNext() }
+    guard !awaitingPlan else { return false }
+    return step(sessionId) { $0.stepNext() }
   }
 
   func previous(sessionId: Int64) -> Bool {
-    step(sessionId) { $0.stepPrevious() }
+    guard !awaitingPlan else { return false }
+    return step(sessionId) { $0.stepPrevious() }
   }
 
   func setRepeatOne(sessionId: Int64, repeatOne: Bool) -> Bool {
-    guard accepts(sessionId) else { return false }
+    guard accepts(sessionId), !awaitingPlan else { return false }
     syncCurrentItem()
     guard playlist?.repeatOne != repeatOne else { return true }
     playlist?.setRepeatOne(repeatOne)
@@ -172,9 +379,32 @@ final class ListenModeService {
     return true
   }
 
-  /// Refused while loading, because the video on screen is about to change.
+  /// Cap 40: play an id in the current round. Same target does not restart.
+  func playAsset(sessionId: Int64, assetId: String) -> Bool {
+    guard accepts(sessionId), !awaitingPlan else { return false }
+    syncCurrentItem()
+    guard var list = playlist else { return false }
+    guard list.roundIds.contains(assetId) else { return false }
+    if list.current.assetId == assetId {
+      // Same target: reuse play() so a blocked item retries load.
+      return play(sessionId: sessionId)
+    }
+    let atHand = [playing, prepared].compactMap { $0 }
+    clearPrepared()
+    guard list.jumpToInCurrentRound(assetId) else { return false }
+    playlist = list
+    wantsPlay = true
+    startTarget(
+      assetAtHand: atHand.first { $0.assetId == assetId }.map {
+        ($0.item.asset, $0.hasAudio)
+      }
+    )
+    return wantsPlay
+  }
+
+  /// Refused while loading or awaitingPlan.
   func seek(sessionId: Int64, playToken: Int64, seconds: Double) -> Bool {
-    guard accepts(sessionId) else { return false }
+    guard accepts(sessionId), !awaitingPlan else { return false }
     syncCurrentItem()
     // AVPlayerItem raises an exception when it seeks before it is ready.
     guard playToken == self.playToken, !isLoading, seconds.isFinite,
@@ -194,11 +424,11 @@ final class ListenModeService {
   }
 
   func handleRemote(_ action: ListenNowPlaying.Action) -> MPRemoteCommandHandlerStatus {
-    guard playlist != nil else {
+    guard isSessionActive else {
       log("remote \(action) while inactive")
       return .noActionableNowPlayingItem
     }
-    syncCurrentItem()
+    if !awaitingPlan { syncCurrentItem() }
     let done: Bool
     switch action {
     case .play: done = play(sessionId: sessionId)
@@ -218,7 +448,13 @@ final class ListenModeService {
 
   var state: ListenStateDto {
     let entry = playlist?.current
-    let item = isLoading ? nil : playing?.item
+    let item = isLoading || awaitingPlan ? (awaitingPlan ? playing?.item : nil) : playing?.item
+    let assetId: String?
+    if awaitingPlan {
+      assetId = playing?.assetId
+    } else {
+      assetId = entry?.assetId
+    }
     return ListenStateDto(
       sessionId: sessionId,
       revision: revision,
@@ -227,10 +463,15 @@ final class ListenModeService {
       round: Int64(entry?.round ?? 0),
       position: Int64(entry?.position ?? 0),
       playToken: playToken,
-      assetId: entry?.assetId,
-      positionSeconds: Self.seconds(item?.currentTime()),
-      durationSeconds: Self.seconds(item?.duration),
-      repeatOne: playlist?.repeatOne ?? false
+      assetId: assetId,
+      positionSeconds: Self.seconds(
+        awaitingPlan ? playing?.item.currentTime() : item?.currentTime()
+      ),
+      durationSeconds: Self.seconds(
+        awaitingPlan ? playing?.item.duration : item?.duration
+      ),
+      repeatOne: playlist?.repeatOne ?? false,
+      wantsPlay: wantsPlay
     )
   }
 
@@ -244,7 +485,8 @@ final class ListenModeService {
   }
 
   private var phase: ListenPhaseDto {
-    if playlist == nil { return .inactive }
+    if !isSessionActive { return .inactive }
+    if awaitingPlan { return .awaitingPlan }
     if blockReason != nil { return .blocked }
     if isLoading { return .loading }
     if player.timeControlStatus == .playing { return .playing }
@@ -267,6 +509,21 @@ final class ListenModeService {
   /// Follows the sound: while loading, the previous video stays on the Lock
   /// Screen. With nothing in the player, the awaited video is shown.
   private func updateNowPlaying() {
+    if awaitingPlan {
+      // Mid-listen reset: keep the old title and progress at rate 0.
+      // First enter: fallback title already registered; no current item.
+      guard let playing else {
+        nowPlaying.update(assetId: nil, elapsed: 0, duration: 0, rate: 0)
+        return
+      }
+      nowPlaying.update(
+        assetId: playing.assetId,
+        elapsed: Self.seconds(playing.item.currentTime()),
+        duration: Self.seconds(playing.item.duration),
+        rate: 0
+      )
+      return
+    }
     guard let target = playlist?.current.assetId else { return }
     // Buffering counts as running, or the button would flash at each change.
     let running =
@@ -286,7 +543,7 @@ final class ListenModeService {
   }
 
   private func accepts(_ sessionId: Int64) -> Bool {
-    playlist != nil && sessionId == self.sessionId
+    isSessionActive && sessionId == self.sessionId
   }
 
   // MARK: - Changing videos
@@ -295,7 +552,7 @@ final class ListenModeService {
     _ sessionId: Int64,
     _ move: (inout ListenPlaylist) -> Void
   ) -> Bool {
-    guard accepts(sessionId) else { return false }
+    guard accepts(sessionId), !awaitingPlan else { return false }
     syncCurrentItem()
     guard var list = playlist else { return false }
     let atHand = [playing, prepared].compactMap { $0 }
@@ -306,25 +563,28 @@ final class ListenModeService {
     playlist = list
     wantsPlay = true
     startTarget(
-      assetAtHand: atHand.first { $0.assetId == list.current.assetId }?.item.asset
+      assetAtHand: atHand.first { $0.assetId == list.current.assetId }.map {
+        ($0.item.asset, $0.hasAudio)
+      }
     )
     return wantsPlay
   }
 
   /// Makes the playlist's current video the target. The previous video keeps
   /// playing until the target's asset is here.
-  private func startTarget(assetAtHand: AVAsset?) {
+  private func startTarget(assetAtHand: (AVAsset, Bool)?) {
     guard let assetId = playlist?.current.assetId else { return }
     playToken += 1
     blockReason = nil
     cancelExternalPauseCheck()
     if playerNeedsRebuild {
       playerNeedsRebuild = false
+      tearPlayerObservations()
       player = AVQueuePlayer()
       configurePlayer()
     }
-    if let assetAtHand {
-      install(assetAtHand, assetId: assetId)
+    if let (asset, hasAudio) = assetAtHand {
+      install(asset, assetId: assetId, hasAudio: hasAudio)
       return
     }
     isLoading = true
@@ -338,8 +598,8 @@ final class ListenModeService {
       }
       self.log("asset \(assetId.prefix(8)) \(result.summary)")
       switch result {
-      case .ready(let asset):
-        self.install(asset, assetId: assetId)
+      case .ready(let asset, let hasAudio):
+        self.install(asset, assetId: assetId, hasAudio: hasAudio)
       case .blocked(let reason):
         self.block(reason)
       }
@@ -348,7 +608,7 @@ final class ListenModeService {
 
   /// `replaceCurrentItem` is not used: in the background it can report
   /// playing without sound (ADR-006).
-  private func install(_ asset: AVAsset, assetId: String) {
+  private func install(_ asset: AVAsset, assetId: String, hasAudio: Bool) {
     let item = AVPlayerItem(asset: asset)
     let outgoing = player.currentItem
     guard player.canInsert(item, after: outgoing) else {
@@ -362,9 +622,13 @@ final class ListenModeService {
       player.advanceToNextItem()
     }
     isLoading = false
-    setPlaying(Slot(assetId: assetId, item: item))
-    log("changed advanced=\(outgoing != nil)")
-    if wantsPlay { startPlayer() }
+    setPlaying(Slot(assetId: assetId, item: item, hasAudio: hasAudio))
+    log("changed advanced=\(outgoing != nil) hasAudio=\(hasAudio)")
+    if appIsInBackground, !hasAudio {
+      stopWantingToPlay()
+    } else if wantsPlay {
+      startPlayer()
+    }
     prepareFollowing()
     publish()
   }
@@ -401,11 +665,15 @@ final class ListenModeService {
   }
 
   private func setPlaying(_ slot: Slot?) {
+    let previousId = playing?.assetId
     playing = slot
     // A prepared item may have failed before its turn and never change again.
     itemObservation = slot?.item.observe(\.status, options: [.initial, .new]) {
       [weak self] _, _ in
       DispatchQueue.main.async { self?.playerDidChange() }
+    }
+    if previousId != slot?.assetId {
+      onCurrentItemChanged?()
     }
   }
 
@@ -414,7 +682,7 @@ final class ListenModeService {
   private func prepareFollowing() {
     guard let playing, let entry = playlist?.peekAfterNaturalEnd() else { return }
     if entry.assetId == playing.assetId {
-      queuePrepared(playing.item.asset, assetId: entry.assetId)
+      queuePrepared(playing.item.asset, assetId: entry.assetId, hasAudio: playing.hasAudio)
       return
     }
     // Playback may end before the next asset is here, and an app without
@@ -430,8 +698,8 @@ final class ListenModeService {
       guard self.sessionId == session, self.prepareToken == token else { return }
       self.log("next asset \(entry.assetId.prefix(8)) \(result.summary)")
       switch result {
-      case .ready(let asset):
-        self.queuePrepared(asset, assetId: entry.assetId)
+      case .ready(let asset, let hasAudio):
+        self.queuePrepared(asset, assetId: entry.assetId, hasAudio: hasAudio)
       case .blocked(let reason):
         self.preparedProblem = reason
         self.endBackgroundTime()
@@ -441,13 +709,13 @@ final class ListenModeService {
 
   /// Placed after the current item itself: `player.currentItem` is not
   /// documented to be up to date right after an advance.
-  private func queuePrepared(_ asset: AVAsset, assetId: String) {
+  private func queuePrepared(_ asset: AVAsset, assetId: String, hasAudio: Bool) {
     guard let playing else { return }
     let item = AVPlayerItem(asset: asset)
     // When refused, the video is loaded again once its turn comes.
     if player.canInsert(item, after: playing.item) {
       player.insert(item, after: playing.item)
-      prepared = Slot(assetId: assetId, item: item)
+      prepared = Slot(assetId: assetId, item: item, hasAudio: hasAudio)
     }
     endBackgroundTime()
   }
@@ -464,7 +732,7 @@ final class ListenModeService {
   /// Adopts a natural advance. Commands call this first, because the player
   /// may have advanced before its notification arrived.
   private func syncCurrentItem() {
-    guard playlist != nil, let playing else { return }
+    guard playlist != nil, !awaitingPlan, let playing else { return }
     if !isLoading, playing.item.status == .failed {
       block(.playbackFailed)
       return
@@ -479,7 +747,11 @@ final class ListenModeService {
       cancelExternalPauseCheck()
       setPlaying(prepared)
       log("advanced by itself")
-      prepareFollowing()
+      if appIsInBackground, !prepared.hasAudio {
+        stopWantingToPlay()
+      } else {
+        prepareFollowing()
+      }
       publish()
       return
     }
@@ -500,7 +772,11 @@ final class ListenModeService {
   }
 
   private func playerDidChange() {
-    guard playlist != nil else { return }
+    guard isSessionActive else { return }
+    if awaitingPlan {
+      publish()
+      return
+    }
     syncCurrentItem()
     updateExternalPauseCheck()
     publish()
@@ -564,10 +840,10 @@ final class ListenModeService {
   private func observeSystem() {
     on(AVAudioSession.routeChangeNotification) { service, note in
       let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-      if service.playlist != nil {
+      if service.isSessionActive {
         service.log("route change reason=\(reason.map(String.init) ?? "?")")
       }
-      guard service.playlist != nil,
+      guard service.isSessionActive,
         reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
       else { return }
       service.stopWantingToPlay()
@@ -577,13 +853,13 @@ final class ListenModeService {
     on(AVAudioSession.interruptionNotification) { service, note in
       let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
       let reason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
-      if service.playlist != nil {
+      if service.isSessionActive {
         service.log(
           "interruption type=\(type.map(String.init) ?? "?") "
             + "reason=\(reason.map(String.init) ?? "?")"
         )
       }
-      guard service.playlist != nil,
+      guard service.isSessionActive,
         type == AVAudioSession.InterruptionType.began.rawValue
       else { return }
       service.stopWantingToPlay()
@@ -591,7 +867,9 @@ final class ListenModeService {
     on(AVAudioSession.mediaServicesWereResetNotification) { service, _ in
       service.playerNeedsRebuild = true
       service.log("media services reset")
-      if service.playlist != nil { service.block(.playbackFailed) }
+      if service.playlist != nil, !service.awaitingPlan {
+        service.block(.playbackFailed)
+      }
     }
     on(.AVPlayerItemFailedToPlayToEndTime) { service, note in
       guard !service.isLoading, let playing = service.playing,
@@ -599,12 +877,20 @@ final class ListenModeService {
       else { return }
       service.block(.playbackFailed)
     }
-    #if DEBUG || WAKETOK_PROBE
-      on(UIApplication.didEnterBackgroundNotification) { service, _ in
-        guard service.playlist != nil else { return }
+    on(UIApplication.willEnterForegroundNotification) { service, _ in
+      service.isInBackground = false
+    }
+    on(UIApplication.didEnterBackgroundNotification) { service, _ in
+      service.isInBackground = true
+      guard service.isSessionActive else { return }
+      // Cap 40: silent item in background → pause and clear wantsPlay.
+      if let playing = service.playing, !playing.hasAudio {
+        service.stopWantingToPlay()
+      }
+      #if DEBUG || WAKETOK_PROBE
         service.backgroundProbeWork?.cancel()
         let work = DispatchWorkItem { [weak service] in
-          guard let service, service.playlist != nil,
+          guard let service, service.isSessionActive,
             UIApplication.shared.applicationState == .background
           else { return }
           service.log(
@@ -617,8 +903,8 @@ final class ListenModeService {
         }
         service.backgroundProbeWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
-      }
-    #endif
+      #endif
+    }
   }
 
   private func on(
