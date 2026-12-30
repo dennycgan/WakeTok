@@ -12,4 +12,11 @@ internal data class MediaDetails(
     val height: Int?,
     val orientation: Int?,
     val mimeType: String?,
+    /** MediaStore [MediaStore.MediaColumns.DISPLAY_NAME]; may be null or blank. */
+    val displayName: String?,
+    /**
+     * MediaStore [MediaStore.MediaColumns.RELATIVE_PATH] as stored (often with a
+     * trailing slash). Null when the column is missing; root items may be `/`.
+     */
+    val relativePath: String?,
 )

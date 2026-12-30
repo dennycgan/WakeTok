@@ -1,6 +1,7 @@
 package com.dennycgan.waketok.host
 
 import android.os.CancellationSignal
+import android.webkit.MimeTypeMap
 import com.dennycgan.waketok.MediaId
 import com.dennycgan.waketok.generated.AssetAvailabilityDto
 import com.dennycgan.waketok.generated.AssetSourceAvailabilityDto
@@ -28,9 +29,11 @@ import com.dennycgan.waketok.library.LibraryAsset
 import com.dennycgan.waketok.library.LibraryUnauthorizedException
 import com.dennycgan.waketok.library.MediaDetails
 import com.dennycgan.waketok.library.MediaLibrary
+import com.dennycgan.waketok.library.presentationDisplayName
 import com.dennycgan.waketok.permission.LibraryAccess
 import com.dennycgan.waketok.permission.PermissionController
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +56,9 @@ internal class PhotoLibraryHost(
     private val playable = AssetRequests<PlayableVideoDto>(scope, replaceSameAsset = false)
     private val metadata = AssetRequests<PresentationMetadataDto>(scope, replaceSameAsset = false)
     private val sizes = AssetRequests<PresentationFileSizeDto>(scope, replaceSameAsset = false)
+    // AssetRequests forbids a nullable T; wrap the optional stem so cancel/replace
+    // match the other presentation requests without changing their behaviour.
+    private val fileNames = AssetRequests<PresentationFileNameBox>(scope, replaceSameAsset = false)
 
     fun cancelAssetRequests() {
         previews.cancelAll()
@@ -60,6 +66,7 @@ internal class PhotoLibraryHost(
         playable.cancelAll()
         metadata.cancelAll()
         sizes.cancelAll()
+        fileNames.cancelAll()
     }
 
     override fun authorizationStatus(): AuthStatus = mapAuth(permission.currentAccess())
@@ -258,7 +265,16 @@ internal class PhotoLibraryHost(
         assetIdentifier: String,
         callback: (Result<String?>) -> Unit,
     ) {
-        failUnavailable("requestPresentationFileName", callback)
+        fileNames.load(assetIdentifier, { result ->
+            callback(result.map { it.value })
+        }) { asset, _ ->
+            PresentationFileNameBox(
+                presentationDisplayName(asset.displayName) { extension ->
+                    MimeTypeMap.getSingleton()
+                        .hasExtension(extension.lowercase(Locale.US))
+                },
+            )
+        }
     }
 
     override fun createAlbum(name: String, callback: (Result<String>) -> Unit) {
@@ -419,3 +435,6 @@ internal class PhotoLibraryHost(
         }
     }
 }
+
+/** Non-null box so [AssetRequests] can carry a nullable presentation file name. */
+private data class PresentationFileNameBox(val value: String?)

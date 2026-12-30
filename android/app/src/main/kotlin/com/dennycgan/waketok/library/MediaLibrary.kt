@@ -185,6 +185,13 @@ class MediaLibrary(
                     height = number(MediaStore.MediaColumns.HEIGHT)?.toInt(),
                     orientation = number(MediaStore.MediaColumns.ORIENTATION)?.toInt(),
                     mimeType = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)),
+                    displayName = cursor.getString(
+                        cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME),
+                    ),
+                    relativePath = stringOrNull(
+                        cursor,
+                        cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH),
+                    ),
                 )
             }
         }
@@ -549,6 +556,8 @@ class MediaLibrary(
                 MediaStore.MediaColumns.HEIGHT,
                 MediaStore.MediaColumns.ORIENTATION,
                 MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.RELATIVE_PATH,
             )
     }
 }

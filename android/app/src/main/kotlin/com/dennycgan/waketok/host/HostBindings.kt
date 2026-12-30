@@ -3,6 +3,7 @@ package com.dennycgan.waketok.host
 import android.app.Activity
 import android.os.Build
 import com.dennycgan.waketok.generated.AndroidFolderApi
+import com.dennycgan.waketok.generated.AndroidMediaMutationApi
 import com.dennycgan.waketok.generated.AndroidPlatformApi
 import com.dennycgan.waketok.generated.PhotoLibraryApi
 import com.dennycgan.waketok.generated.PlaybackApi
@@ -23,6 +24,7 @@ class HostBindings private constructor(
     private val scope: CoroutineScope,
     private val photoHost: PhotoLibraryHost,
     private val folderHost: AndroidFolderHost,
+    private val mutationHost: AndroidMediaMutationHost,
     private val playbackHost: PlaybackHost,
 ) {
     fun playbackLifecycle(started: Boolean) = playbackHost.lifecycle(started)
@@ -37,9 +39,11 @@ class HostBindings private constructor(
         permission.cancelPending()
         photoHost.cancelAssetRequests()
         folderHost.cancelAll()
+        mutationHost.cancelAll()
         scope.cancel()
         PhotoLibraryApi.setUp(messenger, null)
         AndroidFolderApi.setUp(messenger, null)
+        AndroidMediaMutationApi.setUp(messenger, null)
         AndroidPlatformApi.setUp(messenger, null)
     }
 
@@ -64,12 +68,14 @@ class HostBindings private constructor(
                 PixelSize(shortEdge.coerceAtLeast(1), longEdge.coerceAtLeast(1))
             }
             val folderHost = AndroidFolderHost(permission, library, covers, scope)
+            val mutationHost = AndroidMediaMutationHost(permission, library, scope)
             PhotoLibraryApi.setUp(messenger, photoHost)
             AndroidFolderApi.setUp(messenger, folderHost)
+            AndroidMediaMutationApi.setUp(messenger, mutationHost)
             AndroidPlatformApi.setUp(messenger, AndroidPlatformHost(permission))
             val playback = PlaybackHost(activity, messenger, textures, permission, library)
             PlaybackApi.setUp(messenger, playback)
-            return HostBindings(permission, scope, photoHost, folderHost, playback)
+            return HostBindings(permission, scope, photoHost, folderHost, mutationHost, playback)
         }
     }
 }
