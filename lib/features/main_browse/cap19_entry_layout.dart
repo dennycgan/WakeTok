@@ -60,6 +60,9 @@ const double kCap19ActionsHalfSheetBlurSigma = 22;
 /// Cap 19 panel max height as a fraction of screen (Video-App-B–class half-sheet).
 const double kCap19ActionsHalfSheetMaxHeightFactor = 0.5;
 
+/// Cap A5.1: "…" half-sheet max height when the Android file-path row is shown.
+const double kCap24MoreHalfSheetMaxHeightFactorWithFilePath = 0.7;
+
 /// Album / Favorites picker row thumbnail edge length.
 const double kCap19PanelRowThumbnailSize = 52;
 

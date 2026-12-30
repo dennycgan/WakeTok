@@ -6,6 +6,7 @@ import 'package:waketok/app/browse/browse_l2_ready_session.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
+import 'package:waketok/domain/presentation/presentation_file_path.dart';
 import 'package:waketok/domain/presentation/presentation_metadata.dart';
 import 'package:waketok/features/authorization/photos_authorization_notifier.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
@@ -90,6 +91,10 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
   /// Cap 37: display file name; null after resolve means unavailable ("—").
   String? _fileName;
   var _fileNameResolved = false;
+  /// Cap A5.1: folder path display; null after resolve means unavailable ("—").
+  /// Only used when [presentationFilePathRepositoryProvider] is non-null.
+  String? _filePath;
+  var _filePathResolved = false;
   var _hostBusy = false;
   var _deleteLatch = false;
   /// Cap 26.5: blocks re-entrant Add → Cap23 → pop → Cap19 until settle.
@@ -109,6 +114,7 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
       }
       _loadLandmark();
       _loadFileName();
+      _loadFilePath();
       _requestSizeIfNeeded();
       if (ref.read(mainBrowseCurrentAssetLayer2DisplayReadyProvider)) {
         _requestSizeIfNeeded(refreshResolvedNil: true);
@@ -231,6 +237,47 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
       return '';
     }
     return _fileName ?? l10n.cap24MoreSheetUnavailableValue;
+  }
+
+  /// Cap A5.1: read the folder path once when the sheet opens (Android only).
+  /// Skips entirely when the path repository provider is null (iOS).
+  Future<void> _loadFilePath() async {
+    final repo = ref.read(presentationFilePathRepositoryProvider);
+    if (repo == null) {
+      return;
+    }
+    final assetId = ref.read(mainBrowseCurrentAssetIdProvider);
+    final l10n = AppLocalizations.of(context)!;
+    String? result;
+    if (assetId != null && assetId.isNotEmpty) {
+      try {
+        final path = await repo.requestPresentationFilePath(assetId);
+        final storageLabel = path.onRemovableVolume
+            ? l10n.sourceLocationSdCard
+            : l10n.sourceLocationInternalStorage;
+        result = formatPresentationFilePathDisplay(
+          storageLabel: storageLabel,
+          relativePath: path.relativePath,
+        );
+      } on Object {
+        result = null;
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _filePath = (result == null || result.isEmpty) ? null : result;
+      _filePathResolved = true;
+    });
+  }
+
+  String _filePathValueText(AppLocalizations l10n) {
+    if (!_filePathResolved) {
+      return '';
+    }
+    final raw = _filePath ?? l10n.cap24MoreSheetUnavailableValue;
+    return withPreferentialSlashBreaks(raw);
   }
 
   /// Cap 26.4: request only when shared cache lacks non-null bytes.
@@ -457,8 +504,11 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
         borderRadius: BorderRadius.circular(12),
       ),
     );
-    final maxSheetHeight =
-        MediaQuery.sizeOf(context).height * kCap19ActionsHalfSheetMaxHeightFactor;
+    final showFilePath = ref.watch(presentationFilePathRepositoryProvider) != null;
+    final heightFactor = showFilePath
+        ? kCap24MoreHalfSheetMaxHeightFactorWithFilePath
+        : kCap19ActionsHalfSheetMaxHeightFactor;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * heightFactor;
     final busy = _hostBusy;
     final latch = _deleteLatch || _addToAlbumLatch;
 
@@ -475,6 +525,7 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
       child: KeyedSubtree(
         key: const Key('cap24MoreHalfSheet'),
         child: ConstrainedBox(
+          key: const Key('cap24MoreHalfSheetHeightConstraint'),
           constraints: BoxConstraints(maxHeight: maxSheetHeight),
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -498,7 +549,22 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
                   key: Key('cap24MoreSheetLocationSlot'),
                   child: SizedBox.shrink(),
                 ),
-                // Cap 37: File name between Location and File size.
+                // Cap A5.1: File path between Location and File name (Android).
+                if (showFilePath) ...[
+                  _moreSheetMetaBlock(
+                    blockKey: const Key('cap24MoreSheetFilePathBlock'),
+                    titleKey: const Key('cap24MoreSheetFilePathTitle'),
+                    title: l10n.cap24MoreSheetFilePathTitle,
+                    titleStyle: titleStyle,
+                    value: Text(
+                      _filePathValueText(l10n),
+                      key: const Key('cap24MoreSheetFilePathValue'),
+                      style: valueStyle,
+                    ),
+                  ),
+                  const SizedBox(height: kCap24MoreSheetMetaBlockGap),
+                ],
+                // Cap 37: File name between Location (or File path) and File size.
                 _moreSheetMetaBlock(
                   blockKey: const Key('cap24MoreSheetFileNameBlock'),
                   titleKey: const Key('cap24MoreSheetFileNameTitle'),

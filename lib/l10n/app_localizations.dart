@@ -1638,6 +1638,12 @@ abstract class AppLocalizations {
   /// **'File name'**
   String get cap37MoreSheetFileNameTitle;
 
+  /// Cap A5.1 more half-sheet File path row title (Android only)
+  ///
+  /// In en, this message translates to:
+  /// **'File path'**
+  String get cap24MoreSheetFilePathTitle;
+
   /// Cap 26.4 more half-sheet File size row title (always shown)
   ///
   /// In en, this message translates to:
