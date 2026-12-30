@@ -11,7 +11,7 @@ import 'package:waketok/domain/source/source_reference.dart';
 import 'package:waketok/features/library_smoke/asset_source_providers.dart';
 import 'package:waketok/features/library_smoke/playback_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
-import 'package:waketok/features/listen_debug/listen_providers.dart';
+import 'package:waketok/app/listen_repository_provider.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 
 const _maxVideos = 50;

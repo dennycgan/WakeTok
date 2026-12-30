@@ -55,7 +55,7 @@ import 'package:waketok/features/library_smoke/library_catalog_providers.dart';
 import 'package:waketok/features/library_smoke/live_photo_providers.dart';
 import 'package:waketok/features/library_smoke/playback_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
-import 'package:waketok/features/listen_debug/listen_providers.dart';
+import 'package:waketok/app/listen_repository_provider.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 import 'package:waketok/l10n/locale_resolution.dart';
 import 'package:waketok/platform/android_folder_gateway.dart';

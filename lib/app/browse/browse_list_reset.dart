@@ -8,7 +8,11 @@ import 'package:waketok/features/main_browse/main_browse_providers.dart';
 import 'package:waketok/features/main_browse/playback_coordinator_provider.dart';
 
 export 'package:waketok/app/browse/browse_session_providers.dart'
-    show BrowseListResetFailure, BrowseListResetOutcome;
+    show
+        BrowseListResetFailure,
+        BrowseListResetOutcome,
+        BrowseListenResetControl,
+        BrowseListenResetRequest;
 
 /// How long the old picture stays before the waiting state (Cap 38).
 const Duration kBrowseListResetWaitDelay = Duration(milliseconds: 300);
@@ -53,6 +57,9 @@ class BrowseListResetState {
 /// Cap 38: the only way to reset the current list. Owns the step order and
 /// the waiting-state timer; the Session loads, the playback coordinator holds
 /// playback, and the Feed owns the picture and the landing activation.
+///
+/// Cap 40: optional [listen] reads full pool + Videos, filters the screen
+/// list, and invokes [onListenCommit] in the same sync section as publish.
 final browseListResetProvider =
     NotifierProvider<BrowseListResetNotifier, BrowseListResetState>(
       BrowseListResetNotifier.new,
@@ -61,6 +68,7 @@ final browseListResetProvider =
 class BrowseListResetNotifier extends Notifier<BrowseListResetState> {
   Future<BrowseListResetOutcome>? _inFlight;
   Timer? _waitTimer;
+  void Function()? _listenOnPauseTap;
 
   @override
   BrowseListResetState build() {
@@ -81,27 +89,42 @@ class BrowseListResetNotifier extends Notifier<BrowseListResetState> {
   Future<BrowseListResetOutcome> start({
     BrowseListLanding landing = const BrowseListLandingFirst(),
     bool showWaitImmediately = false,
+    BrowseListenResetRequest? listen,
+    void Function(List<String> screenIds)? onListenCommit,
+    void Function()? onListenDiscardAtCommit,
   }) {
     return _inFlight ??= _run(
       landing: landing,
       showWaitImmediately: showWaitImmediately,
+      listen: listen,
+      onListenCommit: onListenCommit,
+      onListenDiscardAtCommit: onListenDiscardAtCommit,
     );
   }
 
   /// A media-area tap during the reset. A second tap does not undo it.
+  /// Cap 40: also forwards to [BrowseListenResetRequest.onPauseTap].
   void notePauseTap() {
-    if (state.active && !state.pausedByUser) {
+    if (!state.active) {
+      return;
+    }
+    if (!state.pausedByUser) {
       state = state.copyWith(pausedByUser: true);
     }
+    _listenOnPauseTap?.call();
   }
 
   Future<BrowseListResetOutcome> _run({
     required BrowseListLanding landing,
     required bool showWaitImmediately,
+    required BrowseListenResetRequest? listen,
+    required void Function(List<String> screenIds)? onListenCommit,
+    required void Function()? onListenDiscardAtCommit,
   }) async {
     final coordinator = ref.read(playbackCoordinatorProvider);
     final session = ref.read(browseSessionProvider.notifier);
     var committed = false;
+    _listenOnPauseTap = listen?.onPauseTap;
 
     coordinator.beginListResetHold();
     try {
@@ -112,7 +135,23 @@ class BrowseListResetNotifier extends Notifier<BrowseListResetState> {
         landingIndex: (ids) => switch (landing) {
           BrowseListLandingFirst() => 0,
         },
+        listen: listen,
         onCommit: ({required landingIndex, required landingRoundEpoch}) {
+          if (listen != null) {
+            final async = ref.read(browseSessionProvider);
+            final screenIds = async.asData?.value.orderedAssetIds;
+            if (session.listenBypass != null &&
+                screenIds != null &&
+                screenIds.isNotEmpty) {
+              // Videos-only screen list → enterListen in this sync section.
+              onListenCommit?.call(screenIds);
+            } else if (!async.hasError) {
+              // Empty pool or no-videos success → discard + release here.
+              // Read failures leave hasError; the controller handles those
+              // after await (first enter discards; mid-Listen keeps session).
+              onListenDiscardAtCommit?.call();
+            }
+          }
           _commit(
             landingIndex: landingIndex,
             landingRoundEpoch: landingRoundEpoch,
@@ -130,6 +169,7 @@ class BrowseListResetNotifier extends Notifier<BrowseListResetState> {
     } finally {
       _waitTimer?.cancel();
       _waitTimer = null;
+      _listenOnPauseTap = null;
       if (!committed) {
         coordinator.releaseListResetHold();
       }
