@@ -53,6 +53,7 @@ final class ListenModeService {
 
   private var externalPauseCheck: DispatchWorkItem?
   private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+  private var backgroundProbeWork: DispatchWorkItem?
 
   private var playerObservations: [NSKeyValueObservation] = []
   private var itemObservation: NSKeyValueObservation?
@@ -573,8 +574,12 @@ final class ListenModeService {
     // The end of an interruption is ignored: only the user resumes playback.
     on(AVAudioSession.interruptionNotification) { service, note in
       let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+      let reason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
       if service.playlist != nil {
-        service.log("interruption type=\(type.map(String.init) ?? "?")")
+        service.log(
+          "interruption type=\(type.map(String.init) ?? "?") "
+            + "reason=\(reason.map(String.init) ?? "?")"
+        )
       }
       guard service.playlist != nil,
         type == AVAudioSession.InterruptionType.began.rawValue
@@ -591,6 +596,24 @@ final class ListenModeService {
         note.object as? AVPlayerItem === playing.item
       else { return }
       service.block(.playbackFailed)
+    }
+    on(UIApplication.didEnterBackgroundNotification) { service, _ in
+      guard service.playlist != nil else { return }
+      service.backgroundProbeWork?.cancel()
+      let work = DispatchWorkItem { [weak service] in
+        guard let service, service.playlist != nil,
+          UIApplication.shared.applicationState == .background
+        else { return }
+        service.log(
+          "nowPlayingProbe background+2s "
+            + "infoEmpty=\(service.nowPlaying.nowPlayingInfoIsEmpty) "
+            + "rate=\(service.nowPlaying.publishedRate) "
+            + "commands=\(service.nowPlaying.registeredCommandCount) "
+            + "otherAudio=\(AVAudioSession.sharedInstance().isOtherAudioPlaying)"
+        )
+      }
+      service.backgroundProbeWork = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
     }
   }
 

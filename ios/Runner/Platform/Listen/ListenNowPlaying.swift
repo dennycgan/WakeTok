@@ -46,6 +46,19 @@ final class ListenNowPlaying {
     self.fileName = fileName
   }
 
+  /// Debug Lock Screen probe only.
+  var registeredCommandCount: Int { targets.count }
+
+  var nowPlayingInfoIsEmpty: Bool {
+    let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+    return info == nil || info?.isEmpty == true
+  }
+
+  var publishedRate: Double {
+    MPNowPlayingInfoCenter.default()
+      .nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double ?? -1
+  }
+
   /// Returns whether handlers were added; entering again keeps the old ones.
   @discardableResult
   func start(fallbackTitle: String) -> Bool {
