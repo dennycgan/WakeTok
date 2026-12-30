@@ -248,7 +248,7 @@
       controls (ADR-082; work `6bf144f`, `5fcafdb`, `8d33c27`; debug
       Lock Screen probe log `e8d9127`, `918b924`; device check on
       iPhone 17 and iPhone 13 Pro — see PHASE_HISTORY)
-- [ ] Cap 40 — Listen mode: Browse UI and foreground auto-advance
+- [~] Cap 40 — Listen mode: Browse UI and foreground auto-advance
       <-- YOU ARE HERE
 - [ ] Cap 41 — Listen mode: iCloud wait, interruptions and audio routes
 - [ ] Cap 42 — Listen mode: device acceptance and App Store release
@@ -409,15 +409,26 @@
 ## Phase Roadmap (active capability only)
 Cap 40 — Listen mode: Browse UI and foreground auto-advance:
 
-- [ ] Awaiting owner approval of the Cap 40 phase breakdown
+- [x] 40.1 Design (owner-approved; ADR-083 draft in the design note)
+- [x] 40.2 Native player handoff, list waiting state and Listen contract
+      — work `1eaedc6`; device check passed on iPhone 13 Pro and iPhone 17
+      (sound continues on exit, no leak with Mute on, Lock Screen card
+      removed)
+- [ ] 40.3 Dart list, reset, entry, exit and failures; no entry point
+- [ ] 40.4 Feed follows the sound; entry and exit in the Order sheet
+- [ ] 40.5 Top-right icons, disabled controls, notices, VoiceOver; remove
+      the debug page
+- [ ] 40.6 Docs: ADR-083, STATE, PHASE_HISTORY, layout notes
 
 ## Now working on (describe ONLY the in-progress item)
 - Goal (one line): Cap 40 — Listen mode: Browse UI and foreground
-      auto-advance (phases awaiting owner approval)
-- Sub-steps done: Cap 39 closed on `main` (see PHASE_HISTORY)
-- Next step: owner approves Cap 40 phase breakdown / kickoff scope
+      auto-advance
+- Sub-steps done: 40.1, 40.2
+- Next step: 40.3 Dart list, reset, entry, exit and failures; no entry
+      point
 - Related decisions: ADR-082 (exit must re-decide audio-session
-      deactivation); ADR-002, ADR-006, ADR-009, ADR-078
+      deactivation); ADR-002, ADR-006, ADR-009, ADR-078; ADR-083 is a
+      draft
 
 ## Contract pointers (don't memorize, go read the source)
 - **BrowseSession ↔ Origin (ADR-057 D6):** `BrowseSessionNotifier` must
