@@ -5,6 +5,13 @@ import Photos
 enum ListenAssetResult {
   case ready(AVAsset)
   case blocked(ListenBlockReasonDto)
+
+  var summary: String {
+    switch self {
+    case .ready: return "ready"
+    case .blocked(let reason): return "blocked(\(reason))"
+    }
+  }
 }
 
 protocol ListenAssetLoading: AnyObject {

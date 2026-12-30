@@ -995,4 +995,81 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourceUnavailableSdCard => 'SD card not available';
+
+  @override
+  String get listenDebugTitle => 'Listen mode (debug)';
+
+  @override
+  String get listenDebugVideo => 'Video';
+
+  @override
+  String listenDebugSeconds(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get listenDebugLoadFailed => 'Could not load videos.';
+
+  @override
+  String get listenDebugNoVideos => 'No videos on this device.';
+
+  @override
+  String get listenDebugRepeatOne => 'Repeat one';
+
+  @override
+  String get listenDebugEnter => 'Enter';
+
+  @override
+  String get listenDebugExit => 'Exit';
+
+  @override
+  String get listenDebugPlay => 'Play';
+
+  @override
+  String get listenDebugPause => 'Pause';
+
+  @override
+  String get listenDebugPrevious => 'Previous';
+
+  @override
+  String get listenDebugNext => 'Next';
+
+  @override
+  String get listenDebugInvalidPlan =>
+      'The list is empty or has repeated videos.';
+
+  @override
+  String get listenDebugAudioSessionFailed => 'Sound is not available now.';
+
+  @override
+  String get listenDebugPhaseInactive => 'Off';
+
+  @override
+  String get listenDebugPhaseLoading => 'Loading';
+
+  @override
+  String get listenDebugPhasePlaying => 'Playing';
+
+  @override
+  String get listenDebugPhaseBuffering => 'Buffering';
+
+  @override
+  String get listenDebugPhasePaused => 'Paused';
+
+  @override
+  String get listenDebugBlockedNotOnDevice => 'Stopped: not on this device';
+
+  @override
+  String get listenDebugBlockedNoAudio => 'Stopped: no sound';
+
+  @override
+  String get listenDebugBlockedMissing => 'Stopped: video not found';
+
+  @override
+  String get listenDebugBlockedFailed => 'Stopped: playback failed';
+
+  @override
+  String listenDebugStatus(String phase, int round, int position, String name) {
+    return '$phase · round $round · no. $position · $name';
+  }
 }

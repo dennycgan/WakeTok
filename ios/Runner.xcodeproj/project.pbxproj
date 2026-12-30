@@ -22,6 +22,9 @@
 		B10000000000000000000021 /* ListenPlaylist.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000022 /* ListenPlaylist.swift */; };
 		B10000000000000000000023 /* ListenAssetLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000024 /* ListenAssetLoader.swift */; };
 		B10000000000000000000025 /* ListenModeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000026 /* ListenModeService.swift */; };
+		B1000000000000000000002A /* ListenNowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000002B /* ListenNowPlaying.swift */; };
+		B1000000000000000000002C /* ListenApiHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000002D /* ListenApiHost.swift */; };
+		B1000000000000000000002E /* ListenLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000002F /* ListenLog.swift */; };
 		B10000000000000000000028 /* ListenModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000029 /* ListenModeTests.swift */; };
 		B1000000000000000000000B /* PhotoLibraryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* PhotoLibraryService.swift */; };
 		B1000000000000000000001E /* AssetDisplayFileName.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000001D /* AssetDisplayFileName.swift */; };
@@ -90,6 +93,9 @@
 		B10000000000000000000022 /* ListenPlaylist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenPlaylist.swift; sourceTree = "<group>"; };
 		B10000000000000000000024 /* ListenAssetLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenAssetLoader.swift; sourceTree = "<group>"; };
 		B10000000000000000000026 /* ListenModeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenModeService.swift; sourceTree = "<group>"; };
+		B1000000000000000000002B /* ListenNowPlaying.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenNowPlaying.swift; sourceTree = "<group>"; };
+		B1000000000000000000002D /* ListenApiHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenApiHost.swift; sourceTree = "<group>"; };
+		B1000000000000000000002F /* ListenLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenLog.swift; sourceTree = "<group>"; };
 		B10000000000000000000029 /* ListenModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenModeTests.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 /* PhotoLibraryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryService.swift; sourceTree = "<group>"; };
 		B1000000000000000000001D /* AssetDisplayFileName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetDisplayFileName.swift; sourceTree = "<group>"; };
@@ -244,6 +250,9 @@
 				B10000000000000000000022 /* ListenPlaylist.swift */,
 				B10000000000000000000024 /* ListenAssetLoader.swift */,
 				B10000000000000000000026 /* ListenModeService.swift */,
+				B1000000000000000000002B /* ListenNowPlaying.swift */,
+				B1000000000000000000002D /* ListenApiHost.swift */,
+				B1000000000000000000002F /* ListenLog.swift */,
 			);
 			path = Listen;
 			sourceTree = "<group>";
@@ -485,6 +494,9 @@
 				B10000000000000000000021 /* ListenPlaylist.swift in Sources */,
 				B10000000000000000000023 /* ListenAssetLoader.swift in Sources */,
 				B10000000000000000000025 /* ListenModeService.swift in Sources */,
+				B1000000000000000000002A /* ListenNowPlaying.swift in Sources */,
+				B1000000000000000000002C /* ListenApiHost.swift in Sources */,
+				B1000000000000000000002E /* ListenLog.swift in Sources */,
 				B1000000000000000000000B /* PhotoLibraryService.swift in Sources */,
 				B1000000000000000000001E /* AssetDisplayFileName.swift in Sources */,
 				B1000000000000000000000E /* PhotoKitRequestTable.swift in Sources */,

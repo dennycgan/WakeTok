@@ -1,5 +1,6 @@
 import AVFoundation
 import Flutter
+import MediaPlayer
 import PhotosUI
 import XCTest
 
@@ -74,6 +75,35 @@ private final class FakeListenLoader: ListenAssetLoading {
     let request = requests.removeFirst()
     request.completion(result)
     return request.assetId
+  }
+}
+
+private final class FakeRemoteCommand: ListenRemoteCommand {
+  var isEnabled = false
+  var added = 0
+  var targets: Set<Int> = []
+
+  func addTarget(
+    handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus
+  ) -> Any {
+    added += 1
+    targets.insert(added)
+    return added
+  }
+
+  func removeTarget(_ target: Any?) {
+    if let target = target as? Int { targets.remove(target) }
+  }
+}
+
+private final class SpyFlutterApi: ListenFlutterApiProtocol {
+  var states: [ListenStateDto] = []
+
+  func onListenStateChanged(
+    state stateArg: ListenStateDto,
+    completion: @escaping (Result<Void, PigeonError>) -> Void
+  ) {
+    states.append(stateArg)
   }
 }
 
@@ -413,6 +443,7 @@ final class ListenModeServiceTests: XCTestCase {
   private var access: FakeListenSessionAccess!
   private var session: WakeTokAudioSession!
   private var loader: FakeListenLoader!
+  private var command: FakeRemoteCommand!
   private var service: ListenModeService!
   private var states: [ListenStateDto] = []
   private var files: [URL] = []
@@ -422,7 +453,15 @@ final class ListenModeServiceTests: XCTestCase {
     access = FakeListenSessionAccess()
     session = WakeTokAudioSession(categoryAccess: access, listenAccess: access)
     loader = FakeListenLoader()
-    service = ListenModeService(audioSession: session, loader: loader)
+    command = FakeRemoteCommand()
+    service = ListenModeService(
+      audioSession: session,
+      loader: loader,
+      nowPlaying: ListenNowPlaying(
+        commands: [.init(command: command) { _ in .toggle }],
+        fileName: { $0 == "b" ? nil : "name-\($0)" }
+      )
+    )
     states = []
     service.onStateChange = { [weak self] in self?.states.append($0) }
   }
@@ -495,6 +534,18 @@ final class ListenModeServiceTests: XCTestCase {
 
   private var phase: ListenPhaseDto { service.state.phase }
 
+  private var lockScreen: [String: Any]? {
+    MPNowPlayingInfoCenter.default().nowPlayingInfo
+  }
+
+  private var lockScreenTitle: String? {
+    lockScreen?[MPMediaItemPropertyTitle] as? String
+  }
+
+  private var lockScreenRate: Double? {
+    lockScreen?[MPNowPlayingInfoPropertyPlaybackRate] as? Double
+  }
+
   func testPlayingIsReportedOnlyOncePlayerPlays() throws {
     let id = try enter()
     XCTAssertEqual(phase, .loading)
@@ -523,6 +574,95 @@ final class ListenModeServiceTests: XCTestCase {
     XCTAssertEqual(phase, .inactive)
     XCTAssertFalse(session.isListening)
     XCTAssertTrue(loader.requests.isEmpty)
+    XCTAssertEqual(command.added, 0)
+  }
+
+  func testLockScreenFollowsTheSoundingVideo() throws {
+    let id = try enter()
+    XCTAssertEqual(lockScreenTitle, "name-a")
+    XCTAssertEqual(lockScreenRate, 0)
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    XCTAssertEqual(lockScreenRate, 1)
+
+    loader.requests = []
+    XCTAssertEqual(service.handleRemote(.next), .success)
+    XCTAssertEqual(phase, .loading)
+    XCTAssertEqual(lockScreenTitle, "name-a")
+    XCTAssertEqual(lockScreenRate, 1)
+    XCTAssertTrue(service.pause(sessionId: id))
+    XCTAssertEqual(lockScreenRate, 0)
+    XCTAssertEqual(service.handleRemote(.toggle), .success)
+
+    // "b" has no file name.
+    loader.answer(try tone())
+    XCTAssertEqual(lockScreenTitle, "Video")
+    waitFor("playing b") { self.phase == .playing }
+    XCTAssertEqual(service.handleRemote(.toggle), .success)
+    XCTAssertEqual(phase, .paused)
+    XCTAssertEqual(lockScreenRate, 0)
+  }
+
+  func testRemotePlayFailsWhenSessionCannotActivate() throws {
+    let id = try enter()
+    loader.answer(try tone())
+    XCTAssertTrue(service.pause(sessionId: id))
+    access.failActivation = true
+    XCTAssertEqual(service.handleRemote(.play), .commandFailed)
+    XCTAssertEqual(phase, .paused)
+  }
+
+  func testSeek() throws {
+    let id = try enter()
+    XCTAssertFalse(
+      service.seek(sessionId: id, playToken: service.state.playToken, seconds: 5)
+    )
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    let token = service.state.playToken
+    XCTAssertFalse(service.seek(sessionId: id, playToken: token - 1, seconds: 20))
+    XCTAssertFalse(service.seek(sessionId: id - 1, playToken: token, seconds: 20))
+    settle(0.2)
+    XCTAssertLessThan(service.state.positionSeconds, 10)
+
+    states = []
+    XCTAssertTrue(service.seek(sessionId: id, playToken: token, seconds: 20))
+    waitFor("seek pushed") {
+      self.states.contains { $0.positionSeconds >= 20 }
+    }
+    let elapsed =
+      lockScreen?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double
+    XCTAssertGreaterThanOrEqual(elapsed ?? 0, 20)
+
+    loader.requests = []
+    XCTAssertTrue(service.next(sessionId: id))
+    XCTAssertEqual(phase, .loading)
+    XCTAssertFalse(
+      service.seek(sessionId: id, playToken: service.state.playToken, seconds: 5)
+    )
+    XCTAssertEqual(service.handleRemote(.seek(5)), .commandFailed)
+  }
+
+  func testApiHostErrorCodesAndStatePush() throws {
+    let flutterApi = SpyFlutterApi()
+    let host = ListenApiHost(service: service, flutterApi: flutterApi)
+    func plan(_ ids: [String]) -> ListenPlanDto {
+      ListenPlanDto(
+        orderedAssetIds: ids, order: .newest, repeatOne: false,
+        fallbackTitle: "Video"
+      )
+    }
+    XCTAssertThrowsError(try host.enterListen(plan: plan([]))) {
+      XCTAssertEqual(errorCode($0), "listenInvalidPlan")
+    }
+    access.failActivation = true
+    XCTAssertThrowsError(try host.enterListen(plan: plan(["a"]))) {
+      XCTAssertEqual(errorCode($0), "listenAudioSessionFailed")
+    }
+    access.failActivation = false
+    let state = try host.enterListen(plan: plan(["a"]))
+    XCTAssertEqual(flutterApi.states.last, state)
+    XCTAssertEqual(try host.getListenState(), state)
   }
 
   func testStaleSessionAndRapidStepsUseLatestTargetOnly() throws {
@@ -580,14 +720,21 @@ final class ListenModeServiceTests: XCTestCase {
   }
 
   func testEnterAndExitTwice() throws {
-    for _ in 0..<2 {
+    for turn in 1...2 {
       loader.requests = []
       access.events = []
       let id = try enter()
+      XCTAssertEqual(command.added, turn)
+      XCTAssertEqual(command.targets.count, 1)
+      XCTAssertTrue(command.isEnabled)
       loader.answer(try tone())
       waitFor("playing") { self.phase == .playing }
       service.exit(sessionId: id)
       XCTAssertEqual(phase, .inactive)
+      XCTAssertTrue(command.targets.isEmpty)
+      XCTAssertTrue(command.isEnabled)
+      XCTAssertNil(lockScreen)
+      XCTAssertEqual(service.handleRemote(.play), .noActionableNowPlayingItem)
       XCTAssertNil(service.state.assetId)
       XCTAssertFalse(session.isListening)
       XCTAssertEqual(access.events.filter { $0 == "deactivate" }.count, 1)
@@ -715,6 +862,8 @@ final class ListenModeServiceTests: XCTestCase {
     XCTAssertEqual(service.state.position, 0)
     XCTAssertEqual(service.state.round, 0)
     XCTAssertFalse(access.events.contains("deactivate"))
+    XCTAssertEqual(command.added, 1)
+    XCTAssertEqual(command.targets.count, 1)
     XCTAssertEqual(
       service.roundOrder(sessionId: second)?.orderedAssetIds, ["x", "y"]
     )

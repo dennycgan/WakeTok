@@ -46,4 +46,9 @@ void main() {
     expect(PlatformCapabilities.android.hasLeftSwipeAddToAlbum, isFalse);
     expect(PlatformCapabilities.android.accessStatusMayLagOnResume, isFalse);
   });
+
+  test('Listen mode is on for iOS only', () {
+    expect(PlatformCapabilities.ios.supportsListenMode, isTrue);
+    expect(PlatformCapabilities.android.supportsListenMode, isFalse);
+  });
 }

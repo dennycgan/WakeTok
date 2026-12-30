@@ -126,4 +126,23 @@ void main() {
     await pumpShell(tester, PlatformCapabilities.android);
     expect(find.byKey(const Key('cap19GesturesSettingsSection')), findsNothing);
   });
+
+  testWidgets('Listen debug entry follows the capability', (tester) async {
+    final entry = find.byKey(const Key('mainBrowseOpenListenDebug'));
+    final list = find.byType(ListView);
+    await pumpShell(tester, PlatformCapabilities.ios);
+    await tester.dragUntilVisible(entry, list, const Offset(0, -300));
+    expect(entry, findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await pumpShell(tester, PlatformCapabilities.android);
+    await tester.dragUntilVisible(
+      find.byKey(const Key('mainBrowseOpenLibrarySmokeDebug')),
+      list,
+      const Offset(0, -300),
+    );
+    await tester.drag(list, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(entry, findsNothing);
+  });
 }
