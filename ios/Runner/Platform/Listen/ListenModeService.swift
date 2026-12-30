@@ -53,7 +53,9 @@ final class ListenModeService {
 
   private var externalPauseCheck: DispatchWorkItem?
   private var backgroundTask = UIBackgroundTaskIdentifier.invalid
-  private var backgroundProbeWork: DispatchWorkItem?
+  #if DEBUG || WAKETOK_PROBE
+    private var backgroundProbeWork: DispatchWorkItem?
+  #endif
 
   private var playerObservations: [NSKeyValueObservation] = []
   private var itemObservation: NSKeyValueObservation?
@@ -597,24 +599,26 @@ final class ListenModeService {
       else { return }
       service.block(.playbackFailed)
     }
-    on(UIApplication.didEnterBackgroundNotification) { service, _ in
-      guard service.playlist != nil else { return }
-      service.backgroundProbeWork?.cancel()
-      let work = DispatchWorkItem { [weak service] in
-        guard let service, service.playlist != nil,
-          UIApplication.shared.applicationState == .background
-        else { return }
-        service.log(
-          "nowPlayingProbe background+2s "
-            + "infoEmpty=\(service.nowPlaying.nowPlayingInfoIsEmpty) "
-            + "rate=\(service.nowPlaying.publishedRate) "
-            + "commands=\(service.nowPlaying.registeredCommandCount) "
-            + "otherAudio=\(AVAudioSession.sharedInstance().isOtherAudioPlaying)"
-        )
+    #if DEBUG || WAKETOK_PROBE
+      on(UIApplication.didEnterBackgroundNotification) { service, _ in
+        guard service.playlist != nil else { return }
+        service.backgroundProbeWork?.cancel()
+        let work = DispatchWorkItem { [weak service] in
+          guard let service, service.playlist != nil,
+            UIApplication.shared.applicationState == .background
+          else { return }
+          service.log(
+            "nowPlayingProbe background+2s "
+              + "infoEmpty=\(service.nowPlaying.nowPlayingInfoIsEmpty) "
+              + "rate=\(service.nowPlaying.publishedRate) "
+              + "commands=\(service.nowPlaying.registeredCommandCount) "
+              + "otherAudio=\(AVAudioSession.sharedInstance().isOtherAudioPlaying)"
+          )
+        }
+        service.backgroundProbeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
       }
-      service.backgroundProbeWork = work
-      DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
-    }
+    #endif
   }
 
   private func on(
