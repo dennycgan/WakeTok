@@ -9,6 +9,7 @@ import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/domain/presentation/presentation_file_path.dart';
 import 'package:waketok/domain/presentation/presentation_metadata.dart';
 import 'package:waketok/features/authorization/photos_authorization_notifier.dart';
+import 'package:waketok/features/library_smoke/android_move_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
 import 'package:waketok/features/main_browse/cap19_actions_half_sheet.dart';
 import 'package:waketok/features/main_browse/cap19_entry_layout.dart';
@@ -505,6 +506,8 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
       ),
     );
     final showFilePath = ref.watch(presentationFilePathRepositoryProvider) != null;
+    final wrapFileName = showFilePath;
+    final isMove = ref.watch(androidMoveRepositoryProvider) != null;
     final heightFactor = showFilePath
         ? kCap24MoreHalfSheetMaxHeightFactorWithFilePath
         : kCap19ActionsHalfSheetMaxHeightFactor;
@@ -574,8 +577,10 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
                     _fileNameValueText(l10n),
                     key: const Key('cap24MoreSheetFileNameValue'),
                     style: valueStyle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: wrapFileName ? null : 1,
+                    overflow: wrapFileName
+                        ? TextOverflow.visible
+                        : TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(height: kCap24MoreSheetMetaBlockGap),
@@ -667,7 +672,9 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
                   onPressed: latch ? null : _onAddToAlbum,
                   style: addToAlbumButtonStyle,
                   child: Text(
-                    l10n.cap19PanelAddToAlbumTitle,
+                    isMove
+                        ? l10n.capA5MoveToAlbumTitle
+                        : l10n.cap19PanelAddToAlbumTitle,
                     // Same titleMedium size as Delete; w400 so the longer
                     // label does not read heavier than destructive Delete.
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(

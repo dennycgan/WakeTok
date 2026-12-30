@@ -1001,6 +1001,55 @@
   "@cap19PanelAddToAlbumError": {
     "description": "Cap 19.5 append failure SnackBar"
   },
+  "capA5MoveToAlbumTitle": "Move to Album",
+  "@capA5MoveToAlbumTitle": {
+    "description": "Cap A5.2 move panel title, Cap 24 button, and entry semantics on Android"
+  },
+  "capA5MoveCurrentAlbumBadge": "Current album",
+  "@capA5MoveCurrentAlbumBadge": {
+    "description": "Cap A5.2 badge on the item's current folder row"
+  },
+  "capA5MoveTargetsFooterPhoto": "Only albums that can hold this photo are shown.",
+  "@capA5MoveTargetsFooterPhoto": {
+    "description": "Cap A5.2 footer under the move target list for a photo"
+  },
+  "capA5MoveTargetsFooterVideo": "Only albums that can hold this video are shown.",
+  "@capA5MoveTargetsFooterVideo": {
+    "description": "Cap A5.2 footer under the move target list for a video"
+  },
+  "capA5MoveTargetsEmptyPhoto": "No other album can hold this photo.",
+  "@capA5MoveTargetsEmptyPhoto": {
+    "description": "Cap A5.2 empty move targets for a photo"
+  },
+  "capA5MoveTargetsEmptyVideo": "No other album can hold this video.",
+  "@capA5MoveTargetsEmptyVideo": {
+    "description": "Cap A5.2 empty move targets for a video"
+  },
+  "capA5MoveSuccess": "Moved to {album}",
+  "@capA5MoveSuccess": {
+    "description": "Cap A5.2 move success toast",
+    "placeholders": {
+      "album": {
+        "type": "String"
+      }
+    }
+  },
+  "capA5MoveSuccessRenamed": "Moved to {album} as {name}",
+  "@capA5MoveSuccessRenamed": {
+    "description": "Cap A5.2 move success toast when the host renamed the file",
+    "placeholders": {
+      "album": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capA5MoveError": "Couldn't move. Try again.",
+  "@capA5MoveError": {
+    "description": "Cap A5.2 move failure toast"
+  },
   "cap19PanelFavoritesSectionTitle": "Quick action",
   "@cap19PanelFavoritesSectionTitle": {
     "description": "Cap 19.5b Favorites section header above album list"

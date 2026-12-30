@@ -793,6 +793,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cap19PanelAddToAlbumError => 'Couldn\'t add to album. Try again.';
 
   @override
+  String get capA5MoveToAlbumTitle => 'Move to Album';
+
+  @override
+  String get capA5MoveCurrentAlbumBadge => 'Current album';
+
+  @override
+  String get capA5MoveTargetsFooterPhoto =>
+      'Only albums that can hold this photo are shown.';
+
+  @override
+  String get capA5MoveTargetsFooterVideo =>
+      'Only albums that can hold this video are shown.';
+
+  @override
+  String get capA5MoveTargetsEmptyPhoto =>
+      'No other album can hold this photo.';
+
+  @override
+  String get capA5MoveTargetsEmptyVideo =>
+      'No other album can hold this video.';
+
+  @override
+  String capA5MoveSuccess(String album) {
+    return 'Moved to $album';
+  }
+
+  @override
+  String capA5MoveSuccessRenamed(String album, String name) {
+    return 'Moved to $album as $name';
+  }
+
+  @override
+  String get capA5MoveError => 'Couldn\'t move. Try again.';
+
+  @override
   String get cap19PanelFavoritesSectionTitle => 'Quick action';
 
   @override

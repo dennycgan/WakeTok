@@ -16,6 +16,8 @@ class Cap19LeftSwipeGuideSession {
 class Cap19ActionsPanelOpenNotifier extends Notifier<bool> {
   @override
   bool build() => false;
+
+  void setOpen(bool value) => state = value;
 }
 
 /// True while Cap 19 actions half-sheet is presented.

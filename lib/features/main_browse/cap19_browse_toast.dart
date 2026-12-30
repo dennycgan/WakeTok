@@ -179,6 +179,42 @@ void showCap19CurrentMediaNotReadyToast(
   );
 }
 
+void showCapA5MoveSuccessToast(
+  BuildContext context,
+  AppLocalizations l10n,
+  String albumName,
+) {
+  showCap19BrowseToast(
+    context,
+    message: l10n.capA5MoveSuccess(albumName),
+    toastKey: const Key('capA5MoveSuccessToast'),
+  );
+}
+
+void showCapA5MoveSuccessRenamedToast(
+  BuildContext context,
+  AppLocalizations l10n,
+  String albumName,
+  String newName,
+) {
+  showCap19BrowseToast(
+    context,
+    message: l10n.capA5MoveSuccessRenamed(albumName, newName),
+    toastKey: const Key('capA5MoveSuccessRenamedToast'),
+  );
+}
+
+void showCapA5MoveErrorToast(
+  BuildContext context,
+  AppLocalizations l10n,
+) {
+  showCap19BrowseToast(
+    context,
+    message: l10n.capA5MoveError,
+    toastKey: const Key('capA5MoveErrorToast'),
+  );
+}
+
 /// Test-only reset between widget tests.
 @visibleForTesting
 void resetCap19BrowseToastForTest() => hideCap19BrowseToast();

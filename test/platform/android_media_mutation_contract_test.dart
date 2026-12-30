@@ -264,6 +264,69 @@ void main() {
         ),
       );
     });
+
+    test('listMoveTargets maps every field without changing values', () async {
+      final gateway = AndroidMediaMutationGateway();
+      mockHost('listMoveTargets', (message) async {
+        expect(message, <Object?>['external_primary:1']);
+        return <Object?>[
+          AndroidMoveTargetsDto(
+            currentFolderIdentifier: 'external_primary:10',
+            folderIdentifiers: <String>[
+              'external_primary:10',
+              'external_primary:20',
+            ],
+          ),
+        ];
+      });
+
+      final targets = await gateway.listMoveTargets('external_primary:1');
+      expect(targets.currentFolderIdentifier, 'external_primary:10');
+      expect(targets.folderIdentifiers, [
+        'external_primary:10',
+        'external_primary:20',
+      ]);
+    });
+
+    test('moveAsset maps renamed display name and rejects keptBoth', () async {
+      final gateway = AndroidMediaMutationGateway();
+      mockHost('moveAsset', (message) async {
+        expect(message, <Object?>['external_primary:1', 'external_primary:20']);
+        return <Object?>[
+          AndroidMoveResultDto(
+            outcome: AndroidMoveOutcome.moved,
+            assetIdentifier: 'external_primary:1',
+            newDisplayName: 'IMG_1 (1).jpg',
+          ),
+        ];
+      });
+
+      final moved = await gateway.moveAsset(
+        'external_primary:1',
+        'external_primary:20',
+      );
+      expect(moved.assetIdentifier, 'external_primary:1');
+      expect(moved.newDisplayName, 'IMG_1 (1).jpg');
+
+      mockHost('moveAsset', (_) async {
+        return <Object?>[
+          AndroidMoveResultDto(
+            outcome: AndroidMoveOutcome.keptBoth,
+            assetIdentifier: 'external_primary:1',
+          ),
+        ];
+      });
+      await expectLater(
+        gateway.moveAsset('external_primary:1', 'external_primary:20'),
+        throwsA(
+          isA<PlatformException>().having(
+            (e) => e.code,
+            'code',
+            'unknown',
+          ),
+        ),
+      );
+    });
   });
 }
 

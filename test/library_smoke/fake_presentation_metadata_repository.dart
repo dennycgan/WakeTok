@@ -20,10 +20,15 @@ class FakePresentationMetadataRepository
     this.fileNameById,
     this.fileNameGate,
     this.fileNameError,
+    this.basicsError,
     this.defaultFileName = 'IMG_8285',
   }) : basicsById = basicsById ?? {},
        sizeById = sizeById ?? {},
        sizeSequenceById = sizeSequenceById ?? {};
+
+  /// Cap A5.2: when set, [requestPresentationMetadata] throws this.
+  /// Mutable so widget tests can clear it before Retry.
+  Object? basicsError;
 
   /// Cap 37: per-asset file name. A present key with null means unavailable.
   /// Assets absent from the map return [defaultFileName].
@@ -69,6 +74,10 @@ class FakePresentationMetadataRepository
     }
     if (basicsDelay > Duration.zero) {
       await Future<void>.delayed(basicsDelay);
+    }
+    final error = basicsError;
+    if (error != null) {
+      throw error;
     }
     return basicsById[assetIdentifier] ??
         PresentationMetadata(
