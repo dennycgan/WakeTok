@@ -2215,3 +2215,82 @@ Related ADR: ADR-081 Accepted (reset through its own Session path). It
 supplements or narrows ADR-024, ADR-040, ADR-048, ADR-055, ADR-056,
 ADR-058 and ADR-078; see their Status lines.
 Known debt during Cap 38: **493** added (Open).
+
+## Cap 39 — Listen mode: native background playback and lock-screen controls — completed 2026-12-30
+
+Contract: with a Debug / Profile entry, the user can enter Listen mode on a
+chosen list of videos, keep hearing them on the Lock Screen and in the
+background, change tracks with system remote commands, and leave Listen
+mode without leaving unexpected remote handlers. Separate Listen Pigeon
+API (Dart + Swift only). Android keeps the capability off. ADR-082.
+Legend: [x] done  [~] in progress  [ ] todo  (blocked) noted inline
+
+- [x] 39.1 Device probe
+      (Throwaway code on a spike branch, not on `main`. Passed on
+      iPhone 13 Pro, iOS 26.6, and iPhone 17, iOS 27.2.1.)
+- [x] 39.2 Design and Listen Pigeon contract
+      (ADR-082 draft in the Cap 39 design note; architecture and
+      two-machine rule updates; `pigeon/waketok_listen_api.dart` with
+      Dart and Swift outputs only.)
+      — work `6bf144f`
+- [x] 39.3a Playback engine
+      (`ListenModeService`, playlist, asset loader, audio-session
+      Listen path, Host isolation for video and Live Photo, headphone
+      disconnect and interruption pause. `ListenModeServiceTests` and
+      related suite green before commit.)
+      — work `5fcafdb`
+- [x] 39.3b Lock-screen controls, debug entry and device acceptance
+      (`UIBackgroundModes` audio, Now Playing and remote commands,
+      Dart gateway and Unsupported repository, Debug / Profile Settings
+      entry and listen debug page. Full `flutter test`: 1625 passed.
+      Full `RunnerTests`: 164 passed.)
+      — work `8d33c27`
+- [x] 39.3 close-out probe log (debug / Profile only)
+      (After two seconds in the background while Listen mode is on,
+      log whether `nowPlayingInfo` is empty, rate, registered command
+      count and `isOtherAudioPlaying`; interruption lines include
+      reason when present. Compiled out of Release. `ListenModeServiceTests`:
+      19 passed.)
+      — work `e8d9127`, `918b924`
+
+Probe conclusions (39.1):
+- After the queue runs empty, an asset that becomes ready within about
+  31 seconds of background time can start automatically.
+- On iOS 27, fully pulling down Notification Centre puts the app in the
+  background.
+
+Device check (owner, 2026-12-30, Profile builds of Cap 39.3):
+
+| Step | iPhone 17 | iPhone 13 Pro |
+|---|---|---|
+| Lock Screen continuous play across rounds | passed | passed |
+| Previous / next / pause / play on the Lock Screen | passed | passed |
+| Headphone disconnect does not route sound to the speaker | disconnected only while already paused | passed (disconnected while playing) |
+| Interruption while Listen mode is on | passed | not done |
+| Exit, enter again, Lock Screen controls still work (several cycles) | passed | passed |
+| After exit, Browse video has sound | passed | passed |
+
+Not checked on a device; left for later Caps or automated coverage:
+- Phone call interruption (code pauses on interruption began; no
+  auto-resume — Cap 41).
+- Lock Screen scrub / seek.
+- Entering and leaving Listen mode while the Mute preference is on.
+- Real iCloud download on iOS 27.
+- Recovery from the Lock Screen after the queue has been empty for more
+  than about 31 seconds.
+
+There was one uncertain report of a missing Lock Screen card while audio
+played. Afterwards, on iPhone 17 in the same process, one headphone
+disconnect and six exit→enter→lock cycles did not reproduce it, so the
+existing shared-center wiring was kept and no debt row was added. A
+temporary A/B/C Now Playing spike (`spike/cap39-nowplaying`) compared
+recovery approaches; B and C were not adopted. No playback or Lock Screen
+behaviour change on `main` beyond the debug-only probe log.
+
+Docs close-out (STATE + PHASE_HISTORY + DECISIONS):
+(this commit)
+
+Related ADR: ADR-082 Accepted (one native Listen playback service). It
+supplements or narrows ADR-002, ADR-006, ADR-009, ADR-026, ADR-040 and
+ADR-078; see their Status lines.
+No debt added during Cap 39.

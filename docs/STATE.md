@@ -244,10 +244,12 @@
       the current list in the order selected in the sheet and starts from
       the first item; shared with Android; device check passed on
       iPhone 13 Pro and iPhone 17 for the steps listed in PHASE_HISTORY)
-- [ ] Cap 39 — Listen mode: native background playback and lock-screen
-      controls (opens with a device probe; stop if it fails)
-      <-- YOU ARE HERE
+- [x] Cap 39 — Listen mode: native background playback and lock-screen
+      controls (ADR-082; work `6bf144f`, `5fcafdb`, `8d33c27`; debug
+      Lock Screen probe log `e8d9127`, `918b924`; device check on
+      iPhone 17 and iPhone 13 Pro — see PHASE_HISTORY)
 - [ ] Cap 40 — Listen mode: Browse UI and foreground auto-advance
+      <-- YOU ARE HERE
 - [ ] Cap 41 — Listen mode: iCloud wait, interruptions and audio routes
 - [ ] Cap 42 — Listen mode: device acceptance and App Store release
       (no App Store release from main between Cap 39 and Cap 42)
@@ -405,24 +407,17 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Cap 39 — Listen mode: native background playback and lock-screen controls:
+Cap 40 — Listen mode: Browse UI and foreground auto-advance:
 
-- [x] 39.1 Device probe (passed on iPhone 13 Pro, iOS 26.6, and
-      iPhone 17, iOS 27.2.1; throwaway code, not on `main`)
-- [x] 39.2 Design and ADR-082 draft, rule updates, separate Listen
-      Pigeon contract (`6bf144f`)
-- [ ] 39.3 Playback engine, lock-screen controls, headphone-disconnect
-      pause, Debug / Profile entry, device acceptance on both iPhones
+- [ ] Awaiting owner approval of the Cap 40 phase breakdown
 
 ## Now working on (describe ONLY the in-progress item)
-- Goal (one line): Cap 39 — Listen mode: native background playback and
-      lock-screen controls
-- Sub-steps done: 39.1 Device probe; 39.2 Design and Listen contract
-      (`6bf144f`)
-- Next step: 39.3 — Playback engine, lock-screen controls,
-      headphone-disconnect pause and debug entry
-- Related decisions: ADR-002, ADR-006, ADR-009 and ADR-078; ADR-082 is
-      planned
+- Goal (one line): Cap 40 — Listen mode: Browse UI and foreground
+      auto-advance (phases awaiting owner approval)
+- Sub-steps done: Cap 39 closed on `main` (see PHASE_HISTORY)
+- Next step: owner approves Cap 40 phase breakdown / kickoff scope
+- Related decisions: ADR-082 (exit must re-decide audio-session
+      deactivation); ADR-002, ADR-006, ADR-009, ADR-078
 
 ## Contract pointers (don't memorize, go read the source)
 - **BrowseSession ↔ Origin (ADR-057 D6):** `BrowseSessionNotifier` must
