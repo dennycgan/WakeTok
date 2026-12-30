@@ -805,7 +805,7 @@ final class PhotoLibraryService: PhotoLibraryApi {
           }
           // Cap 23.4: RD pre-check owns soft-delete → unavailable. Do not fold
           // into [mapAvailability] (kept as resource/locality mapping only).
-          if self.isInRecentlyDeletedSmartAlbum(asset) {
+          if Self.isInRecentlyDeletedSmartAlbum(asset) {
             availabilities.append(.unavailable)
             continue
           }
@@ -823,9 +823,9 @@ final class PhotoLibraryService: PhotoLibraryApi {
   /// True when [asset] is in the Recently Deleted smart album.
   ///
   /// Soft-delete gate for [getAssetAvailabilities], [requestDisplayAsset],
-  /// and [requestPreview] (revisit Case B / Cap 23 alignment). Does not
-  /// change [mapAvailability] or Hidden handling.
-  private func isInRecentlyDeletedSmartAlbum(_ asset: PHAsset) -> Bool {
+  /// [requestPreview] (revisit Case B / Cap 23 alignment) and
+  /// [ListenAssetLoader]. Does not change [mapAvailability] or Hidden handling.
+  static func isInRecentlyDeletedSmartAlbum(_ asset: PHAsset) -> Bool {
     let collections = PHAssetCollection.fetchAssetCollectionsContaining(
       asset,
       with: .smartAlbum,
@@ -863,7 +863,7 @@ final class PhotoLibraryService: PhotoLibraryApi {
       }
       // Soft-delete (Recently Deleted): still fetchable by id, but not
       // still-in-library — same Case B as hard-missing (revisit model).
-      if isInRecentlyDeletedSmartAlbum(asset) {
+      if Self.isInRecentlyDeletedSmartAlbum(asset) {
         completion(
           .failure(
             fail(
@@ -1020,7 +1020,7 @@ final class PhotoLibraryService: PhotoLibraryApi {
         )
         return
       }
-      if isInRecentlyDeletedSmartAlbum(asset) {
+      if Self.isInRecentlyDeletedSmartAlbum(asset) {
         completion(
           .failure(
             fail(
@@ -2275,7 +2275,7 @@ final class PhotoLibraryService: PhotoLibraryApi {
     }
     // Cap 24 / ADR-050 Q2: already in Recently Deleted → unavailable; do not
     // call deleteAssets again. Reuses Cap 23.4 RD helper.
-    if isInRecentlyDeletedSmartAlbum(asset) {
+    if Self.isInRecentlyDeletedSmartAlbum(asset) {
       completion(
         .failure(
           fail(

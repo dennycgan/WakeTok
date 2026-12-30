@@ -908,6 +908,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cap37MoreSheetFileNameTitle => 'File name';
 
   @override
+  String get cap24MoreSheetFilePathTitle => 'File path';
+
+  @override
   String get cap24MoreSheetFileSizeTitle => 'File size';
 
   @override
@@ -990,6 +993,83 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sourceUnavailableSdCard => 'SD card not available';
+
+  @override
+  String get listenDebugTitle => 'Listen mode (debug)';
+
+  @override
+  String get listenDebugVideo => 'Video';
+
+  @override
+  String listenDebugSeconds(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get listenDebugLoadFailed => 'Could not load videos.';
+
+  @override
+  String get listenDebugNoVideos => 'No videos on this device.';
+
+  @override
+  String get listenDebugRepeatOne => 'Repeat one';
+
+  @override
+  String get listenDebugEnter => 'Enter';
+
+  @override
+  String get listenDebugExit => 'Exit';
+
+  @override
+  String get listenDebugPlay => 'Play';
+
+  @override
+  String get listenDebugPause => 'Pause';
+
+  @override
+  String get listenDebugPrevious => 'Previous';
+
+  @override
+  String get listenDebugNext => 'Next';
+
+  @override
+  String get listenDebugInvalidPlan =>
+      'The list is empty or has repeated videos.';
+
+  @override
+  String get listenDebugAudioSessionFailed => 'Sound is not available now.';
+
+  @override
+  String get listenDebugPhaseInactive => 'Off';
+
+  @override
+  String get listenDebugPhaseLoading => 'Loading';
+
+  @override
+  String get listenDebugPhasePlaying => 'Playing';
+
+  @override
+  String get listenDebugPhaseBuffering => 'Buffering';
+
+  @override
+  String get listenDebugPhasePaused => 'Paused';
+
+  @override
+  String get listenDebugBlockedNotOnDevice => 'Stopped: not on this device';
+
+  @override
+  String get listenDebugBlockedNoAudio => 'Stopped: no sound';
+
+  @override
+  String get listenDebugBlockedMissing => 'Stopped: video not found';
+
+  @override
+  String get listenDebugBlockedFailed => 'Stopped: playback failed';
+
+  @override
+  String listenDebugStatus(String phase, int round, int position, String name) {
+    return '$phase · round $round · no. $position · $name';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1841,6 +1921,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get cap37MoreSheetFileNameTitle => '文件名';
 
   @override
+  String get cap24MoreSheetFilePathTitle => '文件路径';
+
+  @override
   String get cap24MoreSheetFileSizeTitle => '文件大小';
 
   @override
@@ -1922,4 +2005,80 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get sourceUnavailableSdCard => 'SD 卡不可用';
+
+  @override
+  String get listenDebugTitle => '听视频（调试）';
+
+  @override
+  String get listenDebugVideo => '视频';
+
+  @override
+  String listenDebugSeconds(int seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
+  String get listenDebugLoadFailed => '无法读取视频。';
+
+  @override
+  String get listenDebugNoVideos => '本机没有视频。';
+
+  @override
+  String get listenDebugRepeatOne => '单曲循环';
+
+  @override
+  String get listenDebugEnter => '进入';
+
+  @override
+  String get listenDebugExit => '退出';
+
+  @override
+  String get listenDebugPlay => '播放';
+
+  @override
+  String get listenDebugPause => '暂停';
+
+  @override
+  String get listenDebugPrevious => '上一曲';
+
+  @override
+  String get listenDebugNext => '下一曲';
+
+  @override
+  String get listenDebugInvalidPlan => '列表为空或有重复视频。';
+
+  @override
+  String get listenDebugAudioSessionFailed => '现在无法使用声音。';
+
+  @override
+  String get listenDebugPhaseInactive => '未开启';
+
+  @override
+  String get listenDebugPhaseLoading => '正在准备';
+
+  @override
+  String get listenDebugPhasePlaying => '正在播放';
+
+  @override
+  String get listenDebugPhaseBuffering => '正在缓冲';
+
+  @override
+  String get listenDebugPhasePaused => '已暂停';
+
+  @override
+  String get listenDebugBlockedNotOnDevice => '已停止：不在本机';
+
+  @override
+  String get listenDebugBlockedNoAudio => '已停止：没有声音';
+
+  @override
+  String get listenDebugBlockedMissing => '已停止：找不到视频';
+
+  @override
+  String get listenDebugBlockedFailed => '已停止：播放失败';
+
+  @override
+  String listenDebugStatus(String phase, int round, int position, String name) {
+    return '$phase · 第 $round 轮 · 第 $position 个 · $name';
+  }
 }

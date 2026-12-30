@@ -12,6 +12,7 @@ class PlatformCapabilities {
     this.hasSystemBack = false,
     this.ignoresScrubLiftJitter = false,
     this.usesFolderSources = false,
+    this.supportsListenMode = false,
   });
 
   /// iOS defaults. Unoverridden providers keep today's behaviour.
@@ -21,6 +22,7 @@ class PlatformCapabilities {
     accessScopeMayChangeWhileRunning: false,
     hasLeftSwipeAddToAlbum: true,
     accessStatusMayLagOnResume: true,
+    supportsListenMode: true,
   );
 
   /// Android values.
@@ -64,4 +66,7 @@ class PlatformCapabilities {
   /// When true, user sources are storage folders rather than Photos albums
   /// (affects missing-source copy such as "Not found" vs "Removed from Photos").
   final bool usesFolderSources;
+
+  /// When true, Listen mode can play in the background (Cap 39 / ADR-082).
+  final bool supportsListenMode;
 }

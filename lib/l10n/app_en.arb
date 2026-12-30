@@ -1145,6 +1145,10 @@
   "@cap37MoreSheetFileNameTitle": {
     "description": "Cap 37 more half-sheet File name row title (always shown)"
   },
+  "cap24MoreSheetFilePathTitle": "File path",
+  "@cap24MoreSheetFilePathTitle": {
+    "description": "Cap A5.1 more half-sheet File path row title (Android only)"
+  },
   "cap24MoreSheetFileSizeTitle": "File size",
   "@cap24MoreSheetFileSizeTitle": {
     "description": "Cap 26.4 more half-sheet File size row title (always shown)"
@@ -1242,5 +1246,120 @@
   "sourceUnavailableSdCard": "SD card not available",
   "@sourceUnavailableSdCard": {
     "description": "Cap A4 missing-source suffix when an Android folder's removable storage is not mounted"
+  },
+  "listenDebugTitle": "Listen mode (debug)",
+  "@listenDebugTitle": {
+    "description": "Cap 39 Listen debug page (not in Release): Title"
+  },
+  "listenDebugVideo": "Video",
+  "@listenDebugVideo": {
+    "description": "Cap 39 title of a video without a file name; also the Lock Screen title"
+  },
+  "listenDebugSeconds": "{seconds} s",
+  "@listenDebugSeconds": {
+    "description": "Cap 39 Listen debug page (not in Release): Seconds",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "listenDebugLoadFailed": "Could not load videos.",
+  "@listenDebugLoadFailed": {
+    "description": "Cap 39 Listen debug page (not in Release): LoadFailed"
+  },
+  "listenDebugNoVideos": "No videos on this device.",
+  "@listenDebugNoVideos": {
+    "description": "Cap 39 Listen debug page (not in Release): NoVideos"
+  },
+  "listenDebugRepeatOne": "Repeat one",
+  "@listenDebugRepeatOne": {
+    "description": "Cap 39 Listen debug page (not in Release): RepeatOne"
+  },
+  "listenDebugEnter": "Enter",
+  "@listenDebugEnter": {
+    "description": "Cap 39 Listen debug page (not in Release): Enter"
+  },
+  "listenDebugExit": "Exit",
+  "@listenDebugExit": {
+    "description": "Cap 39 Listen debug page (not in Release): Exit"
+  },
+  "listenDebugPlay": "Play",
+  "@listenDebugPlay": {
+    "description": "Cap 39 Listen debug page (not in Release): Play"
+  },
+  "listenDebugPause": "Pause",
+  "@listenDebugPause": {
+    "description": "Cap 39 Listen debug page (not in Release): Pause"
+  },
+  "listenDebugPrevious": "Previous",
+  "@listenDebugPrevious": {
+    "description": "Cap 39 Listen debug page (not in Release): Previous"
+  },
+  "listenDebugNext": "Next",
+  "@listenDebugNext": {
+    "description": "Cap 39 Listen debug page (not in Release): Next"
+  },
+  "listenDebugInvalidPlan": "The list is empty or has repeated videos.",
+  "@listenDebugInvalidPlan": {
+    "description": "Cap 39 Listen debug page (not in Release): InvalidPlan"
+  },
+  "listenDebugAudioSessionFailed": "Sound is not available now.",
+  "@listenDebugAudioSessionFailed": {
+    "description": "Cap 39 Listen debug page (not in Release): AudioSessionFailed"
+  },
+  "listenDebugPhaseInactive": "Off",
+  "@listenDebugPhaseInactive": {
+    "description": "Cap 39 Listen debug page (not in Release): PhaseInactive"
+  },
+  "listenDebugPhaseLoading": "Loading",
+  "@listenDebugPhaseLoading": {
+    "description": "Cap 39 Listen debug page (not in Release): PhaseLoading"
+  },
+  "listenDebugPhasePlaying": "Playing",
+  "@listenDebugPhasePlaying": {
+    "description": "Cap 39 Listen debug page (not in Release): PhasePlaying"
+  },
+  "listenDebugPhaseBuffering": "Buffering",
+  "@listenDebugPhaseBuffering": {
+    "description": "Cap 39 Listen debug page (not in Release): PhaseBuffering"
+  },
+  "listenDebugPhasePaused": "Paused",
+  "@listenDebugPhasePaused": {
+    "description": "Cap 39 Listen debug page (not in Release): PhasePaused"
+  },
+  "listenDebugBlockedNotOnDevice": "Stopped: not on this device",
+  "@listenDebugBlockedNotOnDevice": {
+    "description": "Cap 39 Listen debug page (not in Release): BlockedNotOnDevice"
+  },
+  "listenDebugBlockedNoAudio": "Stopped: no sound",
+  "@listenDebugBlockedNoAudio": {
+    "description": "Cap 39 Listen debug page (not in Release): BlockedNoAudio"
+  },
+  "listenDebugBlockedMissing": "Stopped: video not found",
+  "@listenDebugBlockedMissing": {
+    "description": "Cap 39 Listen debug page (not in Release): BlockedMissing"
+  },
+  "listenDebugBlockedFailed": "Stopped: playback failed",
+  "@listenDebugBlockedFailed": {
+    "description": "Cap 39 Listen debug page (not in Release): BlockedFailed"
+  },
+  "listenDebugStatus": "{phase} · round {round} · no. {position} · {name}",
+  "@listenDebugStatus": {
+    "description": "Cap 39 Listen debug page (not in Release): Status",
+    "placeholders": {
+      "phase": {
+        "type": "String"
+      },
+      "round": {
+        "type": "int"
+      },
+      "position": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

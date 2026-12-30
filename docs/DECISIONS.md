@@ -125,7 +125,10 @@
 
 ## ADR-002: POC-03 lock-screen continuous playback gate — Conditional Pass
 
-- Status: Accepted (2026-07-28)
+- Status: Accepted (2026-07-28); supplemented by ADR-082 (2026-12-30):
+  production Listen mode adopts the app-scoped queue player, `playback`
+  category, Now Playing and remote commands; its cold-start Restore
+  prompt stays out of Listen mode; known debts stay open
 - Commit/PR anchor: 9568f7b
 - Plain summary (owner reads this):
   WakeTok can retain a Swift-owned AVQueuePlayer beyond the lifetime of a
@@ -354,7 +357,9 @@
   **current-item Layer 2 only**. Still binding: Layer 1 preview, ±1
   preheat, POC-10 / Overlay file-size fetches, Live motion, and any
   other path not named in ADR-025 D7; PlaybackApi ownership, detachable
-  surface, 1+1 pool, and the rest of this ADR remain binding
+  surface, 1+1 pool, and the rest of this ADR remain binding;
+  Decision 3 supplemented and Decision 4 narrowed by ADR-082
+  (2026-12-30) for Listen mode only
 - Commit/PR anchor: bb5371a
 - Plain summary (owner reads this):
   WakeTok’s player lives in a Swift app-scoped service, not inside a Flutter
@@ -561,7 +566,7 @@ semantics (1:1, exhaustive, unknown fallback) unchanged.
 
 ## ADR-009: Production layered architecture lock
 
-- Status: Accepted (2026-07-31); narrowly supplemented by ADR-067 (2026-09-29); Cap 7.8 note `onPrimary` sentence superseded by ADR-069 (2026-10-01)
+- Status: Accepted (2026-07-31); narrowly supplemented by ADR-067 (2026-09-29); Cap 7.8 note `onPrimary` sentence superseded by ADR-069 (2026-10-01); Decision 2 narrowed by ADR-082 (2026-12-30) for Listen mode only (import bans unchanged)
 - Commit/PR anchor: 79459e0
 - Plain summary (owner reads this):
   Kickoff’s layered architecture is now a repo constraint. The App Foundation
@@ -2409,7 +2414,10 @@ remain `false`. Kickoff Data Contract field no longer placeholder-only.
   foreground item-end loop is narrowly supplemented by ADR-040
   Decision 10 (same date/anchor): loop only when
   `trustedUserIntentWantsPlay == true`. ADR-006 D4 and non-navigation
-  mid-play playhead preserve remain binding.
+  mid-play playhead preserve remain binding. Decisions 1 and 2 narrowed
+  by ADR-082 (2026-12-30) for the Listen player only; the browse player
+  stays paused in the background so `backgroundPlanAdvanceActive`
+  remains false.
   <!-- Accepted date from `git log -1 --format=%cs 24dbb88` → 2026-08-16;
        narrow-supersede date from `git log -1 --format=%cs 84ef30c` →
        2026-08-27 -->
@@ -3873,7 +3881,9 @@ remain `false`. Kickoff Data Contract field no longer placeholder-only.
   become-current navigation activation unchanged.
   Decision 4 supplemented by ADR-081 (2026-12-30): a list reset is a new
   navigation activation even for the same asset, and a pause during the
-  reset is kept for it.
+  reset is kept for it. Decision 3 supplemented and Decision 4 narrowed
+  by ADR-082 (2026-12-30) for the Listen player only (Listen may play
+  outside the foreground; leaving the foreground does not pause Listen).
 - Commit/PR anchor: `0df9ceb` (Cap 18.4 work — tap, center affordance,
   lifecycle auto-resume pivot; follows Cap 18.3 dual-signal work
   `84ef30c`); Cap 18.5 supplement anchor `04ef327`; Cap 18.5 preview
@@ -9223,7 +9233,10 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
 
 - Status: **Accepted** (2026-12-22);
   supplemented by ADR-081 (2026-12-30): the Mute button is disabled
-  during a list reset.
+  during a list reset; Decisions 1, 2 and 6 narrowed by ADR-082
+  (2026-12-30) while Listen mode is on (Listen sound may play with Mute
+  on; Mute changes are stored for browse players without changing the
+  category; Listen activates and deactivates the session explicitly).
 - Commit/PR anchor: fe64bd1
 - Plain summary (owner reads this):
   The Mute button in the Action Column silences WakeTok videos and Live
@@ -9668,3 +9681,104 @@ second (recorded 2026-12-27; work `b94db5f` and `c3487c1`, both 2026-09-03):**
   - ADR-076: followed; no large-text layout is added.
   - ADR-078: supplements the Mute button with one disabled state, during a
     reset. The Mute value and audio session rules do not change.
+
+---
+
+## ADR-082: Listen mode uses one native playback service
+
+- Status: Accepted (2026-12-30)
+- Commit/PR anchor: `6bf144f` (Listen Pigeon contract); `5fcafdb`
+  (playback engine); `8d33c27` (lock-screen controls and debug entry)
+- Plain summary (owner reads this):
+  Listen mode keeps playing the sound of your videos when the phone is
+  locked. One native service plays the list from entry to exit, both in the
+  foreground and in the background. Normal browsing cannot make sound or
+  change audio settings while Listen mode is on.
+- Context / what problem forced this:
+  - Dart cannot be relied on to choose the next video while the app is in
+    the background, so the next item must be chosen and queued natively.
+  - ADR-009 D2 does not allow Swift to decide Ordering, Repeat or
+    Eligibility. ADR-006 D4 stops a background plan at its end. ADR-078 D6
+    never activates the audio session. Listen mode needs all three to differ.
+  - The Cap 39.1 device probe on iPhone 17 and iPhone 13 Pro passed: track
+    changes while locked, natural advance across rounds, and playback after
+    the queue ran empty.
+- Decision (what was chosen):
+  1. **One owner.** `ListenModeService` owns a dedicated `AVQueuePlayer`
+     with the current item and at most one prepared item.
+  2. **Narrow exception to ADR-009 D2.** Dart supplies the pool and the
+     first round. Swift applies the approved order, repeat and eligibility
+     rules and reports the actual order. Dart adopts it.
+  3. **Rounds loop.** This replaces ADR-006 D4 and the ADR-026 item loop
+     for Listen mode only. A new shuffle round never starts with the last
+     item of the previous round when the list has more than one item.
+  4. **Track change.** Remove the prepared item as soon as the command
+     arrives. When the target is ready, insert it after the current item,
+     advance unless the queue was empty, play, then queue the next item
+     after the target. If the target cannot play, stop and report why.
+  5. **Identity.** Commands carry a session id. Asynchronous results also
+     carry a play token. Stale commands and results do nothing. Entering
+     again while active starts a new session id and a new list without
+     deactivating the audio session.
+  6. **Audio session.** `WakeTokAudioSession` stays the only owner. Listen
+     mode uses non-mixable `playback` and activates the session explicitly.
+     Exit deactivates it and restores the ADR-078 category for the latest
+     Mute value. If activation fails on entry, Listen mode does not start.
+     Exit lets other apps resume. This exit rule covers Cap 39 only; Cap 40
+     must decide it again, because video keeps playing after exit there.
+  7. **Truthful state.** Playing is reported from the player, never from
+     the fact that `play()` was called.
+  8. **Isolation.** The video and Live Photo hosts check the Listen state
+     when a command runs, not when it is sent.
+  9. **No unexpected sound.** Losing the output device or an interruption
+     pauses playback. Only a user action starts it again. Automatic resume
+     after an interruption is left to Cap 41.
+  10. **Separate contract.** `pigeon/waketok_listen_api.dart` generates
+      Dart and Swift only. Android has the capability turned off.
+- Relationship:
+  - ADR-002: followed and supplemented. The app-scoped queue player,
+    `playback` category, Now Playing and remote commands become production
+    code. Its cold-start Restore prompt is not part of Listen mode, and its
+    known debts stay open.
+  - ADR-006 D3: supplemented. Native queue advance also runs in the
+    foreground, and the list continues into further rounds. The ban on
+    background `replaceCurrentItem` plus `play()` is followed.
+  - ADR-006 D4: narrowed. In Listen mode the end of the list starts the
+    next round. It stays in force for every other plan.
+  - ADR-009 D2: narrowed by Decision 2, for Listen mode only. The import
+    bans do not change.
+  - ADR-026 D1 and D2: narrowed. They do not apply to the Listen player,
+    which advances or repeats by its own rules. The browse player stays
+    paused in the background, so `backgroundPlanAdvanceActive` remains
+    false; Listen mode does not use that flag.
+  - ADR-040 D3: supplemented. Listen mode allows playback outside the
+    foreground, as D3 foresaw. It never overrides a user pause.
+  - ADR-040 D4: narrowed. The pause on leaving the foreground does not
+    apply to the Listen player. Choosing another item still starts
+    playback, as D4 requires.
+  - ADR-078 D1: narrowed. While Listen mode is on, its sound plays even
+    with Mute on, and system silent mode does not silence the speaker.
+    Outside Listen mode D1 does not change.
+  - ADR-078 D2: narrowed. While Listen mode is on, changing Mute is stored
+    and applied to the browse players but does not change the category.
+  - ADR-078 D6: narrowed. Listen mode activates and deactivates the
+    session explicitly. Normal browsing still does not.
+  - ADR-078 D8: followed. `WakeTokAudioSession` remains the one owner.
+- Rejected alternatives (why not B):
+  - **Dart chooses each next item:** depends on Dart running in time while
+    the phone is locked.
+  - **Reuse the browse players:** late browse commands could act on the
+    Listen player.
+  - **`replaceCurrentItem` followed by `play()`:** ADR-006 recorded a
+    playing state without sound.
+  - **Silent audio to stay alive in the background:** rejected by the owner.
+- Consequences / constraints accepted:
+  - The app declares the `audio` background mode. No App Store release is
+    made from `main` between Cap 39 and Cap 42.
+  - Ordering rules exist in Dart (first round) and Swift (later rounds) and
+    must be kept in step.
+  - After the queue runs empty, the system ends background time after about
+    31 seconds. Recovery from the Lock Screen after that is unproven.
+  - Exit deactivates the audio session. Cap 40 must re-decide that rule,
+    because Browse video is expected to keep playing after leaving Listen
+    mode.

@@ -244,10 +244,12 @@
       the current list in the order selected in the sheet and starts from
       the first item; shared with Android; device check passed on
       iPhone 13 Pro and iPhone 17 for the steps listed in PHASE_HISTORY)
-- [ ] Cap 39 — Listen mode: native background playback and lock-screen
-      controls (opens with a device probe; stop if it fails)
-      <-- YOU ARE HERE
+- [x] Cap 39 — Listen mode: native background playback and lock-screen
+      controls (ADR-082; work `6bf144f`, `5fcafdb`, `8d33c27`; debug
+      Lock Screen probe log `e8d9127`, `918b924`; device check on
+      iPhone 17 and iPhone 13 Pro — see PHASE_HISTORY)
 - [ ] Cap 40 — Listen mode: Browse UI and foreground auto-advance
+      <-- YOU ARE HERE
 - [ ] Cap 41 — Listen mode: iCloud wait, interruptions and audio routes
 - [ ] Cap 42 — Listen mode: device acceptance and App Store release
       (no App Store release from main between Cap 39 and Cap 42)
@@ -405,17 +407,17 @@
   assets only)
 
 ## Phase Roadmap (active capability only)
-Cap 38 is closed (PHASE_HISTORY). The phases of Cap 39 — Listen mode:
-native background playback and lock-screen controls — are awaiting owner
-approval. No phase is active.
+Cap 40 — Listen mode: Browse UI and foreground auto-advance:
+
+- [ ] Awaiting owner approval of the Cap 40 phase breakdown
 
 ## Now working on (describe ONLY the in-progress item)
-- Goal (one line): Cap 39 — Listen mode: native background playback and
-      lock-screen controls (not started)
-- Sub-steps done: none
-- Next step: owner approval of the Cap 39 phases; the Cap opens with a
-      device probe and stops if the probe fails
-- Related decisions: none yet for Cap 39
+- Goal (one line): Cap 40 — Listen mode: Browse UI and foreground
+      auto-advance (phases awaiting owner approval)
+- Sub-steps done: Cap 39 closed on `main` (see PHASE_HISTORY)
+- Next step: owner approves Cap 40 phase breakdown / kickoff scope
+- Related decisions: ADR-082 (exit must re-decide audio-session
+      deactivation); ADR-002, ADR-006, ADR-009, ADR-078
 
 ## Contract pointers (don't memorize, go read the source)
 - **BrowseSession ↔ Origin (ADR-057 D6):** `BrowseSessionNotifier` must

@@ -1638,6 +1638,12 @@ abstract class AppLocalizations {
   /// **'File name'**
   String get cap37MoreSheetFileNameTitle;
 
+  /// Cap A5.1 more half-sheet File path row title (Android only)
+  ///
+  /// In en, this message translates to:
+  /// **'File path'**
+  String get cap24MoreSheetFilePathTitle;
+
   /// Cap 26.4 more half-sheet File size row title (always shown)
   ///
   /// In en, this message translates to:
@@ -1770,6 +1776,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'SD card not available'**
   String get sourceUnavailableSdCard;
+
+  /// Cap 39 Listen debug page (not in Release): Title
+  ///
+  /// In en, this message translates to:
+  /// **'Listen mode (debug)'**
+  String get listenDebugTitle;
+
+  /// Cap 39 title of a video without a file name; also the Lock Screen title
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get listenDebugVideo;
+
+  /// Cap 39 Listen debug page (not in Release): Seconds
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String listenDebugSeconds(int seconds);
+
+  /// Cap 39 Listen debug page (not in Release): LoadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load videos.'**
+  String get listenDebugLoadFailed;
+
+  /// Cap 39 Listen debug page (not in Release): NoVideos
+  ///
+  /// In en, this message translates to:
+  /// **'No videos on this device.'**
+  String get listenDebugNoVideos;
+
+  /// Cap 39 Listen debug page (not in Release): RepeatOne
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat one'**
+  String get listenDebugRepeatOne;
+
+  /// Cap 39 Listen debug page (not in Release): Enter
+  ///
+  /// In en, this message translates to:
+  /// **'Enter'**
+  String get listenDebugEnter;
+
+  /// Cap 39 Listen debug page (not in Release): Exit
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get listenDebugExit;
+
+  /// Cap 39 Listen debug page (not in Release): Play
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get listenDebugPlay;
+
+  /// Cap 39 Listen debug page (not in Release): Pause
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get listenDebugPause;
+
+  /// Cap 39 Listen debug page (not in Release): Previous
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get listenDebugPrevious;
+
+  /// Cap 39 Listen debug page (not in Release): Next
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get listenDebugNext;
+
+  /// Cap 39 Listen debug page (not in Release): InvalidPlan
+  ///
+  /// In en, this message translates to:
+  /// **'The list is empty or has repeated videos.'**
+  String get listenDebugInvalidPlan;
+
+  /// Cap 39 Listen debug page (not in Release): AudioSessionFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Sound is not available now.'**
+  String get listenDebugAudioSessionFailed;
+
+  /// Cap 39 Listen debug page (not in Release): PhaseInactive
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get listenDebugPhaseInactive;
+
+  /// Cap 39 Listen debug page (not in Release): PhaseLoading
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get listenDebugPhaseLoading;
+
+  /// Cap 39 Listen debug page (not in Release): PhasePlaying
+  ///
+  /// In en, this message translates to:
+  /// **'Playing'**
+  String get listenDebugPhasePlaying;
+
+  /// Cap 39 Listen debug page (not in Release): PhaseBuffering
+  ///
+  /// In en, this message translates to:
+  /// **'Buffering'**
+  String get listenDebugPhaseBuffering;
+
+  /// Cap 39 Listen debug page (not in Release): PhasePaused
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get listenDebugPhasePaused;
+
+  /// Cap 39 Listen debug page (not in Release): BlockedNotOnDevice
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped: not on this device'**
+  String get listenDebugBlockedNotOnDevice;
+
+  /// Cap 39 Listen debug page (not in Release): BlockedNoAudio
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped: no sound'**
+  String get listenDebugBlockedNoAudio;
+
+  /// Cap 39 Listen debug page (not in Release): BlockedMissing
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped: video not found'**
+  String get listenDebugBlockedMissing;
+
+  /// Cap 39 Listen debug page (not in Release): BlockedFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped: playback failed'**
+  String get listenDebugBlockedFailed;
+
+  /// Cap 39 Listen debug page (not in Release): Status
+  ///
+  /// In en, this message translates to:
+  /// **'{phase} · round {round} · no. {position} · {name}'**
+  String listenDebugStatus(String phase, int round, int position, String name);
 }
 
 class _AppLocalizationsDelegate

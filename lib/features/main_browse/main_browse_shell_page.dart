@@ -10,6 +10,7 @@ import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/features/authorization/photos_access_settings_section.dart';
 import 'package:waketok/features/library_smoke/library_totals_shell_page.dart';
+import 'package:waketok/features/listen_debug/listen_debug_page.dart';
 import 'package:waketok/features/main_browse/about_settings_section.dart';
 import 'package:waketok/features/main_browse/bottom_tab_layout.dart';
 import 'package:waketok/features/main_browse/browse_card_stack_icon.dart';
@@ -450,6 +451,22 @@ class _SettingsStubPane extends ConsumerWidget {
                 );
               },
               child: Text(l10n.mainBrowseOpenLibrarySmokeDebug),
+            ),
+          ],
+          // Cap 39: also in Profile, which the device tests use.
+          if (!kReleaseMode &&
+              ref.watch(platformCapabilitiesProvider).supportsListenMode) ...[
+            const SizedBox(height: kSettingsSectionGap),
+            FilledButton(
+              key: const Key('mainBrowseOpenListenDebug'),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ListenDebugPage(),
+                  ),
+                );
+              },
+              child: Text(l10n.listenDebugTitle),
             ),
           ],
         ],

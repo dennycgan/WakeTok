@@ -5,6 +5,8 @@ import UIKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   /// Strong retain for preview request-id lifetime (Pigeon handlers also retain).
   private var photoLibraryService: PhotoLibraryService?
+  /// Cap 39: lives as long as the app, because playback outlives any page.
+  private var listenModeService: ListenModeService?
 
   override func application(
     _ application: UIApplication,
@@ -44,6 +46,15 @@ import UIKit
     LivePhotoApiSetup.setUp(
       binaryMessenger: messenger,
       api: livePhotoHost
+    )
+    let listenModeService = ListenModeService(audioSession: audioSession)
+    self.listenModeService = listenModeService
+    ListenApiSetup.setUp(
+      binaryMessenger: messenger,
+      api: ListenApiHost(
+        service: listenModeService,
+        flutterApi: ListenFlutterApi(binaryMessenger: messenger)
+      )
     )
     let registrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "WakeTokPlaybackSurface"

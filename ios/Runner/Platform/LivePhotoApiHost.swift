@@ -56,6 +56,10 @@ final class LivePhotoApiHost: NSObject, LivePhotoApi {
       self?.muted = muted
       self?.surfaceView?.setMuted(muted)
     }
+    audioSession.suspendLiveForListen = { [weak self] in
+      self?.invalidatePlay()
+      self?.surfaceView?.stopPlayback()
+    }
   }
 
   private func fail(_ code: ErrorCode, message: String) -> PigeonError {
@@ -65,6 +69,9 @@ final class LivePhotoApiHost: NSObject, LivePhotoApi {
   // MARK: - LivePhotoApi
 
   func requestLivePhoto(assetIdentifier: String) throws {
+    if audioSession.isListening {
+      throw fail(.operationCancelled, message: "Listen mode is active")
+    }
     // Not runOnMainSync: identity/generation updates here are not mutually
     // exclusive with [cancel] at the host layer (see type-level F4 note).
     let fetch = PHAsset.fetchAssets(withLocalIdentifiers: [assetIdentifier], options: nil)
@@ -149,7 +156,7 @@ final class LivePhotoApiHost: NSObject, LivePhotoApi {
 
   func startPlayback() throws {
     DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
+      guard let self, !self.audioSession.isListening else { return }
       self.invalidatePlay()
       guard let view = self.surfaceView else {
         return

@@ -35,6 +35,8 @@ import 'package:waketok/data/preferences/waketok_album_preferences_store.dart';
 import 'package:waketok/domain/library/album_cover_repository.dart';
 import 'package:waketok/domain/library/cap19_left_swipe_preferences.dart';
 import 'package:waketok/domain/library/disabled_left_swipe_preferences.dart';
+import 'package:waketok/domain/listen/listen_repository.dart';
+import 'package:waketok/domain/listen/unsupported_listen_repository.dart';
 import 'package:waketok/domain/live_photo/live_photo_repository.dart';
 import 'package:waketok/domain/live_photo/unsupported_live_photo_repository.dart';
 import 'package:waketok/domain/platform/platform_capabilities.dart';
@@ -53,11 +55,14 @@ import 'package:waketok/features/library_smoke/library_catalog_providers.dart';
 import 'package:waketok/features/library_smoke/live_photo_providers.dart';
 import 'package:waketok/features/library_smoke/playback_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
+import 'package:waketok/features/listen_debug/listen_providers.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 import 'package:waketok/l10n/locale_resolution.dart';
 import 'package:waketok/platform/android_folder_gateway.dart';
+import 'package:waketok/platform/android_media_mutation_gateway.dart';
 import 'package:waketok/platform/android_platform_gateway.dart';
 import 'package:waketok/platform/android_playback_gateway.dart';
+import 'package:waketok/platform/listen_gateway.dart';
 import 'package:waketok/platform/live_photo_gateway.dart';
 import 'package:waketok/platform/photo_library_gateway.dart';
 import 'package:waketok/platform/playback_gateway.dart';
@@ -84,6 +89,9 @@ Future<void> main() async {
   final LivePhotoRepository livePhoto = isAndroid
       ? const UnsupportedLivePhotoRepository()
       : LivePhotoGateway();
+  final ListenRepository listen = isAndroid
+      ? const UnsupportedListenRepository()
+      : ListenGateway();
   final wakeTokAlbumStore = WakeTokAlbumPreferencesStore();
   final Cap19LeftSwipePreferences cap19LeftSwipePreferences = isAndroid
       ? const DisabledLeftSwipePreferences()
@@ -98,6 +106,8 @@ Future<void> main() async {
     WaketokDatabase.defaults(),
   );
   final androidFolderGateway = isAndroid ? AndroidFolderGateway() : null;
+  final androidMediaMutationGateway =
+      isAndroid ? AndroidMediaMutationGateway() : null;
   final androidAssetSources = androidFolderGateway == null
       ? null
       : AndroidAssetSourceRepository(
@@ -158,6 +168,7 @@ Future<void> main() async {
         presentationMetadataRepositoryProvider.overrideWithValue(gateway),
         playbackRepositoryProvider.overrideWithValue(playback),
         livePhotoRepositoryProvider.overrideWithValue(livePhoto),
+        listenRepositoryProvider.overrideWithValue(listen),
         if (androidPlayback != null) ...[
           videoSurfaceBuilderProvider.overrideWithValue(
             (assetIdentifier) => AndroidVideoSurface(
@@ -179,6 +190,9 @@ Future<void> main() async {
           ),
           browseLibraryStateReaderProvider.overrideWithValue(
             androidFolderGateway!.libraryState,
+          ),
+          presentationFilePathRepositoryProvider.overrideWithValue(
+            androidMediaMutationGateway,
           ),
           openAppSettingsProvider.overrideWithValue(
             AndroidPlatformGateway().openAppSettings,
