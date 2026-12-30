@@ -908,6 +908,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cap37MoreSheetFileNameTitle => 'File name';
 
   @override
+  String get cap24MoreSheetFilePathTitle => 'File path';
+
+  @override
   String get cap24MoreSheetFileSizeTitle => 'File size';
 
   @override
@@ -1916,6 +1919,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get cap37MoreSheetFileNameTitle => '文件名';
+
+  @override
+  String get cap24MoreSheetFilePathTitle => '文件路径';
 
   @override
   String get cap24MoreSheetFileSizeTitle => '文件大小';

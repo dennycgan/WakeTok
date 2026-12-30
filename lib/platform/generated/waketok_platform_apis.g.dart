@@ -195,6 +195,14 @@ enum PlaybackState {
   completed,
 }
 
+/// Result of an Android move when the host finished without throwing.
+///
+/// [keptBoth] means both the original and the copy remain; it is not an error.
+enum AndroidMoveOutcome {
+  moved,
+  keptBoth,
+}
+
 class AssetSourceDto {
   AssetSourceDto({
     required this.sourceIdentifier,
@@ -1627,6 +1635,228 @@ class AndroidFolderCatalogDto {
   }
 }
 
+/// Folder path of one Android media item (no file name).
+///
+/// [relativePath] is the MediaStore value and normally ends with `/`.
+class AndroidFilePathDto {
+  AndroidFilePathDto({
+    required this.onRemovableVolume,
+    required this.relativePath,
+  });
+
+  bool onRemovableVolume;
+
+  /// As stored by MediaStore, including a trailing slash when the system
+  /// provides one. An item at a volume root keeps the MediaStore value as-is.
+  String relativePath;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      onRemovableVolume,
+      relativePath,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidFilePathDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidFilePathDto(
+      onRemovableVolume: result[0]! as bool,
+      relativePath: result[1]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidFilePathDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(onRemovableVolume, other.onRemovableVolume) && _deepEquals(relativePath, other.relativePath);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidFilePathDto(onRemovableVolume: $onRemovableVolume, relativePath: $relativePath)';
+  }
+}
+
+/// Folders the system allows as move targets for one item.
+///
+/// Order is meaningless. Names, covers and ranking are decided in Dart from
+/// [AndroidFolderApi.listFolders].
+class AndroidMoveTargetsDto {
+  AndroidMoveTargetsDto({
+    this.currentFolderIdentifier,
+    required this.folderIdentifiers,
+  });
+
+  /// `volume:bucket_id` of the item's current folder (ADR-A005), or null when
+  /// unknown.
+  String? currentFolderIdentifier;
+
+  /// Folders that can accept this item.
+  List<String> folderIdentifiers;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      currentFolderIdentifier,
+      folderIdentifiers,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidMoveTargetsDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidMoveTargetsDto(
+      currentFolderIdentifier: result[0] as String?,
+      folderIdentifiers: (result[1]! as List<Object?>).cast<String>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidMoveTargetsDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(currentFolderIdentifier, other.currentFolderIdentifier) && _deepEquals(folderIdentifiers, other.folderIdentifiers);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidMoveTargetsDto(currentFolderIdentifier: $currentFolderIdentifier, folderIdentifiers: $folderIdentifiers)';
+  }
+}
+
+/// Successful move result (or [AndroidMoveOutcome.keptBoth]).
+class AndroidMoveResultDto {
+  AndroidMoveResultDto({
+    required this.outcome,
+    required this.assetIdentifier,
+    this.newDisplayName,
+  });
+
+  AndroidMoveOutcome outcome;
+
+  /// Identifier of the file in the target folder after the move.
+  String assetIdentifier;
+
+  /// Display name without extension when the host renamed the file; null when
+  /// the name is unchanged. Same rules as [PhotoLibraryApi.requestPresentationFileName].
+  String? newDisplayName;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      outcome,
+      assetIdentifier,
+      newDisplayName,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidMoveResultDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidMoveResultDto(
+      outcome: result[0]! as AndroidMoveOutcome,
+      assetIdentifier: result[1]! as String,
+      newDisplayName: result[2] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidMoveResultDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(outcome, other.outcome) && _deepEquals(assetIdentifier, other.assetIdentifier) && _deepEquals(newDisplayName, other.newDisplayName);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidMoveResultDto(outcome: $outcome, assetIdentifier: $assetIdentifier, newDisplayName: $newDisplayName)';
+  }
+}
+
+/// Both files left after an interrupted copy-based move.
+class AndroidInterruptedMoveDto {
+  AndroidInterruptedMoveDto({
+    required this.original,
+    required this.copy,
+  });
+
+  AndroidFilePathDto original;
+
+  AndroidFilePathDto copy;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      original,
+      copy,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AndroidInterruptedMoveDto decode(Object result) {
+    result as List<Object?>;
+    return AndroidInterruptedMoveDto(
+      original: result[0]! as AndroidFilePathDto,
+      copy: result[1]! as AndroidFilePathDto,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AndroidInterruptedMoveDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(original, other.original) && _deepEquals(copy, other.copy);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'AndroidInterruptedMoveDto(original: $original, copy: $copy)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -1659,74 +1889,89 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is PlaybackState) {
       buffer.putUint8(136);
       writeValue(buffer, value.index);
-    }    else if (value is AssetSourceDto) {
+    }    else if (value is AndroidMoveOutcome) {
       buffer.putUint8(137);
-      writeValue(buffer, value.encode());
-    }    else if (value is SourceReferenceDto) {
+      writeValue(buffer, value.index);
+    }    else if (value is AssetSourceDto) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    }    else if (value is ResolvedSourceDto) {
+    }    else if (value is SourceReferenceDto) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    }    else if (value is DisplayAssetDto) {
+    }    else if (value is ResolvedSourceDto) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    }    else if (value is PlayableVideoDto) {
+    }    else if (value is DisplayAssetDto) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    }    else if (value is LibraryAssetDto) {
+    }    else if (value is PlayableVideoDto) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    }    else if (value is LibraryPageDto) {
+    }    else if (value is LibraryAssetDto) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
-    }    else if (value is LibraryTotalsDto) {
+    }    else if (value is LibraryPageDto) {
       buffer.putUint8(144);
       writeValue(buffer, value.encode());
-    }    else if (value is PresentationMetadataDto) {
+    }    else if (value is LibraryTotalsDto) {
       buffer.putUint8(145);
       writeValue(buffer, value.encode());
-    }    else if (value is PresentationFileSizeDto) {
+    }    else if (value is PresentationMetadataDto) {
       buffer.putUint8(146);
       writeValue(buffer, value.encode());
-    }    else if (value is PlaybackItemDto) {
+    }    else if (value is PresentationFileSizeDto) {
       buffer.putUint8(147);
       writeValue(buffer, value.encode());
-    }    else if (value is PlaybackPlanDto) {
+    }    else if (value is PlaybackItemDto) {
       buffer.putUint8(148);
       writeValue(buffer, value.encode());
-    }    else if (value is PlaybackRuntimeEventDto) {
+    }    else if (value is PlaybackPlanDto) {
       buffer.putUint8(149);
       writeValue(buffer, value.encode());
-    }    else if (value is PlaybackSurfaceAttachedDto) {
+    }    else if (value is PlaybackRuntimeEventDto) {
       buffer.putUint8(150);
       writeValue(buffer, value.encode());
-    }    else if (value is PlaybackIntentDto) {
+    }    else if (value is PlaybackSurfaceAttachedDto) {
       buffer.putUint8(151);
       writeValue(buffer, value.encode());
-    }    else if (value is ScrubPreviewFrameDto) {
+    }    else if (value is PlaybackIntentDto) {
       buffer.putUint8(152);
       writeValue(buffer, value.encode());
-    }    else if (value is AlbumCoverThumbnailDto) {
+    }    else if (value is ScrubPreviewFrameDto) {
       buffer.putUint8(153);
       writeValue(buffer, value.encode());
-    }    else if (value is AssetFavoriteStatusDto) {
+    }    else if (value is AlbumCoverThumbnailDto) {
       buffer.putUint8(154);
       writeValue(buffer, value.encode());
-    }    else if (value is AndroidVideoSurfaceDto) {
+    }    else if (value is AssetFavoriteStatusDto) {
       buffer.putUint8(155);
       writeValue(buffer, value.encode());
-    }    else if (value is AndroidCoverDto) {
+    }    else if (value is AndroidVideoSurfaceDto) {
       buffer.putUint8(156);
       writeValue(buffer, value.encode());
-    }    else if (value is AndroidFolderDto) {
+    }    else if (value is AndroidCoverDto) {
       buffer.putUint8(157);
       writeValue(buffer, value.encode());
-    }    else if (value is AndroidVideoMatchDto) {
+    }    else if (value is AndroidFolderDto) {
       buffer.putUint8(158);
       writeValue(buffer, value.encode());
-    }    else if (value is AndroidFolderCatalogDto) {
+    }    else if (value is AndroidVideoMatchDto) {
       buffer.putUint8(159);
+      writeValue(buffer, value.encode());
+    }    else if (value is AndroidFolderCatalogDto) {
+      buffer.putUint8(160);
+      writeValue(buffer, value.encode());
+    }    else if (value is AndroidFilePathDto) {
+      buffer.putUint8(161);
+      writeValue(buffer, value.encode());
+    }    else if (value is AndroidMoveTargetsDto) {
+      buffer.putUint8(162);
+      writeValue(buffer, value.encode());
+    }    else if (value is AndroidMoveResultDto) {
+      buffer.putUint8(163);
+      writeValue(buffer, value.encode());
+    }    else if (value is AndroidInterruptedMoveDto) {
+      buffer.putUint8(164);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1761,51 +2006,62 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : PlaybackState.values[value];
       case 137:
-        return AssetSourceDto.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : AndroidMoveOutcome.values[value];
       case 138:
-        return SourceReferenceDto.decode(readValue(buffer)!);
+        return AssetSourceDto.decode(readValue(buffer)!);
       case 139:
-        return ResolvedSourceDto.decode(readValue(buffer)!);
+        return SourceReferenceDto.decode(readValue(buffer)!);
       case 140:
-        return DisplayAssetDto.decode(readValue(buffer)!);
+        return ResolvedSourceDto.decode(readValue(buffer)!);
       case 141:
-        return PlayableVideoDto.decode(readValue(buffer)!);
+        return DisplayAssetDto.decode(readValue(buffer)!);
       case 142:
-        return LibraryAssetDto.decode(readValue(buffer)!);
+        return PlayableVideoDto.decode(readValue(buffer)!);
       case 143:
-        return LibraryPageDto.decode(readValue(buffer)!);
+        return LibraryAssetDto.decode(readValue(buffer)!);
       case 144:
-        return LibraryTotalsDto.decode(readValue(buffer)!);
+        return LibraryPageDto.decode(readValue(buffer)!);
       case 145:
-        return PresentationMetadataDto.decode(readValue(buffer)!);
+        return LibraryTotalsDto.decode(readValue(buffer)!);
       case 146:
-        return PresentationFileSizeDto.decode(readValue(buffer)!);
+        return PresentationMetadataDto.decode(readValue(buffer)!);
       case 147:
-        return PlaybackItemDto.decode(readValue(buffer)!);
+        return PresentationFileSizeDto.decode(readValue(buffer)!);
       case 148:
-        return PlaybackPlanDto.decode(readValue(buffer)!);
+        return PlaybackItemDto.decode(readValue(buffer)!);
       case 149:
-        return PlaybackRuntimeEventDto.decode(readValue(buffer)!);
+        return PlaybackPlanDto.decode(readValue(buffer)!);
       case 150:
-        return PlaybackSurfaceAttachedDto.decode(readValue(buffer)!);
+        return PlaybackRuntimeEventDto.decode(readValue(buffer)!);
       case 151:
-        return PlaybackIntentDto.decode(readValue(buffer)!);
+        return PlaybackSurfaceAttachedDto.decode(readValue(buffer)!);
       case 152:
-        return ScrubPreviewFrameDto.decode(readValue(buffer)!);
+        return PlaybackIntentDto.decode(readValue(buffer)!);
       case 153:
-        return AlbumCoverThumbnailDto.decode(readValue(buffer)!);
+        return ScrubPreviewFrameDto.decode(readValue(buffer)!);
       case 154:
-        return AssetFavoriteStatusDto.decode(readValue(buffer)!);
+        return AlbumCoverThumbnailDto.decode(readValue(buffer)!);
       case 155:
-        return AndroidVideoSurfaceDto.decode(readValue(buffer)!);
+        return AssetFavoriteStatusDto.decode(readValue(buffer)!);
       case 156:
-        return AndroidCoverDto.decode(readValue(buffer)!);
+        return AndroidVideoSurfaceDto.decode(readValue(buffer)!);
       case 157:
-        return AndroidFolderDto.decode(readValue(buffer)!);
+        return AndroidCoverDto.decode(readValue(buffer)!);
       case 158:
-        return AndroidVideoMatchDto.decode(readValue(buffer)!);
+        return AndroidFolderDto.decode(readValue(buffer)!);
       case 159:
+        return AndroidVideoMatchDto.decode(readValue(buffer)!);
+      case 160:
         return AndroidFolderCatalogDto.decode(readValue(buffer)!);
+      case 161:
+        return AndroidFilePathDto.decode(readValue(buffer)!);
+      case 162:
+        return AndroidMoveTargetsDto.decode(readValue(buffer)!);
+      case 163:
+        return AndroidMoveResultDto.decode(readValue(buffer)!);
+      case 164:
+        return AndroidInterruptedMoveDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -3497,5 +3753,214 @@ class AndroidFolderApi {
     )
     ;
     return pigeonVar_replyValue! as String;
+  }
+}
+
+/// Android-only media mutation host API (ADR-A011 / Cap A5).
+///
+/// iOS generates this protocol but does not implement or register it.
+///
+/// Shared conventions for Kotlin implementations:
+/// - Every method runs off the UI thread.
+/// - Missing media permission throws [ErrorCode.unauthorized].
+/// - Missing item throws [ErrorCode.assetUnavailable].
+/// - User cancel or system Deny on [moveAsset] / [deleteAsset] throws
+///   [ErrorCode.operationCancelled] (not a failure; the file is unchanged),
+///   matching [PhotoLibraryApi.softDeleteAsset].
+/// - Other [moveAsset] errors: missing target [ErrorCode.albumUnavailable],
+///   target cannot hold this kind [ErrorCode.albumNotWritable], not enough
+///   space [ErrorCode.insufficientStorage]. Any thrown error means the
+///   original is unchanged and the destination folder has no new visible
+///   file. If a storage volume disappears mid-copy, an unpublished temporary
+///   file may remain until that volume returns and is cleaned up. Both files
+///   present is [AndroidMoveOutcome.keptBoth], not an error.
+/// - When [deleteAsset] throws any error other than
+///   [ErrorCode.operationCancelled], the file may still exist or its fate may
+///   be unknown. Dart must keep the item in the session queue.
+/// - [filePath] works under partial access as well.
+class AndroidMediaMutationApi {
+  /// Constructor for [AndroidMediaMutationApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  AndroidMediaMutationApi({BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''})
+      : pigeonVar_binaryMessenger = binaryMessenger,
+        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  /// Returns the storage volume and folder path for [assetIdentifier].
+  ///
+  /// Does not include the file name. Items directly under a volume root keep
+  /// the MediaStore [AndroidFilePathDto.relativePath] value.
+  Future<AndroidFilePathDto> filePath(String assetIdentifier) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidMediaMutationApi.filePath$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[assetIdentifier]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as AndroidFilePathDto;
+  }
+
+  /// Lists folder identifiers the system allows as move targets.
+  ///
+  /// Order is meaningless. Dart decides names, covers and ordering via
+  /// [AndroidFolderApi.listFolders].
+  Future<AndroidMoveTargetsDto> listMoveTargets(String assetIdentifier) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidMediaMutationApi.listMoveTargets$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[assetIdentifier]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as AndroidMoveTargetsDto;
+  }
+
+  /// Moves [assetIdentifier] into [folderIdentifier].
+  ///
+  /// Cancel / Deny → [ErrorCode.operationCancelled]. See class docs for other
+  /// errors. [AndroidMoveOutcome.keptBoth] is success with both files kept.
+  Future<AndroidMoveResultDto> moveAsset(String assetIdentifier, String folderIdentifier) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidMediaMutationApi.moveAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[assetIdentifier, folderIdentifier]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as AndroidMoveResultDto;
+  }
+
+  /// Cancels an in-flight copy when [AndroidMediaMutationFlutterApi.onMoveProgress]
+  /// reported `canCancel == true`. No-op otherwise.
+  Future<void> cancelMove() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidMediaMutationApi.cancelMove$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Permanently deletes [assetIdentifier].
+  ///
+  /// Success means both the file and its MediaStore row are gone. Dart owns
+  /// the in-app confirmation and must ask before calling. Cancel / Deny →
+  /// [ErrorCode.operationCancelled]. Any other error: the file may still
+  /// exist or be unconfirmed — Dart must keep it in the session queue.
+  Future<void> deleteAsset(String assetIdentifier) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidMediaMutationApi.deleteAsset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[assetIdentifier]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Returns both paths when the last interrupted copy left two files; clears
+  /// the record after one read. Null when there is nothing to report.
+  Future<AndroidInterruptedMoveDto?> takeInterruptedMove() async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.waketok.AndroidMediaMutationApi.takeInterruptedMove$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as AndroidInterruptedMoveDto?;
+  }
+}
+
+/// Android-only move progress from Kotlin to Dart.
+abstract class AndroidMediaMutationFlutterApi {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  /// Progress while a copy-based move is in flight.
+  ///
+  /// [canCancel] is true only while cancel is still allowed; [cancelMove] is
+  /// a no-op when false.
+  void onMoveProgress(String assetIdentifier, int copiedBytes, int totalBytes, bool canCancel);
+
+  static void setUp(AndroidMediaMutationFlutterApi? api, {BinaryMessenger? binaryMessenger, String messageChannelSuffix = '',}) {
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.waketok.AndroidMediaMutationFlutterApi.onMoveProgress$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_assetIdentifier = args[0]! as String;
+          final int arg_copiedBytes = args[1]! as int;
+          final int arg_totalBytes = args[2]! as int;
+          final bool arg_canCancel = args[3]! as bool;
+          try {
+            api.onMoveProgress(arg_assetIdentifier, arg_copiedBytes, arg_totalBytes, arg_canCancel);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
   }
 }

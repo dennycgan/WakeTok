@@ -913,6 +913,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cap37MoreSheetFileNameTitle => 'File name';
 
   @override
+  String get cap24MoreSheetFilePathTitle => 'File path';
+
+  @override
   String get cap24MoreSheetFileSizeTitle => 'File size';
 
   @override

@@ -339,6 +339,22 @@ enum class PlaybackState(val raw: Int) {
   }
 }
 
+/**
+ * Result of an Android move when the host finished without throwing.
+ *
+ * [keptBoth] means both the original and the copy remain; it is not an error.
+ */
+enum class AndroidMoveOutcome(val raw: Int) {
+  MOVED(0),
+  KEPT_BOTH(1);
+
+  companion object {
+    fun ofRaw(raw: Int): AndroidMoveOutcome? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class AssetSourceDto (
   val sourceIdentifier: String,
@@ -1596,6 +1612,209 @@ data class AndroidFolderCatalogDto (
     return "AndroidFolderCatalogDto(libraryState=$libraryState, photoCount=$photoCount, videoCount=$videoCount, volumeNames=$volumeNames, folders=$folders, newestVideo=$newestVideo, matchedVideoCount=$matchedVideoCount, newestMatchedVideo=$newestMatchedVideo)"
   }
 }
+
+/**
+ * Folder path of one Android media item (no file name).
+ *
+ * [relativePath] is the MediaStore value and normally ends with `/`.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidFilePathDto (
+  val onRemovableVolume: Boolean,
+  /**
+   * As stored by MediaStore, including a trailing slash when the system
+   * provides one. An item at a volume root keeps the MediaStore value as-is.
+   */
+  val relativePath: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidFilePathDto {
+      val onRemovableVolume = pigeonVar_list[0] as Boolean
+      val relativePath = pigeonVar_list[1] as String
+      return AndroidFilePathDto(onRemovableVolume, relativePath)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      onRemovableVolume,
+      relativePath,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidFilePathDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.onRemovableVolume, other.onRemovableVolume) && WaketokPlatformApisPigeonUtils.deepEquals(this.relativePath, other.relativePath)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.onRemovableVolume)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.relativePath)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidFilePathDto(onRemovableVolume=$onRemovableVolume, relativePath=$relativePath)"
+  }
+}
+
+/**
+ * Folders the system allows as move targets for one item.
+ *
+ * Order is meaningless. Names, covers and ranking are decided in Dart from
+ * [AndroidFolderApi.listFolders].
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidMoveTargetsDto (
+  /**
+   * `volume:bucket_id` of the item's current folder (ADR-A005), or null when
+   * unknown.
+   */
+  val currentFolderIdentifier: String? = null,
+  /** Folders that can accept this item. */
+  val folderIdentifiers: List<String>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidMoveTargetsDto {
+      val currentFolderIdentifier = pigeonVar_list[0] as String?
+      val folderIdentifiers = pigeonVar_list[1] as List<String>
+      return AndroidMoveTargetsDto(currentFolderIdentifier, folderIdentifiers)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      currentFolderIdentifier,
+      folderIdentifiers,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidMoveTargetsDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.currentFolderIdentifier, other.currentFolderIdentifier) && WaketokPlatformApisPigeonUtils.deepEquals(this.folderIdentifiers, other.folderIdentifiers)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.currentFolderIdentifier)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.folderIdentifiers)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidMoveTargetsDto(currentFolderIdentifier=$currentFolderIdentifier, folderIdentifiers=$folderIdentifiers)"
+  }
+}
+
+/**
+ * Successful move result (or [AndroidMoveOutcome.keptBoth]).
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidMoveResultDto (
+  val outcome: AndroidMoveOutcome,
+  /** Identifier of the file in the target folder after the move. */
+  val assetIdentifier: String,
+  /**
+   * Display name without extension when the host renamed the file; null when
+   * the name is unchanged. Same rules as [PhotoLibraryApi.requestPresentationFileName].
+   */
+  val newDisplayName: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidMoveResultDto {
+      val outcome = pigeonVar_list[0] as AndroidMoveOutcome
+      val assetIdentifier = pigeonVar_list[1] as String
+      val newDisplayName = pigeonVar_list[2] as String?
+      return AndroidMoveResultDto(outcome, assetIdentifier, newDisplayName)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      outcome,
+      assetIdentifier,
+      newDisplayName,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidMoveResultDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.outcome, other.outcome) && WaketokPlatformApisPigeonUtils.deepEquals(this.assetIdentifier, other.assetIdentifier) && WaketokPlatformApisPigeonUtils.deepEquals(this.newDisplayName, other.newDisplayName)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.outcome)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.assetIdentifier)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.newDisplayName)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidMoveResultDto(outcome=$outcome, assetIdentifier=$assetIdentifier, newDisplayName=$newDisplayName)"
+  }
+}
+
+/**
+ * Both files left after an interrupted copy-based move.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class AndroidInterruptedMoveDto (
+  val original: AndroidFilePathDto,
+  val copy: AndroidFilePathDto
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AndroidInterruptedMoveDto {
+      val original = pigeonVar_list[0] as AndroidFilePathDto
+      val copy = pigeonVar_list[1] as AndroidFilePathDto
+      return AndroidInterruptedMoveDto(original, copy)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      original,
+      copy,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as AndroidInterruptedMoveDto
+    return WaketokPlatformApisPigeonUtils.deepEquals(this.original, other.original) && WaketokPlatformApisPigeonUtils.deepEquals(this.copy, other.copy)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.original)
+    result = 31 * result + WaketokPlatformApisPigeonUtils.deepHash(this.copy)
+    return result
+  }
+  override fun toString(): String {
+    return "AndroidInterruptedMoveDto(original=$original, copy=$copy)"
+  }
+}
 private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -1640,118 +1859,143 @@ private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
         }
       }
       137.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          AssetSourceDto.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          AndroidMoveOutcome.ofRaw(it.toInt())
         }
       }
       138.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          SourceReferenceDto.fromList(it)
+          AssetSourceDto.fromList(it)
         }
       }
       139.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          ResolvedSourceDto.fromList(it)
+          SourceReferenceDto.fromList(it)
         }
       }
       140.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          DisplayAssetDto.fromList(it)
+          ResolvedSourceDto.fromList(it)
         }
       }
       141.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PlayableVideoDto.fromList(it)
+          DisplayAssetDto.fromList(it)
         }
       }
       142.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          LibraryAssetDto.fromList(it)
+          PlayableVideoDto.fromList(it)
         }
       }
       143.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          LibraryPageDto.fromList(it)
+          LibraryAssetDto.fromList(it)
         }
       }
       144.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          LibraryTotalsDto.fromList(it)
+          LibraryPageDto.fromList(it)
         }
       }
       145.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PresentationMetadataDto.fromList(it)
+          LibraryTotalsDto.fromList(it)
         }
       }
       146.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PresentationFileSizeDto.fromList(it)
+          PresentationMetadataDto.fromList(it)
         }
       }
       147.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackItemDto.fromList(it)
+          PresentationFileSizeDto.fromList(it)
         }
       }
       148.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackPlanDto.fromList(it)
+          PlaybackItemDto.fromList(it)
         }
       }
       149.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackRuntimeEventDto.fromList(it)
+          PlaybackPlanDto.fromList(it)
         }
       }
       150.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackSurfaceAttachedDto.fromList(it)
+          PlaybackRuntimeEventDto.fromList(it)
         }
       }
       151.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PlaybackIntentDto.fromList(it)
+          PlaybackSurfaceAttachedDto.fromList(it)
         }
       }
       152.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          ScrubPreviewFrameDto.fromList(it)
+          PlaybackIntentDto.fromList(it)
         }
       }
       153.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          AlbumCoverThumbnailDto.fromList(it)
+          ScrubPreviewFrameDto.fromList(it)
         }
       }
       154.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          AssetFavoriteStatusDto.fromList(it)
+          AlbumCoverThumbnailDto.fromList(it)
         }
       }
       155.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          AndroidVideoSurfaceDto.fromList(it)
+          AssetFavoriteStatusDto.fromList(it)
         }
       }
       156.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          AndroidCoverDto.fromList(it)
+          AndroidVideoSurfaceDto.fromList(it)
         }
       }
       157.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          AndroidFolderDto.fromList(it)
+          AndroidCoverDto.fromList(it)
         }
       }
       158.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          AndroidVideoMatchDto.fromList(it)
+          AndroidFolderDto.fromList(it)
         }
       }
       159.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidVideoMatchDto.fromList(it)
+        }
+      }
+      160.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
           AndroidFolderCatalogDto.fromList(it)
+        }
+      }
+      161.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidFilePathDto.fromList(it)
+        }
+      }
+      162.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidMoveTargetsDto.fromList(it)
+        }
+      }
+      163.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidMoveResultDto.fromList(it)
+        }
+      }
+      164.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AndroidInterruptedMoveDto.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -1791,96 +2035,116 @@ private open class WaketokPlatformApisPigeonCodec : StandardMessageCodec() {
         stream.write(136)
         writeValue(stream, value.raw.toLong())
       }
-      is AssetSourceDto -> {
+      is AndroidMoveOutcome -> {
         stream.write(137)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is SourceReferenceDto -> {
+      is AssetSourceDto -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is ResolvedSourceDto -> {
+      is SourceReferenceDto -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is DisplayAssetDto -> {
+      is ResolvedSourceDto -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is PlayableVideoDto -> {
+      is DisplayAssetDto -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is LibraryAssetDto -> {
+      is PlayableVideoDto -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is LibraryPageDto -> {
+      is LibraryAssetDto -> {
         stream.write(143)
         writeValue(stream, value.toList())
       }
-      is LibraryTotalsDto -> {
+      is LibraryPageDto -> {
         stream.write(144)
         writeValue(stream, value.toList())
       }
-      is PresentationMetadataDto -> {
+      is LibraryTotalsDto -> {
         stream.write(145)
         writeValue(stream, value.toList())
       }
-      is PresentationFileSizeDto -> {
+      is PresentationMetadataDto -> {
         stream.write(146)
         writeValue(stream, value.toList())
       }
-      is PlaybackItemDto -> {
+      is PresentationFileSizeDto -> {
         stream.write(147)
         writeValue(stream, value.toList())
       }
-      is PlaybackPlanDto -> {
+      is PlaybackItemDto -> {
         stream.write(148)
         writeValue(stream, value.toList())
       }
-      is PlaybackRuntimeEventDto -> {
+      is PlaybackPlanDto -> {
         stream.write(149)
         writeValue(stream, value.toList())
       }
-      is PlaybackSurfaceAttachedDto -> {
+      is PlaybackRuntimeEventDto -> {
         stream.write(150)
         writeValue(stream, value.toList())
       }
-      is PlaybackIntentDto -> {
+      is PlaybackSurfaceAttachedDto -> {
         stream.write(151)
         writeValue(stream, value.toList())
       }
-      is ScrubPreviewFrameDto -> {
+      is PlaybackIntentDto -> {
         stream.write(152)
         writeValue(stream, value.toList())
       }
-      is AlbumCoverThumbnailDto -> {
+      is ScrubPreviewFrameDto -> {
         stream.write(153)
         writeValue(stream, value.toList())
       }
-      is AssetFavoriteStatusDto -> {
+      is AlbumCoverThumbnailDto -> {
         stream.write(154)
         writeValue(stream, value.toList())
       }
-      is AndroidVideoSurfaceDto -> {
+      is AssetFavoriteStatusDto -> {
         stream.write(155)
         writeValue(stream, value.toList())
       }
-      is AndroidCoverDto -> {
+      is AndroidVideoSurfaceDto -> {
         stream.write(156)
         writeValue(stream, value.toList())
       }
-      is AndroidFolderDto -> {
+      is AndroidCoverDto -> {
         stream.write(157)
         writeValue(stream, value.toList())
       }
-      is AndroidVideoMatchDto -> {
+      is AndroidFolderDto -> {
         stream.write(158)
         writeValue(stream, value.toList())
       }
-      is AndroidFolderCatalogDto -> {
+      is AndroidVideoMatchDto -> {
         stream.write(159)
+        writeValue(stream, value.toList())
+      }
+      is AndroidFolderCatalogDto -> {
+        stream.write(160)
+        writeValue(stream, value.toList())
+      }
+      is AndroidFilePathDto -> {
+        stream.write(161)
+        writeValue(stream, value.toList())
+      }
+      is AndroidMoveTargetsDto -> {
+        stream.write(162)
+        writeValue(stream, value.toList())
+      }
+      is AndroidMoveResultDto -> {
+        stream.write(163)
+        writeValue(stream, value.toList())
+      }
+      is AndroidInterruptedMoveDto -> {
+        stream.write(164)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -3685,6 +3949,237 @@ interface AndroidFolderApi {
           channel.setMessageHandler(null)
         }
       }
+    }
+  }
+}
+/**
+ * Android-only media mutation host API (ADR-A011 / Cap A5).
+ *
+ * iOS generates this protocol but does not implement or register it.
+ *
+ * Shared conventions for Kotlin implementations:
+ * - Every method runs off the UI thread.
+ * - Missing media permission throws [ErrorCode.unauthorized].
+ * - Missing item throws [ErrorCode.assetUnavailable].
+ * - User cancel or system Deny on [moveAsset] / [deleteAsset] throws
+ *   [ErrorCode.operationCancelled] (not a failure; the file is unchanged),
+ *   matching [PhotoLibraryApi.softDeleteAsset].
+ * - Other [moveAsset] errors: missing target [ErrorCode.albumUnavailable],
+ *   target cannot hold this kind [ErrorCode.albumNotWritable], not enough
+ *   space [ErrorCode.insufficientStorage]. Any thrown error means the
+ *   original is unchanged and the destination folder has no new visible
+ *   file. If a storage volume disappears mid-copy, an unpublished temporary
+ *   file may remain until that volume returns and is cleaned up. Both files
+ *   present is [AndroidMoveOutcome.keptBoth], not an error.
+ * - When [deleteAsset] throws any error other than
+ *   [ErrorCode.operationCancelled], the file may still exist or its fate may
+ *   be unknown. Dart must keep the item in the session queue.
+ * - [filePath] works under partial access as well.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface AndroidMediaMutationApi {
+  /**
+   * Returns the storage volume and folder path for [assetIdentifier].
+   *
+   * Does not include the file name. Items directly under a volume root keep
+   * the MediaStore [AndroidFilePathDto.relativePath] value.
+   */
+  fun filePath(assetIdentifier: String, callback: (Result<AndroidFilePathDto>) -> Unit)
+  /**
+   * Lists folder identifiers the system allows as move targets.
+   *
+   * Order is meaningless. Dart decides names, covers and ordering via
+   * [AndroidFolderApi.listFolders].
+   */
+  fun listMoveTargets(assetIdentifier: String, callback: (Result<AndroidMoveTargetsDto>) -> Unit)
+  /**
+   * Moves [assetIdentifier] into [folderIdentifier].
+   *
+   * Cancel / Deny → [ErrorCode.operationCancelled]. See class docs for other
+   * errors. [AndroidMoveOutcome.keptBoth] is success with both files kept.
+   */
+  fun moveAsset(assetIdentifier: String, folderIdentifier: String, callback: (Result<AndroidMoveResultDto>) -> Unit)
+  /**
+   * Cancels an in-flight copy when [AndroidMediaMutationFlutterApi.onMoveProgress]
+   * reported `canCancel == true`. No-op otherwise.
+   */
+  fun cancelMove(callback: (Result<Unit>) -> Unit)
+  /**
+   * Permanently deletes [assetIdentifier].
+   *
+   * Success means both the file and its MediaStore row are gone. Dart owns
+   * the in-app confirmation and must ask before calling. Cancel / Deny →
+   * [ErrorCode.operationCancelled]. Any other error: the file may still
+   * exist or be unconfirmed — Dart must keep it in the session queue.
+   */
+  fun deleteAsset(assetIdentifier: String, callback: (Result<Unit>) -> Unit)
+  /**
+   * Returns both paths when the last interrupted copy left two files; clears
+   * the record after one read. Null when there is nothing to report.
+   */
+  fun takeInterruptedMove(callback: (Result<AndroidInterruptedMoveDto?>) -> Unit)
+
+  companion object {
+    /** The codec used by AndroidMediaMutationApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      WaketokPlatformApisPigeonCodec()
+    }
+    /** Sets up an instance of `AndroidMediaMutationApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: AndroidMediaMutationApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidMediaMutationApi.filePath$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val assetIdentifierArg = args[0] as String
+            api.filePath(assetIdentifierArg) { result: Result<AndroidFilePathDto> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidMediaMutationApi.listMoveTargets$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val assetIdentifierArg = args[0] as String
+            api.listMoveTargets(assetIdentifierArg) { result: Result<AndroidMoveTargetsDto> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidMediaMutationApi.moveAsset$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val assetIdentifierArg = args[0] as String
+            val folderIdentifierArg = args[1] as String
+            api.moveAsset(assetIdentifierArg, folderIdentifierArg) { result: Result<AndroidMoveResultDto> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidMediaMutationApi.cancelMove$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.cancelMove{ result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidMediaMutationApi.deleteAsset$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val assetIdentifierArg = args[0] as String
+            api.deleteAsset(assetIdentifierArg) { result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.waketok.AndroidMediaMutationApi.takeInterruptedMove$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.takeInterruptedMove{ result: Result<AndroidInterruptedMoveDto?> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WaketokPlatformApisPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/**
+ * Android-only move progress from Kotlin to Dart.
+ *
+ * Generated class from Pigeon that represents Flutter messages that can be called from Kotlin.
+ */
+class AndroidMediaMutationFlutterApi(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by AndroidMediaMutationFlutterApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      WaketokPlatformApisPigeonCodec()
+    }
+  }
+  /**
+   * Progress while a copy-based move is in flight.
+   *
+   * [canCancel] is true only while cancel is still allowed; [cancelMove] is
+   * a no-op when false.
+   */
+  fun onMoveProgress(assetIdentifierArg: String, copiedBytesArg: Long, totalBytesArg: Long, canCancelArg: Boolean, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.waketok.AndroidMediaMutationFlutterApi.onMoveProgress$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(assetIdentifierArg, copiedBytesArg, totalBytesArg, canCancelArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(WaketokPlatformApisPigeonUtils.createConnectionError(channelName)))
+      } 
     }
   }
 }

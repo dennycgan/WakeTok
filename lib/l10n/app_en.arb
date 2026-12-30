@@ -1145,6 +1145,10 @@
   "@cap37MoreSheetFileNameTitle": {
     "description": "Cap 37 more half-sheet File name row title (always shown)"
   },
+  "cap24MoreSheetFilePathTitle": "File path",
+  "@cap24MoreSheetFilePathTitle": {
+    "description": "Cap A5.1 more half-sheet File path row title (Android only)"
+  },
   "cap24MoreSheetFileSizeTitle": "File size",
   "@cap24MoreSheetFileSizeTitle": {
     "description": "Cap 26.4 more half-sheet File size row title (always shown)"

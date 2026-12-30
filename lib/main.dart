@@ -59,6 +59,7 @@ import 'package:waketok/features/listen_debug/listen_providers.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 import 'package:waketok/l10n/locale_resolution.dart';
 import 'package:waketok/platform/android_folder_gateway.dart';
+import 'package:waketok/platform/android_media_mutation_gateway.dart';
 import 'package:waketok/platform/android_platform_gateway.dart';
 import 'package:waketok/platform/android_playback_gateway.dart';
 import 'package:waketok/platform/listen_gateway.dart';
@@ -105,6 +106,8 @@ Future<void> main() async {
     WaketokDatabase.defaults(),
   );
   final androidFolderGateway = isAndroid ? AndroidFolderGateway() : null;
+  final androidMediaMutationGateway =
+      isAndroid ? AndroidMediaMutationGateway() : null;
   final androidAssetSources = androidFolderGateway == null
       ? null
       : AndroidAssetSourceRepository(
@@ -187,6 +190,9 @@ Future<void> main() async {
           ),
           browseLibraryStateReaderProvider.overrideWithValue(
             androidFolderGateway!.libraryState,
+          ),
+          presentationFilePathRepositoryProvider.overrideWithValue(
+            androidMediaMutationGateway,
           ),
           openAppSettingsProvider.overrideWithValue(
             AndroidPlatformGateway().openAppSettings,

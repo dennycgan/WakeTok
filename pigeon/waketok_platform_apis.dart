@@ -990,3 +990,157 @@ abstract class AndroidFolderApi {
   @async
   String libraryState();
 }
+
+/// Result of an Android move when the host finished without throwing.
+///
+/// [keptBoth] means both the original and the copy remain; it is not an error.
+enum AndroidMoveOutcome {
+  moved,
+  keptBoth,
+}
+
+/// Folder path of one Android media item (no file name).
+///
+/// [relativePath] is the MediaStore value and normally ends with `/`.
+class AndroidFilePathDto {
+  AndroidFilePathDto({
+    required this.onRemovableVolume,
+    required this.relativePath,
+  });
+
+  bool onRemovableVolume;
+
+  /// As stored by MediaStore, including a trailing slash when the system
+  /// provides one. An item at a volume root keeps the MediaStore value as-is.
+  String relativePath;
+}
+
+/// Folders the system allows as move targets for one item.
+///
+/// Order is meaningless. Names, covers and ranking are decided in Dart from
+/// [AndroidFolderApi.listFolders].
+class AndroidMoveTargetsDto {
+  AndroidMoveTargetsDto({
+    this.currentFolderIdentifier,
+    required this.folderIdentifiers,
+  });
+
+  /// `volume:bucket_id` of the item's current folder (ADR-A005), or null when
+  /// unknown.
+  String? currentFolderIdentifier;
+
+  /// Folders that can accept this item.
+  List<String> folderIdentifiers;
+}
+
+/// Successful move result (or [AndroidMoveOutcome.keptBoth]).
+class AndroidMoveResultDto {
+  AndroidMoveResultDto({
+    required this.outcome,
+    required this.assetIdentifier,
+    this.newDisplayName,
+  });
+
+  AndroidMoveOutcome outcome;
+
+  /// Identifier of the file in the target folder after the move.
+  String assetIdentifier;
+
+  /// Display name without extension when the host renamed the file; null when
+  /// the name is unchanged. Same rules as [PhotoLibraryApi.requestPresentationFileName].
+  String? newDisplayName;
+}
+
+/// Both files left after an interrupted copy-based move.
+class AndroidInterruptedMoveDto {
+  AndroidInterruptedMoveDto({
+    required this.original,
+    required this.copy,
+  });
+
+  AndroidFilePathDto original;
+  AndroidFilePathDto copy;
+}
+
+/// Android-only media mutation host API (ADR-A011 / Cap A5).
+///
+/// iOS generates this protocol but does not implement or register it.
+///
+/// Shared conventions for Kotlin implementations:
+/// - Every method runs off the UI thread.
+/// - Missing media permission throws [ErrorCode.unauthorized].
+/// - Missing item throws [ErrorCode.assetUnavailable].
+/// - User cancel or system Deny on [moveAsset] / [deleteAsset] throws
+///   [ErrorCode.operationCancelled] (not a failure; the file is unchanged),
+///   matching [PhotoLibraryApi.softDeleteAsset].
+/// - Other [moveAsset] errors: missing target [ErrorCode.albumUnavailable],
+///   target cannot hold this kind [ErrorCode.albumNotWritable], not enough
+///   space [ErrorCode.insufficientStorage]. Any thrown error means the
+///   original is unchanged and the destination folder has no new visible
+///   file. If a storage volume disappears mid-copy, an unpublished temporary
+///   file may remain until that volume returns and is cleaned up. Both files
+///   present is [AndroidMoveOutcome.keptBoth], not an error.
+/// - When [deleteAsset] throws any error other than
+///   [ErrorCode.operationCancelled], the file may still exist or its fate may
+///   be unknown. Dart must keep the item in the session queue.
+/// - [filePath] works under partial access as well.
+@HostApi()
+abstract class AndroidMediaMutationApi {
+  /// Returns the storage volume and folder path for [assetIdentifier].
+  ///
+  /// Does not include the file name. Items directly under a volume root keep
+  /// the MediaStore [AndroidFilePathDto.relativePath] value.
+  @async
+  AndroidFilePathDto filePath(String assetIdentifier);
+
+  /// Lists folder identifiers the system allows as move targets.
+  ///
+  /// Order is meaningless. Dart decides names, covers and ordering via
+  /// [AndroidFolderApi.listFolders].
+  @async
+  AndroidMoveTargetsDto listMoveTargets(String assetIdentifier);
+
+  /// Moves [assetIdentifier] into [folderIdentifier].
+  ///
+  /// Cancel / Deny → [ErrorCode.operationCancelled]. See class docs for other
+  /// errors. [AndroidMoveOutcome.keptBoth] is success with both files kept.
+  @async
+  AndroidMoveResultDto moveAsset(
+    String assetIdentifier,
+    String folderIdentifier,
+  );
+
+  /// Cancels an in-flight copy when [AndroidMediaMutationFlutterApi.onMoveProgress]
+  /// reported `canCancel == true`. No-op otherwise.
+  @async
+  void cancelMove();
+
+  /// Permanently deletes [assetIdentifier].
+  ///
+  /// Success means both the file and its MediaStore row are gone. Dart owns
+  /// the in-app confirmation and must ask before calling. Cancel / Deny →
+  /// [ErrorCode.operationCancelled]. Any other error: the file may still
+  /// exist or be unconfirmed — Dart must keep it in the session queue.
+  @async
+  void deleteAsset(String assetIdentifier);
+
+  /// Returns both paths when the last interrupted copy left two files; clears
+  /// the record after one read. Null when there is nothing to report.
+  @async
+  AndroidInterruptedMoveDto? takeInterruptedMove();
+}
+
+/// Android-only move progress from Kotlin to Dart.
+@FlutterApi()
+abstract class AndroidMediaMutationFlutterApi {
+  /// Progress while a copy-based move is in flight.
+  ///
+  /// [canCancel] is true only while cancel is still allowed; [cancelMove] is
+  /// a no-op when false.
+  void onMoveProgress(
+    String assetIdentifier,
+    int copiedBytes,
+    int totalBytes,
+    bool canCancel,
+  );
+}
