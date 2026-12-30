@@ -21,6 +21,31 @@ final class SystemAudioSessionCategoryAccess: WakeTokAudioSessionCategoryAccess 
   }
 }
 
+/// Cap 39: the session calls only Listen mode needs. Separate from
+/// [WakeTokAudioSessionCategoryAccess] because normal browsing never
+/// activates the session (ADR-078 D6).
+protocol ListenAudioSessionAccess: AnyObject {
+  func setPlaybackCategory() throws
+  func activate() throws
+  func deactivate() throws
+}
+
+final class SystemListenAudioSessionAccess: ListenAudioSessionAccess {
+  func setPlaybackCategory() throws {
+    try AVAudioSession.sharedInstance()
+      .setCategory(.playback, mode: .default, options: [])
+  }
+
+  func activate() throws {
+    try AVAudioSession.sharedInstance().setActive(true)
+  }
+
+  func deactivate() throws {
+    try AVAudioSession.sharedInstance()
+      .setActive(false, options: .notifyOthersOnDeactivation)
+  }
+}
+
 /// Cap 36: the single Host-side owner of the app audio session.
 ///
 /// Serves video and Live Photo playback. Future Background Audio should
@@ -32,6 +57,9 @@ final class SystemAudioSessionCategoryAccess: WakeTokAudioSessionCategoryAccess 
 /// The Live channel never switches the session to `soloAmbient`.
 /// Main thread only.
 ///
+/// Cap 39: while Listen mode is on, the category stays `playback`. Mute
+/// changes are stored and applied to the players only.
+///
 /// One instance is created by `AppDelegate` and passed to
 /// `PlaybackApiHost` and `LivePhotoApiHost`.
 final class WakeTokAudioSession {
@@ -42,10 +70,56 @@ final class WakeTokAudioSession {
   var applyVideoMute: ((Bool) -> Void)?
   var applyLiveMute: ((Bool) -> Void)?
 
-  private let categoryAccess: WakeTokAudioSessionCategoryAccess
+  /// Cap 39: the video and Live Photo hosts read this when a command runs.
+  private(set) var isListening = false
+  var suspendVideoForListen: (() -> Void)?
+  var suspendLiveForListen: (() -> Void)?
 
-  init(categoryAccess: WakeTokAudioSessionCategoryAccess = SystemAudioSessionCategoryAccess()) {
+  private let categoryAccess: WakeTokAudioSessionCategoryAccess
+  private let listenAccess: ListenAudioSessionAccess
+
+  init(
+    categoryAccess: WakeTokAudioSessionCategoryAccess = SystemAudioSessionCategoryAccess(),
+    listenAccess: ListenAudioSessionAccess = SystemListenAudioSessionAccess()
+  ) {
     self.categoryAccess = categoryAccess
+    self.listenAccess = listenAccess
+  }
+
+  /// On failure the previous category is back and Listen mode is off.
+  func beginListen() throws {
+    let previousCategory = categoryAccess.category
+    isListening = true
+    suspendVideoForListen?()
+    suspendLiveForListen?()
+    do {
+      try activateForListen()
+    } catch {
+      writeCategoryIfNeeded(previousCategory)
+      isListening = false
+      throw error
+    }
+  }
+
+  /// Sets the category every time: a media services reset clears it.
+  func activateForListen() throws {
+    try listenAccess.setPlaybackCategory()
+    try listenAccess.activate()
+  }
+
+  /// The Listen player must be stopped first.
+  func endListen() {
+    guard isListening else { return }
+    do {
+      try listenAccess.deactivate()
+    } catch {
+      NSLog(
+        "WakeTok audio session: deactivation failed: %@",
+        String(describing: error)
+      )
+    }
+    writeCategoryIfNeeded(userMuted ? .ambient : .soloAmbient)
+    isListening = false
   }
 
   func handleVideoMuteChange(muted: Bool, applyVideoMute localApply: () -> Void) {
@@ -85,6 +159,11 @@ final class WakeTokAudioSession {
   }
 
   private func setCategoryIfNeeded(_ category: AVAudioSession.Category) {
+    guard !isListening else { return }
+    writeCategoryIfNeeded(category)
+  }
+
+  private func writeCategoryIfNeeded(_ category: AVAudioSession.Category) {
     guard categoryAccess.category != category else { return }
     do {
       try categoryAccess.setCategory(category)

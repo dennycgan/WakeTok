@@ -114,6 +114,9 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
     audioSession.applyVideoMute = { [weak self] muted in
       self?.applyUserMute(muted)
     }
+    audioSession.suspendVideoForListen = { [weak self] in
+      self?.suspendForListen()
+    }
     runtimeObserver.configure(
       snapshot: { [weak self] in
         self?.makeRuntimeSnapshot() ?? .empty
@@ -192,6 +195,14 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
               message: "Playback host deallocated",
               details: nil
             )
+          )
+        )
+        return
+      }
+      if self.audioSession.isListening {
+        completion(
+          .failure(
+            self.fail(.operationCancelled, message: "Listen mode is active")
           )
         )
         return
@@ -410,7 +421,9 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
 
   func setRate(rate: Double) throws {
     DispatchQueue.main.async { [weak self] in
-      self?.activePlayer?.rate = Float(rate)
+      // A non-zero rate starts playback.
+      guard let self, !self.audioSession.isListening else { return }
+      self.activePlayer?.rate = Float(rate)
     }
   }
 
@@ -742,6 +755,15 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   func applyUserMute(_ muted: Bool) {
     self.muted = muted
     applyMuteToPlayers()
+  }
+
+  /// Cap 39: silences browse playback. The pool is kept, because returning to
+  /// the feed reuses the active player without loading again (ADR-058 D3).
+  private func suspendForListen() {
+    pendingPlay = false
+    _ = bumpPlaybackSeekEpoch()
+    activePlayer?.pause()
+    emitRuntimeObserveNow()
   }
 
   /// Cap 36: the current item's video counts as playing while playing or
@@ -1177,6 +1199,7 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   }
 
   private func warmNextIfPossible() {
+    guard !audioSession.isListening else { return }
     guard let plan else {
       clearWarming()
       return
@@ -1287,6 +1310,10 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
     )
     switch action {
     case .loopSeekZeroAndPlay:
+      if audioSession.isListening {
+        activeItemDidPlayToEnd = true
+        return
+      }
       if endSeekInFlight {
         return
       }
@@ -1301,6 +1328,10 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   }
 
   private func playActiveApplyingReenterPolicy() {
+    guard !audioSession.isListening else {
+      pendingPlay = false
+      return
+    }
     // Only play when the active player is already the *current* asset.
     // After a swipe, activePlayer may still be the previous video until
     // prepareActive finishes — playing that would clear pendingPlay and
@@ -1338,6 +1369,10 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
 
   /// Cap 18.5 scrub release — resume without re-enter seek-to-zero policy.
   private func playActiveFromCurrentPosition() {
+    guard !audioSession.isListening else {
+      pendingPlay = false
+      return
+    }
     guard let player = activePlayer,
       activeAssetId == currentAssetIdentifier
     else {
@@ -1387,6 +1422,8 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
         return
       }
       guard finished else { return }
+      // Cap 39: this seek may have started before Listen mode did.
+      guard !self.audioSession.isListening else { return }
       guard self.activePlayer === player,
         self.activeAssetId == token,
         self.currentAssetIdentifier == token
