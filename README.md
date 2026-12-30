@@ -200,6 +200,7 @@ Regenerate checked-in sources only after changing their corresponding inputs:
 ```bash
 flutter gen-l10n
 dart run pigeon --input pigeon/waketok_platform_apis.dart
+dart run pigeon --input pigeon/waketok_listen_api.dart
 dart run build_runner build --delete-conflicting-outputs
 ```
 
