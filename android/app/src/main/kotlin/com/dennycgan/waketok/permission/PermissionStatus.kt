@@ -24,7 +24,20 @@ object PermissionStatus {
     const val READ_MEDIA_VISUAL_USER_SELECTED =
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
 
+    const val WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
+    const val ACCESS_MEDIA_LOCATION = "android.permission.ACCESS_MEDIA_LOCATION"
+
     fun permissionsToRequest(sdkInt: Int): Array<String> {
+        return when {
+            sdkInt <= 29 ->
+                arrayOf(READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE, ACCESS_MEDIA_LOCATION)
+            sdkInt <= 32 -> arrayOf(READ_EXTERNAL_STORAGE, ACCESS_MEDIA_LOCATION)
+            else -> readPermissions(sdkInt)
+        }
+    }
+
+    /** Only these decide whether the user can browse. */
+    fun readPermissions(sdkInt: Int): Array<String> {
         return when {
             sdkInt <= 32 -> arrayOf(READ_EXTERNAL_STORAGE)
             sdkInt == 33 -> arrayOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO)
@@ -35,6 +48,47 @@ object PermissionStatus {
                     READ_MEDIA_VISUAL_USER_SELECTED,
                 )
         }
+    }
+
+    fun snapshot(
+        sdkInt: Int,
+        isGranted: (String) -> Boolean,
+        shouldShowRationale: (String) -> Boolean,
+        requestCompletedWithoutGrant: Boolean,
+    ): PermissionSnapshot {
+        val rationale = readPermissions(sdkInt).any(shouldShowRationale)
+        return PermissionSnapshot(
+            sdkInt = sdkInt,
+            readExternalGranted = isGranted(READ_EXTERNAL_STORAGE),
+            imagesGranted = isGranted(READ_MEDIA_IMAGES),
+            videoGranted = isGranted(READ_MEDIA_VIDEO),
+            visualUserSelectedGranted = isGranted(READ_MEDIA_VISUAL_USER_SELECTED),
+            shouldShowRationale = rationale,
+            requestCompletedWithoutGrant = requestCompletedWithoutGrant,
+        )
+    }
+
+    /** The permission a move needs besides full access, or null. */
+    fun writePermissionForMove(sdkInt: Int): String? =
+        if (sdkInt <= 29) WRITE_EXTERNAL_STORAGE else null
+
+    /**
+     * Permissions to top up before a move on Android 10. Write gates the move;
+     * location is requested with it so geotagged video does not hang on open.
+     */
+    fun movePermissionsToRequest(sdkInt: Int): Array<String> =
+        if (sdkInt <= 29) {
+            arrayOf(WRITE_EXTERNAL_STORAGE, ACCESS_MEDIA_LOCATION)
+        } else {
+            emptyArray()
+        }
+
+    fun missingMovePermissions(sdkInt: Int, isGranted: (String) -> Boolean): Array<String> =
+        movePermissionsToRequest(sdkInt).filterNot(isGranted).toTypedArray()
+
+    fun hasWriteForMove(sdkInt: Int, isGranted: (String) -> Boolean): Boolean {
+        val needed = writePermissionForMove(sdkInt) ?: return true
+        return isGranted(needed)
     }
 
     fun resolve(snapshot: PermissionSnapshot): LibraryAccess {

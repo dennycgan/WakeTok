@@ -26,12 +26,19 @@ class HostBindings private constructor(
     private val folderHost: AndroidFolderHost,
     private val mutationHost: AndroidMediaMutationHost,
     private val playbackHost: PlaybackHost,
+    private val moves: MoveCoordinator,
 ) {
     fun playbackLifecycle(started: Boolean) = playbackHost.lifecycle(started)
 
+    fun onResume() = moves.onResume(permission.consumeSettingsReturn())
+
     fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray): Boolean {
+        if (requestCode == PermissionController.REQUEST_CODE) moves.prepare()
         return permission.onRequestPermissionsResult(requestCode, grantResults)
     }
+
+    fun onActivityResult(requestCode: Int, resultCode: Int): Boolean =
+        moves.onActivityResult(requestCode, resultCode)
 
     fun unregister(messenger: BinaryMessenger) {
         playbackHost.close()
@@ -68,14 +75,16 @@ class HostBindings private constructor(
                 PixelSize(shortEdge.coerceAtLeast(1), longEdge.coerceAtLeast(1))
             }
             val folderHost = AndroidFolderHost(permission, library, covers, scope)
-            val mutationHost = AndroidMediaMutationHost(permission, library, scope)
+            val moves = MoveCoordinator.create(activity, permission, library, scope)
+            moves.prepare()
+            val mutationHost = AndroidMediaMutationHost(permission, library, scope, moves)
             PhotoLibraryApi.setUp(messenger, photoHost)
             AndroidFolderApi.setUp(messenger, folderHost)
             AndroidMediaMutationApi.setUp(messenger, mutationHost)
             AndroidPlatformApi.setUp(messenger, AndroidPlatformHost(permission))
             val playback = PlaybackHost(activity, messenger, textures, permission, library)
             PlaybackApi.setUp(messenger, playback)
-            return HostBindings(permission, scope, photoHost, folderHost, mutationHost, playback)
+            return HostBindings(permission, scope, photoHost, folderHost, mutationHost, playback, moves)
         }
     }
 }

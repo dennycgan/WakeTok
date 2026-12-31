@@ -32,21 +32,29 @@ internal class AndroidMediaMutationHost(
     scope: CoroutineScope,
     worker: CoroutineDispatcher = Dispatchers.IO,
     private val createSignal: () -> CancellationSignal? = { CancellationSignal() },
+    private val moves: MoveCoordinator? = null,
 ) : AndroidMediaMutationApi {
     constructor(
         permission: PermissionController,
         library: MediaLibrary,
         scope: CoroutineScope,
+        moves: MoveCoordinator,
     ) : this(
         backend = DefaultMediaMutationHostBackend(permission, library),
         scope = scope,
+        moves = moves,
     )
 
     private val filePaths =
         AssetRequests<AndroidFilePathDto>(scope, worker, replaceSameAsset = false)
 
+    private val moveTargets =
+        AssetRequests<AndroidMoveTargetsDto>(scope, worker, replaceSameAsset = false)
+
     fun cancelAll() {
         filePaths.cancelAll()
+        moveTargets.cancelAll()
+        moves?.close()
     }
 
     override fun filePath(
@@ -77,7 +85,8 @@ internal class AndroidMediaMutationHost(
         assetIdentifier: String,
         callback: (Result<AndroidMoveTargetsDto>) -> Unit,
     ) {
-        failUnavailable("listMoveTargets", callback)
+        if (moves == null) return failUnavailable("listMoveTargets", callback)
+        moveTargets.start(assetIdentifier, callback, {}) { moves.listTargets(assetIdentifier) }
     }
 
     override fun moveAsset(
@@ -85,7 +94,8 @@ internal class AndroidMediaMutationHost(
         folderIdentifier: String,
         callback: (Result<AndroidMoveResultDto>) -> Unit,
     ) {
-        failUnavailable("moveAsset", callback)
+        if (moves == null) return failUnavailable("moveAsset", callback)
+        moves.move(assetIdentifier, folderIdentifier, callback)
     }
 
     override fun cancelMove(callback: (Result<Unit>) -> Unit) {

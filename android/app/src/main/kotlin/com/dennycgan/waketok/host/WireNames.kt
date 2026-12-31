@@ -11,6 +11,7 @@ internal object WireNames {
     const val INSUFFICIENT_STORAGE = "insufficientStorage"
     const val OPERATION_CANCELLED = "operationCancelled"
     const val ALBUM_UNAVAILABLE = "albumUnavailable"
+    const val ALBUM_NOT_WRITABLE = "albumNotWritable"
     const val UNKNOWN = "unknown"
 
     const val ENTIRE_LIBRARY = "entireLibrary"

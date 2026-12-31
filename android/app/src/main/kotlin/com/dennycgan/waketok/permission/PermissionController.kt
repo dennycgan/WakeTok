@@ -1,6 +1,7 @@
 package com.dennycgan.waketok.permission
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -14,6 +15,8 @@ class PermissionController(private val activity: Activity) {
     private val pendingRequests = mutableListOf<(LibraryAccess) -> Unit>()
     private val pendingLimitedPickers = mutableListOf<() -> Unit>()
     private var requestInFlight = false
+    private var pendingWrite: ((Boolean) -> Unit)? = null
+    private var settingsOpened = false
 
     fun currentAccess(): LibraryAccess {
         val access = PermissionStatus.resolve(snapshot())
@@ -55,12 +58,19 @@ class PermissionController(private val activity: Activity) {
                 data = Uri.fromParts("package", activity.packageName, null)
             }
         activity.startActivity(intent)
+        settingsOpened = true
     }
 
     fun onRequestPermissionsResult(
         requestCode: Int,
         grantResults: IntArray,
     ): Boolean {
+        if (requestCode == WRITE_REQUEST_CODE) {
+            val waiting = pendingWrite
+            pendingWrite = null
+            waiting?.invoke(hasWriteForMove(activity))
+            return true
+        }
         if (requestCode != REQUEST_CODE) {
             return false
         }
@@ -84,6 +94,7 @@ class PermissionController(private val activity: Activity) {
 
     fun cancelPending() {
         requestInFlight = false
+        pendingWrite = null
         val access = currentAccess()
         val requests = pendingRequests.toList()
         pendingRequests.clear()
@@ -104,21 +115,42 @@ class PermissionController(private val activity: Activity) {
         )
     }
 
+    /**
+     * On Android 10, asks once for any missing write or media-location permission.
+     * The callback is true when write is granted; missing location does not fail it.
+     */
+    fun requestWriteForMove(callback: (Boolean) -> Unit) {
+        val missing =
+            PermissionStatus.missingMovePermissions(Build.VERSION.SDK_INT, ::isGranted)
+        if (missing.isEmpty()) {
+            callback(hasWriteForMove(activity))
+            return
+        }
+        if (pendingWrite != null) {
+            callback(false)
+            return
+        }
+        pendingWrite = callback
+        try {
+            activity.requestPermissions(missing, WRITE_REQUEST_CODE)
+        } catch (_: RuntimeException) {
+            pendingWrite = null
+            callback(false)
+        }
+    }
+
+    /** True once after the settings page was opened from here. */
+    fun consumeSettingsReturn(): Boolean {
+        val opened = settingsOpened
+        settingsOpened = false
+        return opened
+    }
+
     private fun snapshot(): PermissionSnapshot {
-        val sdkInt = Build.VERSION.SDK_INT
-        val requested = PermissionStatus.permissionsToRequest(sdkInt)
-        val rationale =
-            requested.any { permission ->
-                activity.shouldShowRequestPermissionRationale(permission)
-            }
-        return PermissionSnapshot(
-            sdkInt = sdkInt,
-            readExternalGranted = isGranted(PermissionStatus.READ_EXTERNAL_STORAGE),
-            imagesGranted = isGranted(PermissionStatus.READ_MEDIA_IMAGES),
-            videoGranted = isGranted(PermissionStatus.READ_MEDIA_VIDEO),
-            visualUserSelectedGranted =
-                isGranted(PermissionStatus.READ_MEDIA_VISUAL_USER_SELECTED),
-            shouldShowRationale = rationale,
+        return PermissionStatus.snapshot(
+            sdkInt = Build.VERSION.SDK_INT,
+            isGranted = ::isGranted,
+            shouldShowRationale = activity::shouldShowRequestPermissionRationale,
             requestCompletedWithoutGrant = preferences.getBoolean(FLAG_KEY, false),
         )
     }
@@ -139,6 +171,24 @@ class PermissionController(private val activity: Activity) {
 
     companion object {
         const val REQUEST_CODE = 4202
+        const val WRITE_REQUEST_CODE = 4203
+
+        /** Needs no activity, so background work can use it with the application context. */
+        fun hasFullAccess(context: Context): Boolean {
+            val snapshot =
+                PermissionStatus.snapshot(
+                    sdkInt = Build.VERSION.SDK_INT,
+                    isGranted = { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED },
+                    shouldShowRationale = { false },
+                    requestCompletedWithoutGrant = false,
+                )
+            return PermissionStatus.resolve(snapshot) == LibraryAccess.AUTHORIZED
+        }
+
+        fun hasWriteForMove(context: Context): Boolean =
+            PermissionStatus.hasWriteForMove(Build.VERSION.SDK_INT) {
+                context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+            }
         private const val PREFERENCES_NAME = "waketok_permission_request"
         private const val FLAG_KEY = "request_completed_without_grant"
     }

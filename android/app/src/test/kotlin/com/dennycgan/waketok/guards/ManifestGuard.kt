@@ -93,6 +93,19 @@ internal object ManifestGuard {
         return violations
     }
 
+    /** For the real main manifest and the merged release manifest only. */
+    fun checkLegacyStorage(relativePath: String, xml: String): List<String> {
+        val violations = mutableListOf<String>()
+        val document = parse(relativePath, xml, violations) ?: return violations
+        val value = firstChild(document.documentElement, "application")
+            ?.androidAttr("requestLegacyExternalStorage")
+        if (value != "true") {
+            violations +=
+                "$relativePath: manifest guard: android:requestLegacyExternalStorage must be true."
+        }
+        return violations
+    }
+
     fun checkExtractionRules(relativePath: String, xml: String): List<String> {
         val violations = mutableListOf<String>()
         val document = parse(relativePath, xml, violations) ?: return violations

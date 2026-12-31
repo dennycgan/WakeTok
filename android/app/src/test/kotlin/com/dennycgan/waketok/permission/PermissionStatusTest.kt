@@ -10,11 +10,15 @@ class PermissionStatusTest {
     @Test
     fun requestListFollowsApiLevel() {
         assertArrayEquals(
-            arrayOf(PermissionStatus.READ_EXTERNAL_STORAGE),
+            arrayOf(
+                PermissionStatus.READ_EXTERNAL_STORAGE,
+                PermissionStatus.WRITE_EXTERNAL_STORAGE,
+                PermissionStatus.ACCESS_MEDIA_LOCATION,
+            ),
             PermissionStatus.permissionsToRequest(29),
         )
         assertArrayEquals(
-            arrayOf(PermissionStatus.READ_EXTERNAL_STORAGE),
+            arrayOf(PermissionStatus.READ_EXTERNAL_STORAGE, PermissionStatus.ACCESS_MEDIA_LOCATION),
             PermissionStatus.permissionsToRequest(30),
         )
         assertArrayEquals(

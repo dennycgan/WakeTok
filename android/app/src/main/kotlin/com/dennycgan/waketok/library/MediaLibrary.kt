@@ -131,6 +131,47 @@ class MediaLibrary(
         return resolved
     }
 
+    /** Every visible item, newest first, with the relative path exactly as stored. */
+    internal fun folderItems(): List<FolderScanItem> {
+        val scan =
+            scanner.scanVolumes(volumeNames().sorted()) { volume ->
+                queryFolderScanVolume(volume, isVideo = false) + queryFolderScanVolume(volume, isVideo = true)
+            }
+        return scan.perVolume.values.flatten().sortedWith { left, right ->
+            compareLibraryOrder(left.timeMs, left.id, right.timeMs, right.id)
+        }
+    }
+
+    internal fun folderItem(id: MediaId): FolderScanItem? {
+        return scanner.lookupOnVolume(id.volumeName) {
+            for (isVideo in listOf(false, true)) {
+                val item =
+                    rawQuery(
+                        collectionUri(id.volumeName, isVideo),
+                        VIDEO_RESOLVE_PROJECTION,
+                        "${MediaStore.MediaColumns._ID}=? AND (${LibraryQuery.selection(sdkInt)})",
+                        arrayOf(id.id.toString()),
+                    ).use { cursor ->
+                        if (!cursor.moveToFirst()) return@use null
+                        FolderScanItem(
+                            id = id,
+                            isVideo = isVideo,
+                            timeMs = null,
+                            bucketId = longOrNull(cursor, cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_ID)),
+                            bucketDisplayName = null,
+                            relativePath = stringOrNull(
+                                cursor,
+                                cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH),
+                            ),
+                            displayName = null,
+                        )
+                    }
+                if (item != null) return@lookupOnVolume item
+            }
+            null
+        }
+    }
+
     internal fun mediaUri(id: MediaId, signal: CancellationSignal?): Uri? {
         return scanner.lookupOnVolume(id.volumeName) {
             val type = MediaStore.Files.FileColumns.MEDIA_TYPE
