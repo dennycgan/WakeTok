@@ -95,6 +95,27 @@ final browseListenSessionProvider =
       BrowseListenSessionNotifier.new,
     );
 
+/// Cap 40.4a: Action Column / left-swipe disable while Listen phase ≠ off.
+final browseListenChromeDisabledProvider = Provider<bool>((ref) {
+  if (!ref.watch(platformCapabilitiesProvider).supportsListenMode) {
+    return false;
+  }
+  return ref.watch(
+    browseListenSessionProvider.select((s) => s.phase != BrowseListenPhase.off),
+  );
+});
+
+@immutable
+class BrowseListenPendingHandoff {
+  const BrowseListenPendingHandoff({
+    required this.roundEpoch,
+    required this.assetId,
+  });
+
+  final int roundEpoch;
+  final String assetId;
+}
+
 class BrowseListenSessionNotifier extends Notifier<BrowseListenSessionState> {
   int _opGen = 0;
   BrowseListenResetControl? _inFlightResetControl;
@@ -103,13 +124,64 @@ class BrowseListenSessionNotifier extends Notifier<BrowseListenSessionState> {
   /// Arming-only: media tap before arm returns → pauseListen after arm.
   bool _pendingPauseAfterArm = false;
 
+  /// Cap 40.4a §3.5: restore-exit mark for Feed (cleared without notify).
+  int? _pendingHandoffRoundEpoch;
+  String? _pendingHandoffAssetId;
+
+  /// Cap 40.4a: bumps when arm fails so Feed can sync the current video page.
+  int _armFailureResumeEpoch = 0;
+
   ListenRepository get _listen => ref.read(listenRepositoryProvider);
 
   bool get _supportsListen =>
       ref.read(platformCapabilitiesProvider).supportsListenMode;
 
+  int? get pendingHandoffRoundEpoch => _pendingHandoffRoundEpoch;
+
+  String? get pendingHandoffAssetId => _pendingHandoffAssetId;
+
+  int get armFailureResumeEpoch => _armFailureResumeEpoch;
+
   @override
   BrowseListenSessionState build() => const BrowseListenSessionState();
+
+  /// Feed build (browseActive): consume once when epoch+id match; else clear.
+  /// Safe during build — does not notify listeners.
+  BrowseListenPendingHandoff? consumePendingHandoff({
+    required int roundEpoch,
+    required String currentAssetId,
+  }) {
+    final epoch = _pendingHandoffRoundEpoch;
+    final id = _pendingHandoffAssetId;
+    if (epoch == null || id == null) {
+      return null;
+    }
+    if (epoch != roundEpoch || id != currentAssetId) {
+      _pendingHandoffRoundEpoch = null;
+      _pendingHandoffAssetId = null;
+      return null;
+    }
+    _pendingHandoffRoundEpoch = null;
+    _pendingHandoffAssetId = null;
+    return BrowseListenPendingHandoff(roundEpoch: epoch, assetId: id);
+  }
+
+  void clearPendingHandoff() {
+    _pendingHandoffRoundEpoch = null;
+    _pendingHandoffAssetId = null;
+  }
+
+  void _notePendingHandoff({
+    required int roundEpoch,
+    required String? assetId,
+  }) {
+    if (assetId == null || assetId.isEmpty) {
+      clearPendingHandoff();
+      return;
+    }
+    _pendingHandoffRoundEpoch = roundEpoch;
+    _pendingHandoffAssetId = assetId;
+  }
 
   /// Cap 40 §8.1 / §8.2: always arm → reset → enterListen.
   Future<BrowseListenEnterResult> enter({
@@ -170,6 +242,7 @@ class BrowseListenSessionNotifier extends Notifier<BrowseListenSessionState> {
     // §8.1 step 1 — sync: pause + Listen lock + cover + op gen.
     final op = ++_opGen;
     _pendingPauseAfterArm = false;
+    clearPendingHandoff();
     final coordinator = ref.read(playbackCoordinatorProvider);
     coordinator.beginListenHold();
     state = state.copyWith(
@@ -200,8 +273,10 @@ class BrowseListenSessionNotifier extends Notifier<BrowseListenSessionState> {
       if (!_stillCurrent(op)) {
         return BrowseListenEnterResult.cancelled;
       }
-      // Arm failure: this op still owns the lock.
+      // Arm failure: this op still owns the lock. Feed bumps
+      // foregroundResumeSyncEpoch when it sees [armFailureResumeEpoch].
       coordinator.releaseListenHold();
+      _armFailureResumeEpoch += 1;
       state = state.copyWith(
         phase: BrowseListenPhase.off,
         clearOwnedSessionId: true,
@@ -437,6 +512,7 @@ class BrowseListenSessionNotifier extends Notifier<BrowseListenSessionState> {
     );
 
     if (mode == ListenExitMode.discard) {
+      clearPendingHandoff();
       ref.read(browseSessionProvider.notifier).clearListenBypass();
       coordinator.releaseListenHold();
       _setOff();
@@ -449,6 +525,18 @@ class BrowseListenSessionNotifier extends Notifier<BrowseListenSessionState> {
         landingAssetId: result.assetId,
       );
       ref.read(mainBrowseFeedIndexProvider.notifier).setIndex(landing);
+      final view = ref.read(browseSessionProvider).asData?.value;
+      if (view != null && view.orderedAssetIds.isNotEmpty) {
+        final safe = landing.clamp(0, view.orderedAssetIds.length - 1);
+        _notePendingHandoff(
+          roundEpoch: view.roundEpoch,
+          assetId: view.orderedAssetIds[safe],
+        );
+      } else {
+        clearPendingHandoff();
+      }
+    } else {
+      clearPendingHandoff();
     }
 
     state = state.copyWith(
@@ -535,13 +623,15 @@ class BrowseListenSessionNotifier extends Notifier<BrowseListenSessionState> {
   void discardListenForSessionRestart() {
     final listenIdle = state.ownedSessionId == null &&
         state.phase == BrowseListenPhase.off &&
-        _inFlightResetControl == null;
+        _inFlightResetControl == null &&
+        _pendingHandoffRoundEpoch == null;
     final held = ref.exists(playbackCoordinatorProvider) &&
         ref.read(playbackCoordinatorProvider).isListenHeld;
     if (listenIdle && !held) {
       return;
     }
     _opGen++;
+    clearPendingHandoff();
     final owned = state.ownedSessionId;
     if (owned != null) {
       unawaited(_listen.exit(owned, ListenExitMode.discard));

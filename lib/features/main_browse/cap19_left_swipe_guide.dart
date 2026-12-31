@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/browse_listen_session.dart';
 import 'package:waketok/app/cap19_left_swipe_providers.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/features/main_browse/browse_first_launch_coach_icons.dart';
@@ -91,6 +92,10 @@ class _Cap19LeftSwipeGuideHostState extends ConsumerState<Cap19LeftSwipeGuideHos
     if (orch.shouldBlockLeftSwipeGuide) {
       return;
     }
+    // Cap 40.4a: do not show (or consume the launch slot) while Listen is on.
+    if (ref.read(browseListenChromeDisabledProvider)) {
+      return;
+    }
 
     final shouldShow = effectiveLeftSwipeGuideVisible(
       leftSwipeAddEnabled: _leftSwipeAddEnabled,
@@ -119,6 +124,15 @@ class _Cap19LeftSwipeGuideHostState extends ConsumerState<Cap19LeftSwipeGuideHos
       Future.microtask(_loadPrefs);
     });
     ref.listen(cap30FirstLaunchGuideEpochProvider, (_, __) {
+      _maybeShowGuide();
+    });
+    ref.listen<bool>(browseListenChromeDisabledProvider, (previous, next) {
+      if (next) {
+        if (_visible) {
+          setState(() => _visible = false);
+        }
+        return;
+      }
       _maybeShowGuide();
     });
 

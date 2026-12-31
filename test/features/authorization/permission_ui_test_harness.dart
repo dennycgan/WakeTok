@@ -6,9 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/app/cap19_left_swipe_providers.dart';
 import 'package:waketok/app/cap30_first_launch_guide_providers.dart';
+import 'package:waketok/app/listen_repository_provider.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
+import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/app/saved_pool_providers.dart';
 import 'package:waketok/app/waketok_album_providers.dart';
+import 'package:waketok/domain/listen/listen_repository.dart';
+import 'package:waketok/domain/listen/unsupported_listen_repository.dart';
+import 'package:waketok/domain/platform/platform_capabilities.dart';
 import 'package:waketok/core/theme/app_text_baseline.dart';
 import 'package:waketok/core/theme/status_bar_style.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
@@ -143,6 +148,13 @@ Widget permissionUiHarness({
   /// system text scale or Bold Text to exercise the Cap 35.2 / 35.2b
   /// text-size code keep seeing those settings.
   bool appTextBaseline = false,
+
+  /// Cap 40: Listen repository. Default is unsupported so Feed widget tests
+  /// that never enter Listen do not hit the composition-root throw.
+  ListenRepository? listenRepository,
+
+  /// Cap 40: override platform capabilities (Android tests set android).
+  PlatformCapabilities? platformCapabilities,
 }) {
   final libraryCatalog = catalog ?? FakeLibraryCatalogRepository();
   final sources = assetSources ?? FakeAssetSourceRepository();
@@ -215,6 +227,11 @@ Widget permissionUiHarness({
         cap24MinuteLandmarkLoaderProvider.overrideWithValue(
           minuteLandmarkLoader,
         ),
+      listenRepositoryProvider.overrideWithValue(
+        listenRepository ?? const UnsupportedListenRepository(),
+      ),
+      if (platformCapabilities != null)
+        platformCapabilitiesProvider.overrideWithValue(platformCapabilities),
     ],
     child: MaterialApp(
       locale: locale,

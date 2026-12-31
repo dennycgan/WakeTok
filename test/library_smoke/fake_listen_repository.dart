@@ -16,13 +16,29 @@ class FakeListenRepository extends UnsupportedListenRepository {
 
   Completer<void>? armHold;
   Completer<void>? enterHold;
+  Completer<void>? exitHold;
+  Completer<void>? playAssetHold;
+  Completer<void>? orderHold;
   ListenEnterFailure? armFailure;
   ListenEnterFailure? enterFailure;
   bool enterThrowsInvalidPlan = false;
 
+  /// When non-null, [next] returns this value (default advances within plan).
+  bool? nextResult;
+
+  /// When non-null, [currentOrder] returns this list (null means return null).
+  List<String>? orderOverride;
+  bool orderReturnsNull = false;
+
+  /// Sequential [currentOrder] answers (consumed once). A null entry returns
+  /// null. After the list is exhausted, falls through to [orderOverride] /
+  /// [orderReturnsNull] / in-memory round.
+  List<List<String>?>? orderScript;
+
   ListenState _state = ListenState.inactive;
   int _nextSessionId = 0;
   bool _awaitingPlan = false;
+  List<String> _roundIds = const [];
 
   final _controller = StreamController<ListenState>.broadcast();
 
@@ -79,6 +95,7 @@ class FakeListenRepository extends UnsupportedListenRepository {
     } else {
       _nextSessionId += 1;
     }
+    _roundIds = List<String>.from(plan.orderedAssetIds);
     _state = ListenState(
       sessionId: fromArm ? _state.sessionId : _nextSessionId,
       revision: _state.revision + 1,
@@ -100,6 +117,7 @@ class FakeListenRepository extends UnsupportedListenRepository {
   Future<ListenExitResult> exit(int sessionId, ListenExitMode mode) async {
     calls.add('exit:${mode.name}');
     exits.add((sessionId, mode));
+    await exitHold?.future;
     if (!_state.isActive || sessionId != _state.sessionId) {
       return ListenExitResult(
         sessionId: sessionId,
@@ -175,21 +193,202 @@ class FakeListenRepository extends UnsupportedListenRepository {
     return true;
   }
 
-  /// Move the sounding item for exit-restore tests (after a successful enter).
-  void debugSetCurrentAsset(String assetId, {required bool wantsPlay}) {
+  @override
+  Future<bool> next(int sessionId) async {
+    calls.add('next');
+    if (!_state.isActive || sessionId != _state.sessionId || _awaitingPlan) {
+      return false;
+    }
+    final forced = nextResult;
+    if (forced != null) {
+      return forced;
+    }
+    if (_roundIds.isEmpty) {
+      return false;
+    }
+    final atEnd = _state.position >= _roundIds.length - 1;
+    if (atEnd) {
+      // Cross-round: bump round, keep ids unless test overrides order.
+      final nextRound = _state.round + 1;
+      _state = ListenState(
+        sessionId: _state.sessionId,
+        revision: _state.revision + 1,
+        phase: ListenPhase.playing,
+        round: nextRound,
+        position: 0,
+        playToken: _state.playToken + 1,
+        assetId: _roundIds.first,
+        positionSeconds: 0,
+        durationSeconds: 5,
+        repeatOne: _state.repeatOne,
+        wantsPlay: true,
+      );
+      _controller.add(_state);
+      return true;
+    }
+    final nextPos = _state.position + 1;
     _state = ListenState(
       sessionId: _state.sessionId,
       revision: _state.revision + 1,
       phase: ListenPhase.playing,
       round: _state.round,
-      position: 0,
+      position: nextPos,
+      playToken: _state.playToken + 1,
+      assetId: _roundIds[nextPos],
+      positionSeconds: 0,
+      durationSeconds: 5,
+      repeatOne: _state.repeatOne,
+      wantsPlay: true,
+    );
+    _controller.add(_state);
+    return true;
+  }
+
+  @override
+  Future<bool> seek(int sessionId, int playToken, double seconds) async {
+    calls.add('seek:$seconds');
+    if (!_state.isActive ||
+        sessionId != _state.sessionId ||
+        playToken != _state.playToken) {
+      return false;
+    }
+    _state = ListenState(
+      sessionId: _state.sessionId,
+      revision: _state.revision + 1,
+      phase: _state.phase,
+      round: _state.round,
+      position: _state.position,
       playToken: _state.playToken,
+      assetId: _state.assetId,
+      positionSeconds: seconds,
+      durationSeconds: _state.durationSeconds,
+      repeatOne: _state.repeatOne,
+      wantsPlay: _state.wantsPlay,
+      blockReason: _state.blockReason,
+    );
+    _controller.add(_state);
+    return true;
+  }
+
+  @override
+  Future<bool> previous(int sessionId) async {
+    calls.add('previous');
+    if (!_state.isActive || sessionId != _state.sessionId || _awaitingPlan) {
+      return false;
+    }
+    if (_roundIds.isEmpty || _state.position <= 0) {
+      return false;
+    }
+    final nextPos = _state.position - 1;
+    _state = ListenState(
+      sessionId: _state.sessionId,
+      revision: _state.revision + 1,
+      phase: ListenPhase.playing,
+      round: _state.round,
+      position: nextPos,
+      playToken: _state.playToken + 1,
+      assetId: _roundIds[nextPos],
+      positionSeconds: 0,
+      durationSeconds: 5,
+      repeatOne: _state.repeatOne,
+      wantsPlay: true,
+    );
+    _controller.add(_state);
+    return true;
+  }
+
+  @override
+  Future<bool> playAsset(int sessionId, String assetId) async {
+    calls.add('playAsset:$assetId');
+    await playAssetHold?.future;
+    if (!_state.isActive || sessionId != _state.sessionId || _awaitingPlan) {
+      return false;
+    }
+    final index = _roundIds.indexOf(assetId);
+    if (index < 0) {
+      return false;
+    }
+    if (_state.assetId == assetId) {
+      _state = ListenState(
+        sessionId: _state.sessionId,
+        revision: _state.revision + 1,
+        phase: ListenPhase.playing,
+        round: _state.round,
+        position: index,
+        playToken: _state.playToken,
+        assetId: assetId,
+        positionSeconds: _state.positionSeconds,
+        durationSeconds: _state.durationSeconds,
+        repeatOne: _state.repeatOne,
+        wantsPlay: true,
+      );
+      _controller.add(_state);
+      return true;
+    }
+    _state = ListenState(
+      sessionId: _state.sessionId,
+      revision: _state.revision + 1,
+      phase: ListenPhase.playing,
+      round: _state.round,
+      position: index,
+      playToken: _state.playToken + 1,
+      assetId: assetId,
+      positionSeconds: 0,
+      durationSeconds: 5,
+      repeatOne: _state.repeatOne,
+      wantsPlay: true,
+    );
+    _controller.add(_state);
+    return true;
+  }
+
+  @override
+  Future<List<String>?> currentOrder(int sessionId) async {
+    calls.add('currentOrder');
+    await orderHold?.future;
+    final script = orderScript;
+    if (script != null && script.isNotEmpty) {
+      final next = script.removeAt(0);
+      return next == null ? null : List<String>.from(next);
+    }
+    if (orderReturnsNull) {
+      return null;
+    }
+    if (orderOverride != null) {
+      return List<String>.from(orderOverride!);
+    }
+    if (!_state.isActive || sessionId != _state.sessionId) {
+      return null;
+    }
+    return List<String>.from(_roundIds);
+  }
+
+  /// Move the sounding item for exit-restore tests (after a successful enter).
+  void debugSetCurrentAsset(String assetId, {required bool wantsPlay}) {
+    final index = _roundIds.indexOf(assetId);
+    _state = ListenState(
+      sessionId: _state.sessionId,
+      revision: _state.revision + 1,
+      phase: ListenPhase.playing,
+      round: _state.round,
+      position: index >= 0 ? index : _state.position,
+      playToken: _state.playToken + 1,
       assetId: assetId,
       positionSeconds: 2,
       durationSeconds: 5,
       repeatOne: _state.repeatOne,
       wantsPlay: wantsPlay,
     );
+    _controller.add(_state);
+  }
+
+  /// Emit an arbitrary active state (cross-round / foreign session tests).
+  void debugEmitState(ListenState state, {List<String>? roundIds}) {
+    if (roundIds != null) {
+      _roundIds = List<String>.from(roundIds);
+    }
+    _awaitingPlan = state.phase == ListenPhase.awaitingPlan;
+    _state = state;
     _controller.add(_state);
   }
 

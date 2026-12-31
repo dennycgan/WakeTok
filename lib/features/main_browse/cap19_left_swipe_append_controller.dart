@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:waketok/app/browse/browse_listen_session.dart';
 import 'package:waketok/app/cap19_left_swipe_providers.dart';
 import 'package:waketok/app/waketok_album_providers.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
@@ -62,6 +63,10 @@ final cap19LeftSwipeArmingProvider = Provider<bool>((ref) {
   final coverVisible = ref.watch(
     mainBrowseCurrentAssetMediaCoverVisibleProvider,
   );
+  // Cap 40.4a: Listen phase ≠ off closes left-swipe (design §9).
+  if (ref.watch(browseListenChromeDisabledProvider)) {
+    return false;
+  }
   return leftSwipeArmingAllowed(
     leftSwipeAddEnabled: appendState.leftSwipeAddEnabled,
     isCurrentStillMagnified: magnified,

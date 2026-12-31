@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_list_reset.dart';
+import 'package:waketok/app/browse/browse_listen_session.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/features/main_browse/cap19_entry_layout.dart';
 import 'package:waketok/features/main_browse/cap24_more_half_sheet.dart';
@@ -43,11 +44,14 @@ class Cap24MoreEntryIcon extends ConsumerWidget {
     );
     // Cap 26.4c / ADR-054: cover-visible AND chrome (Opacity + Semantics).
     // Cap 38: no action on the old item while the list resets.
+    // Cap 40.4a: disable while Listen phase ≠ off.
     final listResetting = ref.watch(
       browseListResetProvider.select((s) => s.active),
     );
-    final entryEnabled = chromeReady && coverVisible && !listResetting;
-    final entryOpaque = actionable && coverVisible && !listResetting;
+    final listenChromeDisabled = ref.watch(browseListenChromeDisabledProvider);
+    final blocked = listResetting || listenChromeDisabled;
+    final entryEnabled = chromeReady && coverVisible && !blocked;
+    final entryOpaque = actionable && coverVisible && !blocked;
 
     return Semantics(
       button: true,

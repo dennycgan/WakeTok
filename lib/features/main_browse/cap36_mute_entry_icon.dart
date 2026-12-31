@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_list_reset.dart';
+import 'package:waketok/app/browse/browse_listen_session.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/features/main_browse/cap19_entry_layout.dart';
 import 'package:waketok/features/main_browse/shared_mute_provider.dart';
@@ -48,20 +49,23 @@ class Cap36MuteEntryIcon extends ConsumerWidget {
     final tokens = Theme.of(context).extension<WakeTokTokens>()!;
     final muted = ref.watch(sharedMuteProvider);
     final l10n = AppLocalizations.of(context)!;
+    // Cap 38 list reset + Cap 40.4a Listen phase ≠ off.
     final listResetting = ref.watch(
       browseListResetProvider.select((s) => s.active),
     );
+    final listenChromeDisabled = ref.watch(browseListenChromeDisabledProvider);
+    final blocked = listResetting || listenChromeDisabled;
 
     final button = Semantics(
       button: true,
-      enabled: !listResetting,
+      enabled: !blocked,
       toggled: muted,
       label: l10n.cap36MuteEntryIconSemantics,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           key: const Key('cap36MuteEntryIcon'),
-          onTap: listResetting
+          onTap: blocked
               ? null
               : () => ref.read(sharedMuteProvider.notifier).toggle(),
           customBorder: const CircleBorder(),
@@ -82,7 +86,7 @@ class Cap36MuteEntryIcon extends ConsumerWidget {
         ),
       ),
     );
-    return listResetting
+    return blocked
         ? Opacity(
             opacity: kActionColumnEntryIconDisabledOpacity,
             child: button,

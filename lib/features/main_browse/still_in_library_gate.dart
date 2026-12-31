@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_list_reset.dart';
+import 'package:waketok/app/browse/browse_listen_session.dart';
 import 'package:waketok/features/main_browse/main_browse_providers.dart';
 import 'package:waketok/features/main_browse/still_in_library_dialogs.dart';
 
@@ -25,6 +26,9 @@ Future<bool> ensureCurrentAssetStillInLibraryForMutation({
   final container = ProviderScope.containerOf(context, listen: false);
   final ok = await gate.probeCurrentAssetStillInLibrary();
   if (container.read(browseListResetProvider).active) {
+    return false;
+  }
+  if (container.read(browseListenChromeDisabledProvider)) {
     return false;
   }
   if (ok) {

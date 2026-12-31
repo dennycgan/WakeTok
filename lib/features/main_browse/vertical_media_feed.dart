@@ -9,6 +9,10 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_list_reset.dart';
+import 'package:waketok/app/browse/browse_listen_session.dart';
+import 'package:waketok/app/browse/browse_session_providers.dart'
+    show browseOrderPreferenceProvider;
+import 'package:waketok/app/listen_repository_provider.dart';
 import 'package:waketok/app/video_surface_providers.dart';
 import 'package:waketok/app/new_round_toast_providers.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
@@ -17,6 +21,8 @@ import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/domain/library/asset_availability.dart';
 import 'package:waketok/domain/library/still_in_library.dart';
+import 'package:waketok/domain/listen/listen_models.dart';
+import 'package:waketok/domain/listen/listen_repository.dart';
 import 'package:waketok/domain/live_photo/live_photo_repository.dart';
 import 'package:waketok/domain/playback/media_display_repository.dart';
 import 'package:waketok/domain/playback/playback_intent.dart';
@@ -35,6 +41,7 @@ import 'package:waketok/features/main_browse/browse_magnification.dart';
 import 'package:waketok/features/main_browse/browse_meta_overlay_shown.dart';
 import 'package:waketok/features/main_browse/media_chrome_layout.dart';
 import 'package:waketok/features/main_browse/feed_activation_coordinator.dart';
+import 'package:waketok/features/main_browse/listen_feed_playback.dart';
 import 'package:waketok/features/main_browse/magnification_reset_button.dart';
 import 'package:waketok/features/main_browse/magnification_surface.dart';
 import 'package:waketok/features/main_browse/feed_media_request_gate.dart';
@@ -191,6 +198,34 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
   /// [PlaybackCoordinator.onForegroundResumeSync] via [didUpdateWidget].
   int _foregroundResumeSyncEpoch = 0;
 
+  /// Cap 40.4a: read once; Android never touches Listen providers.
+  late final bool _supportsListen;
+
+  /// Cap 40.4a §6: following the owned Listen session.
+  StreamSubscription<ListenState>? _listenSub;
+  int? _listenSessionId;
+  /// Invalidates in-flight Listen work when following stops.
+  int _listenGen = 0;
+  final ListenFeedPlayback _listenPlayback = ListenFeedPlayback();
+  int? _listenLastPlayToken;
+  String? _listenLastAssetId;
+  /// Swift round whose order the screen list shows.
+  int? _listenLastRound;
+  /// Round and target whose order could not be fetched.
+  (int, int)? _listenFailedRound;
+  bool _listenProgrammaticPageChange = false;
+  int _listenProgrammaticGen = 0;
+  bool _listenUserDragging = false;
+  int? _listenDragStartPage;
+  bool _listenPlayAssetInFlight = false;
+  Future<void>? _listenPlayAssetFuture;
+  int _listenPlayAssetGen = 0;
+  ListenState? _listenDeferredState;
+  bool _listenOrderFetchInFlight = false;
+  bool _listenAdvanceInFlight = false;
+  bool _listenFollowAfterFrame = false;
+  int _seenArmFailureResumeEpoch = 0;
+
   /// Scrubber peek hide — edge-triggered from scroll notifications only.
   /// Do not drive this from [PageController.addListener]: unconditional
   /// setState there rebuilds the whole feed every frame and breaks widget
@@ -294,6 +329,10 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
         notification is ScrollEndNotification) {
       _maybeSyncScrubberVerticalFeedSettled(feedIndex);
     }
+    // Cap 40 §9: Listen page changes never arm the guard or mute audio.
+    if (_listenEngaged) {
+      return false;
+    }
     if (notification is ScrollEndNotification ||
         (notification is ScrollUpdateNotification &&
             (page - feedIndex).abs() < kVerticalFeedSettledPageEpsilon)) {
@@ -345,6 +384,10 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
   @visibleForTesting
   int get debugForegroundResumeSyncEpoch => _foregroundResumeSyncEpoch;
 
+  @visibleForTesting
+  PlaybackActivationSource get debugActivationSourceForTest =>
+      _currentActivationSource;
+
   /// Test seam: epoch-only rebuild path for foreground resume sync (W-18.4-E1).
   @visibleForTesting
   void debugBumpForegroundResumeSyncEpoch() {
@@ -388,6 +431,16 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _supportsListen = ref.read(platformCapabilitiesProvider).supportsListenMode;
+    if (_supportsListen) {
+      _seenArmFailureResumeEpoch =
+          ref.read(browseListenSessionProvider.notifier).armFailureResumeEpoch;
+      ref.listenManual<BrowseListenSessionState>(
+        browseListenSessionProvider,
+        _onListenSessionChanged,
+        fireImmediately: true,
+      );
+    }
     // Controller is created on first session build with the correct epoch /
     // landing page (see [_ensurePageControllerForEpoch]).
     WidgetsBinding.instance.addPostFrameCallback((_) => _attachRestore());
@@ -402,6 +455,11 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     }
     final previous = _pageController;
     _pageControllerEpoch = roundEpoch;
+    // The old scroll position goes away without a ScrollEnd.
+    _listenUserDragging = false;
+    _listenDragStartPage = null;
+    _listenProgrammaticGen++;
+    _listenProgrammaticPageChange = false;
     _pageController = PageController(initialPage: initialPage);
     // Prefer-Host skips a Session L2-ready cache that may be stale. That
     // cache only exists after a prior controller on this State, so arm only
@@ -476,7 +534,7 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     _restoreSub?.cancel();
     _restoreSub = playback.restoreRequests.listen((req) {
       final queueLen = _ids.length;
-      if (queueLen <= 0 || _listResetHeld) {
+      if (queueLen <= 0 || _listResetHeld || _listenEngaged) {
         return;
       }
       final notifier = ref.read(mainBrowseFeedIndexProvider.notifier);
@@ -494,6 +552,9 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     _roundAdvanceGen++;
     WidgetsBinding.instance.removeObserver(this);
     _restoreSub?.cancel();
+    _listenGen++;
+    _listenSub?.cancel();
+    _listenPlayback.dispose();
     _pageController?.dispose();
     super.dispose();
   }
@@ -536,6 +597,9 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
       });
     } else {
       return;
+    }
+    if (_listenSessionId != null) {
+      unawaited(_resyncListenAfterResume());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -711,6 +775,13 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
   /// at index 0, then toast. Shared by placeholder ScrollEnd settle and
   /// true trailing overscroll.
   void _advanceEndlessRound({required AppLocalizations l10n}) {
+    // Cap 40 §6: Swift owns the next round while listening.
+    if (_listenEngaged) {
+      if (!_listResetHeld) {
+        unawaited(_advanceListenRound());
+      }
+      return;
+    }
     if (_advancingRound || _listResetHeld) {
       return;
     }
@@ -820,6 +891,12 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
 
   /// Cap 38: only a failed reset retries through the reset path.
   void _retrySessionLoad(Object error) {
+    if (error is BrowseListResetFailure &&
+        error.enterListenIntent &&
+        _supportsListen) {
+      unawaited(_retryListenEnter(error));
+      return;
+    }
     if (error is BrowseListResetFailure) {
       unawaited(startBrowseListReset(context, showWaitImmediately: true));
       return;
@@ -846,19 +923,596 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
   /// autoplay the landing item"; the empty long-press handler keeps a held
   /// finger from counting as a tap.
   Widget _listResetTouchMask(AppLocalizations l10n) {
-    final notePauseTap = ref.read(browseListResetProvider.notifier).notePauseTap;
+    return _mediaTouchMask(
+      l10n,
+      maskKey: const Key('mainBrowseListResetMask'),
+      notePauseTap: ref.read(browseListResetProvider.notifier).notePauseTap,
+    );
+  }
+
+  Widget _mediaTouchMask(
+    AppLocalizations l10n, {
+    required Key maskKey,
+    required VoidCallback notePauseTap,
+  }) {
     return Semantics(
       container: true,
       label: l10n.mainBrowseListResetInProgress,
       onTap: notePauseTap,
       child: GestureDetector(
-        key: const Key('mainBrowseListResetMask'),
+        key: maskKey,
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onTap: notePauseTap,
         onLongPress: () {},
       ),
     );
+  }
+
+  /// Cap 40: Listen mode is entering, on or exiting.
+  bool get _listenEngaged {
+    if (!_supportsListen) {
+      return false;
+    }
+    final listen = ref.read(browseListenSessionProvider);
+    return listen.phase != BrowseListenPhase.off ||
+        listen.ownedSessionId != null;
+  }
+
+  /// Pages skip Browse load while the screen list belongs to a Listen
+  /// session. Before the first commit the old list is still shown, and while
+  /// exiting or re-arming the Listen list is, so the bypass decides.
+  bool _listenPagesActive(BrowseListenSessionState listen) {
+    if (listen.phase == BrowseListenPhase.on) {
+      return true;
+    }
+    return listen.ownedSessionId != null &&
+        ref.read(browseSessionProvider.notifier).listenBypass != null;
+  }
+
+  ListenRepository get _listenRepo => ref.read(listenRepositoryProvider);
+
+  /// Runs in [build] ahead of the session branches.
+  void _syncListenBeforeBuild(BrowseListenSessionState listen) {
+    final armFailures =
+        ref.read(browseListenSessionProvider.notifier).armFailureResumeEpoch;
+    if (armFailures > _seenArmFailureResumeEpoch) {
+      // Only a failed arm bumps it: the current page resumes by its intent.
+      _seenArmFailureResumeEpoch = armFailures;
+      _foregroundResumeSyncEpoch++;
+    }
+    // Cap 40 §3.5: release after the restored list's first frame, once the
+    // old pages are disposed. Independent of browseActive.
+    if (listen.phase == BrowseListenPhase.off &&
+        ref.read(playbackCoordinatorProvider).isListenHeld) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final coordinator = ref.read(playbackCoordinatorProvider);
+        if (coordinator.isListenHeld &&
+            ref.read(browseListenSessionProvider).phase ==
+                BrowseListenPhase.off) {
+          coordinator.releaseListenHold();
+        }
+      });
+    }
+  }
+
+  void _onListenSessionChanged(
+    BrowseListenSessionState? previous,
+    BrowseListenSessionState next,
+  ) {
+    if (previous?.phase == BrowseListenPhase.off &&
+        next.phase != BrowseListenPhase.off) {
+      unawaited(
+        ref.read(pvTransitionGuardProvider.notifier).disarm(reason: 'listen'),
+      );
+    }
+    final id = next.phase == BrowseListenPhase.on ? next.ownedSessionId : null;
+    if (id == _listenSessionId) {
+      return;
+    }
+    _stopFollowingListen();
+    if (id == null) {
+      return;
+    }
+    _listenSessionId = id;
+    _listenSub = _listenRepo.states.listen(_onListenState);
+    // The state that started the session was pushed before this.
+    unawaited(_refreshListenState(_listenGen));
+  }
+
+  void _stopFollowingListen() {
+    _listenGen++;
+    _listenSub?.cancel();
+    _listenSub = null;
+    _listenSessionId = null;
+    _listenLastPlayToken = null;
+    _listenLastAssetId = null;
+    _listenLastRound = null;
+    _listenFailedRound = null;
+    _listenProgrammaticGen++;
+    _listenProgrammaticPageChange = false;
+    _listenUserDragging = false;
+    _listenDragStartPage = null;
+    _listenPlayAssetInFlight = false;
+    _listenPlayAssetFuture = null;
+    _listenDeferredState = null;
+    _listenOrderFetchInFlight = false;
+    _listenAdvanceInFlight = false;
+    _listenFollowAfterFrame = false;
+    if (_listenPlayback.value != null) {
+      _listenPlayback.update(null);
+    }
+  }
+
+  bool _listenCurrent(int gen) =>
+      mounted && gen == _listenGen && _listenSessionId != null;
+
+  /// Stores [state] when it belongs to the followed session. The same
+  /// revision may carry a newer playhead.
+  bool _acceptListenState(ListenState state) {
+    if (!mounted ||
+        state.sessionId != _listenSessionId ||
+        !listenStateHasTarget(state)) {
+      return false;
+    }
+    final known = _listenPlayback.value;
+    if (known != null && state.revision < known.revision) {
+      return false;
+    }
+    // The screen list is the first round Swift was given.
+    _listenLastRound ??= state.round;
+    _listenPlayback.update(state);
+    return true;
+  }
+
+  void _onListenState(ListenState state) {
+    if (_acceptListenState(state)) {
+      _followListen();
+    }
+  }
+
+  Future<ListenState?> _refreshListenState(int gen, {bool follow = true}) async {
+    try {
+      final state = await _listenRepo.currentState();
+      if (!_listenCurrent(gen)) {
+        return null;
+      }
+      if (_acceptListenState(state) && follow) {
+        _followListen();
+      }
+    } catch (_) {
+      // The next push catches up.
+    }
+    return _listenCurrent(gen) ? _listenPlayback.value : null;
+  }
+
+  bool get _listenInBackground =>
+      _lastLifecycle == AppLifecycleState.paused ||
+      _lastLifecycle == AppLifecycleState.hidden;
+
+  Future<void> _resyncListenAfterResume() async {
+    final gen = _listenGen;
+    _listenFailedRound = null;
+    final state = await _refreshListenState(gen, follow: false);
+    if (state != null) {
+      _followListen(jump: true);
+    }
+  }
+
+  bool _listenTargetChanged(ListenState state) =>
+      state.playToken != _listenLastPlayToken ||
+      state.assetId != _listenLastAssetId;
+
+  void _markListenFollowed(ListenState state) {
+    _listenLastPlayToken = state.playToken;
+    _listenLastAssetId = state.assetId;
+  }
+
+  /// Cap 40 §6: move only when Swift's target or round changed, so a stale
+  /// push cannot pull back a page the user just swiped to.
+  void _followListen({bool jump = false}) {
+    final state = _listenPlayback.value;
+    if (state == null || _listenSessionId == null) {
+      return;
+    }
+    final crossRound = state.round != _listenLastRound;
+    if (!crossRound && !_listenTargetChanged(state)) {
+      _listenDeferredState = null;
+      return;
+    }
+    if (crossRound && _listenFailedRound == (state.round, state.playToken)) {
+      return;
+    }
+    if (_listenUserDragging ||
+        _listenPlayAssetInFlight ||
+        _listenOrderFetchInFlight ||
+        _listenAdvanceInFlight ||
+        _listenInBackground) {
+      _listenDeferredState = state;
+      return;
+    }
+    final view = ref.read(browseSessionProvider).asData?.value;
+    if (view == null) {
+      return;
+    }
+    _listenDeferredState = null;
+    if (crossRound) {
+      unawaited(_adoptListenRound(_listenGen));
+      return;
+    }
+    final controller = _pageController;
+    if (controller == null ||
+        !controller.hasClients ||
+        _pageControllerEpoch != view.roundEpoch) {
+      _listenDeferredState = state;
+      _followListenAfterFrame();
+      return;
+    }
+    _markListenFollowed(state);
+    final target = view.orderedAssetIds.indexOf(state.assetId!);
+    if (target < 0) {
+      return;
+    }
+    final from = controller.page?.round() ?? target;
+    _moveListenPage(target, animate: !jump && (target - from).abs() == 1);
+  }
+
+  void _followListenAfterFrame() {
+    if (_listenFollowAfterFrame) {
+      return;
+    }
+    _listenFollowAfterFrame = true;
+    final gen = _listenGen;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_listenCurrent(gen)) {
+        return;
+      }
+      _listenFollowAfterFrame = false;
+      if (_listenDeferredState != null &&
+          (_pageController?.hasClients ?? false)) {
+        _followListen(jump: true);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _moveListenPage(int target, {bool animate = false}) {
+    final controller = _pageController;
+    if (controller == null || !controller.hasClients) {
+      return;
+    }
+    final page = controller.page;
+    if (page != null && (page - target).abs() < 0.001) {
+      ref.read(mainBrowseFeedIndexProvider.notifier).setIndex(target);
+      return;
+    }
+    final gen = ++_listenProgrammaticGen;
+    _listenProgrammaticPageChange = true;
+    _listenUserDragging = false;
+    _listenDragStartPage = null;
+    if (animate) {
+      // Not inside a ScrollEnd notification: the ending activity would
+      // replace the new animation.
+      scheduleMicrotask(() {
+        if (!mounted || gen != _listenProgrammaticGen) {
+          return;
+        }
+        if (!controller.hasClients) {
+          _listenProgrammaticPageChange = false;
+          return;
+        }
+        unawaited(
+          controller
+              .animateToPage(
+                target,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+              )
+              .whenComplete(() {
+                if (mounted && gen == _listenProgrammaticGen) {
+                  _listenProgrammaticPageChange = false;
+                }
+              }),
+        );
+      });
+      return;
+    }
+    controller.jumpToPage(target);
+    _listenProgrammaticPageChange = false;
+    ref.read(mainBrowseFeedIndexProvider.notifier).setIndex(target);
+    _publishVerticalFeedSettled(true);
+  }
+
+  void _noteListenScroll(
+    ScrollNotification notification, {
+    required int roundEpoch,
+  }) {
+    if (notification.depth != 0 || roundEpoch != _pageControllerEpoch) {
+      return;
+    }
+    final dragStarted =
+        notification is ScrollStartNotification &&
+        notification.dragDetails != null;
+    if (_listenProgrammaticPageChange) {
+      if (!dragStarted) {
+        return;
+      }
+      // The finger took over from a running animation.
+      _listenProgrammaticGen++;
+      _listenProgrammaticPageChange = false;
+    }
+    if (notification is ScrollStartNotification ||
+        (notification is ScrollUpdateNotification && !_listenUserDragging)) {
+      final page = _pageController?.page;
+      _listenUserDragging = true;
+      _listenDragStartPage = notification is ScrollStartNotification
+          ? page?.round()
+          : ref.read(mainBrowseFeedIndexProvider);
+    }
+  }
+
+  void _onListenScrollEnd(ScrollNotification notification) {
+    if (notification.depth != 0 ||
+        _listenProgrammaticPageChange ||
+        !_listenUserDragging) {
+      return;
+    }
+    final start = _listenDragStartPage;
+    _listenUserDragging = false;
+    _listenDragStartPage = null;
+    final controller = _pageController;
+    final page = controller != null && controller.hasClients
+        ? controller.page?.round()
+        : null;
+    final state = _listenPlayback.value;
+    if (page == null || page < 0 || page >= _ids.length || state == null) {
+      // On the placeholder [_advanceListenRound] decides.
+      if (!_listenAdvanceInFlight && !_listenOrderFetchInFlight) {
+        _followListen();
+      }
+      return;
+    }
+    final landed = _ids[page];
+    if (page != start) {
+      if (state.round != _listenLastRound) {
+        _listenFailedRound = null;
+        _followListen();
+        return;
+      }
+      if (landed != state.assetId || _listenPlayAssetInFlight) {
+        _listenDeferredState = null;
+        _listenPlayAssetFuture = _playListenAsset(landed);
+        return;
+      }
+      // Landed on the sounding item: nothing to send.
+      _markListenFollowed(state);
+      _listenDeferredState = null;
+      return;
+    }
+    // Same page, including the bounce before the first one.
+    if (_listenDeferredState != null) {
+      _followListen();
+    }
+  }
+
+  Future<void> _playListenAsset(String assetId) async {
+    final gen = _listenGen;
+    final id = _listenSessionId!;
+    final command = ++_listenPlayAssetGen;
+    _listenPlayAssetInFlight = true;
+    var played = false;
+    try {
+      played = await _listenRepo.playAsset(id, assetId);
+    } catch (_) {}
+    if (!_listenCurrent(gen)) {
+      return;
+    }
+    final state = await _refreshListenState(gen, follow: false);
+    // A later swipe owns the outcome.
+    if (!_listenCurrent(gen) || command != _listenPlayAssetGen) {
+      return;
+    }
+    _listenPlayAssetInFlight = false;
+    _listenPlayAssetFuture = null;
+    if (!played || (state != null && state.assetId != assetId)) {
+      // Refused or overtaken: show what is sounding.
+      _listenLastPlayToken = null;
+    }
+    _followListen();
+  }
+
+  /// Placeholder settle while listening: ask Swift for the next round.
+  Future<void> _advanceListenRound() async {
+    final id = _listenSessionId;
+    if (id == null ||
+        _listenAdvanceInFlight ||
+        _listenOrderFetchInFlight ||
+        _ids.length <= 1) {
+      return;
+    }
+    final gen = _listenGen;
+    _listenAdvanceInFlight = true;
+    _endlessPlaceholderArmed = false;
+    _listenUserDragging = false;
+    _listenDragStartPage = null;
+    _listenFailedRound = null;
+    try {
+      await _listenPlayAssetFuture;
+      if (!_listenCurrent(gen)) {
+        return;
+      }
+      var state = await _refreshListenState(gen, follow: false);
+      if (!_listenCurrent(gen)) {
+        return;
+      }
+      if (state == null) {
+        _leaveListenPlaceholder();
+        return;
+      }
+      if (state.round == _listenLastRound) {
+        if (state.assetId != _ids.last) {
+          // A quick swipe overtook the sound; step from the last item.
+          try {
+            await _listenRepo.playAsset(id, _ids.last);
+          } catch (_) {}
+          if (!_listenCurrent(gen)) {
+            return;
+          }
+        }
+        var moved = false;
+        try {
+          moved = await _listenRepo.next(id);
+        } catch (_) {}
+        if (!_listenCurrent(gen)) {
+          return;
+        }
+        if (!moved) {
+          _leaveListenPlaceholder();
+          return;
+        }
+        state = await _refreshListenState(gen, follow: false);
+        if (!_listenCurrent(gen) || state == null) {
+          return;
+        }
+        if (state.round == _listenLastRound) {
+          _leaveListenPlaceholder();
+          _listenLastPlayToken = null;
+          return;
+        }
+      }
+      await _adoptListenRound(gen);
+    } finally {
+      if (_listenCurrent(gen)) {
+        _listenAdvanceInFlight = false;
+        _followListen();
+      }
+    }
+  }
+
+  void _leaveListenPlaceholder() {
+    if (_ids.isEmpty) {
+      return;
+    }
+    _endlessPlaceholderArmed = false;
+    final state = _listenPlayback.value;
+    if (state != null &&
+        state.round == _listenLastRound &&
+        state.assetId == _ids.last) {
+      _markListenFollowed(state);
+    }
+    _moveListenPage(_ids.length - 1);
+  }
+
+  Future<List<String>?> _fetchListenOrder(int id) async {
+    try {
+      final order = await _listenRepo.currentOrder(id);
+      return order == null || order.isEmpty ? null : order;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The page stays put until Swift's order for the new round is here.
+  Future<void> _adoptListenRound(int gen) async {
+    final id = _listenSessionId!;
+    _listenOrderFetchInFlight = true;
+    final l10n = AppLocalizations.of(context)!;
+    List<String>? order;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) {
+        await _refreshListenState(gen, follow: false);
+        if (!_listenCurrent(gen)) {
+          return;
+        }
+      }
+      final asked = _listenPlayback.value!.round;
+      final fetched = await _fetchListenOrder(id);
+      if (!_listenCurrent(gen)) {
+        return;
+      }
+      if (fetched != null && _listenPlayback.value!.round == asked) {
+        order = fetched;
+        break;
+      }
+    }
+    _listenOrderFetchInFlight = false;
+    final state = _listenPlayback.value!;
+    if (order == null) {
+      _listenFailedRound = (state.round, state.playToken);
+      _listenDeferredState = null;
+      _leaveListenPlaceholder();
+      return;
+    }
+    final found = order.indexOf(state.assetId!);
+    final landing = found >= 0
+        ? found
+        : state.position.clamp(0, order.length - 1);
+    _listenLastRound = state.round;
+    _listenFailedRound = null;
+    _listenDeferredState = null;
+    _markListenFollowed(state);
+    _endlessPlaceholderArmed = false;
+    final remountGen = ++_roundAdvanceGen;
+    _clearCap19LeftSwipeBeforeFeedRemount();
+    // The new round epoch rebuilds the controller at [landing].
+    ref.read(browseListenSessionProvider.notifier).adoptSwiftRoundOrder(
+      orderedAssetIds: order,
+      landingIndex: landing,
+    );
+    _publishVerticalFeedSettled(true);
+    unawaited(
+      _showNewRoundToastAfterAdvance(l10n: l10n, remountGen: remountGen),
+    );
+  }
+
+  /// Cap 40 §8.4: Retry of a failed Listen enter starts again from arm.
+  Future<void> _retryListenEnter(BrowseListResetFailure failure) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final l10n = AppLocalizations.of(context)!;
+    final view = View.of(context);
+    final textDirection = Directionality.of(context);
+    void announce(String message) {
+      if (container.read(mainBrowseDestinationProvider) !=
+              MainBrowseDestination.browse ||
+          container.read(browseCoveringRouteOpenProvider)) {
+        return;
+      }
+      unawaited(
+        SemanticsService.sendAnnouncement(view, message, textDirection),
+      );
+    }
+
+    final enter = container
+        .read(browseListenSessionProvider.notifier)
+        .retryEnter(
+          repeatOne:
+              failure.repeatOne ??
+              container.read(browseListenSessionProvider).repeatOne,
+          order: effectiveBrowseOrderPolicy(
+            container.read(browseOrderPreferenceProvider),
+          ),
+          // Temporary until Cap 40.5 adds the Listen copy.
+          fallbackTitle: l10n.listenDebugVideo,
+        );
+    announce(l10n.mainBrowseListResetInProgress);
+    switch (await enter) {
+      case BrowseListenEnterResult.entered:
+      case BrowseListenEnterResult.noVideos:
+        announce(l10n.mainBrowseListResetDone);
+      case BrowseListenEnterResult.readFailed:
+        announce(l10n.mainBrowseFeedResolveFailed);
+      // Listen-specific VoiceOver copy arrives with Cap 40.5.
+      case BrowseListenEnterResult.armFailed:
+      case BrowseListenEnterResult.enterFailed:
+      case BrowseListenEnterResult.emptyPool:
+      case BrowseListenEnterResult.cancelled:
+      case BrowseListenEnterResult.unsupported:
+      case BrowseListenEnterResult.superseded:
+        break;
+    }
   }
 
   void _noteLayer1Seed(String assetId, FeedPageMedia media) {
@@ -1063,6 +1717,14 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
         ref.read(playbackCoordinatorProvider).onSettingsLeave(
               currentAssetId: currentId,
             );
+        if (_supportsListen) {
+          // Cap 40 §8.3: Settings keeps the play intent from before the exit.
+          unawaited(
+            ref
+                .read(browseListenSessionProvider.notifier)
+                .leaveBrowse(pauseIntent: false),
+          );
+        }
         unawaited(
           Cap28LiveProbe.log('DEST_LEAVE_BROWSE', {
             'feedIndex': idx,
@@ -1125,6 +1787,13 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
     ref.listen<bool>(browseCoveringRouteOpenProvider, (previous, next) {
       if (next) {
         unawaited(ref.read(playbackCoordinatorProvider).onBrowseCoverOpened());
+        if (_supportsListen) {
+          unawaited(
+            ref
+                .read(browseListenSessionProvider.notifier)
+                .leaveBrowse(pauseIntent: true),
+          );
+        }
       }
     });
 
@@ -1190,6 +1859,11 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
         // new one lands through [build].
         return;
       }
+      if (ref.read(playbackCoordinatorProvider).isListenHeld) {
+        // Cap 40: same for Listen enter, cross-round and exit restore. While
+        // listening, [build] activates the new current item.
+        return;
+      }
       final controller = _pageController;
       if (controller == null || !controller.hasClients) {
         return;
@@ -1212,6 +1886,14 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
         (_listResetHeld || asyncSession.error is BrowseListResetFailure)) {
       _browseResumeLatch = false;
     }
+
+    final listen = _supportsListen
+        ? ref.watch(browseListenSessionProvider)
+        : const BrowseListenSessionState();
+    if (_supportsListen) {
+      _syncListenBeforeBuild(listen);
+    }
+    final listenCovering = listen.coveringMedia;
 
     final content = showListResetWait
         ? _listResetWait(tokens)
@@ -1325,7 +2007,32 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
           // loads cannot share the pre-leave generation (14.4c A/C).
           // Recreate is covered by _activeDisplayGeneration == null.
           final coordinator = ref.read(playbackCoordinatorProvider);
-          if (coordinator.isListResetHeld) {
+          final listenModeActive =
+              _supportsListen && _listenPagesActive(listen);
+          final listenSession = _supportsListen
+              ? ref.read(browseListenSessionProvider.notifier)
+              : null;
+          final handoffPending = listenSession?.pendingHandoffAssetId != null;
+          final handoff = handoffPending && browseActive
+              ? listenSession!.consumePendingHandoff(
+                  roundEpoch: view.roundEpoch,
+                  currentAssetId: currentId,
+                )
+              : null;
+          if (handoff != null) {
+            // Cap 40 §3.5: ahead of settingsResume, also for the same asset.
+            _browseResumeLatch = false;
+            _beginCurrentItemActivation(
+              currentId,
+              source: 'listen_handoff',
+              activationSource: PlaybackActivationSource.listenHandoff,
+            );
+            if (coordinator.hasPendingListResetLanding) {
+              coordinator.releaseListResetHold();
+            }
+          } else if (handoffPending && !browseActive) {
+            // Waits for the return to Browse.
+          } else if (coordinator.isListResetHeld) {
             // Cap 38: a reset lands with a fresh navigation activation even on
             // the same asset, and ahead of the Settings resume below. Outside
             // Browse the landing waits for the return.
@@ -1379,6 +2086,9 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
                   if (_advancingRound) {
                     return false;
                   }
+                  if (_listenSessionId != null) {
+                    _noteListenScroll(notification, roundEpoch: view.roundEpoch);
+                  }
                   if (isEndlessRoundAdvanceScroll(notification)) {
                     _advanceEndlessRound(l10n: l10n);
                   }
@@ -1392,6 +2102,10 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
                     );
                   }
                   _handlePvTransitionScroll(notification);
+                  if (_listenSessionId != null &&
+                      notification is ScrollEndNotification) {
+                    _onListenScrollEnd(notification);
+                  }
                   return false;
                 },
                 child: MagnificationPointerHost(
@@ -1493,8 +2207,11 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
                           : null,
                       initialLayer1: _layer1Seeds[ids[index]],
                       onLayer1Available: _noteLayer1Seed,
+                      // Listen pages keep their seed poster: no Browse load.
                       preferHostOverSessionL2Ready:
-                          isCurrent && _epochRemountPreferHostPending,
+                          isCurrent &&
+                          _epochRemountPreferHostPending &&
+                          !listenModeActive,
                       onEpochRemountPreferHostConsumed:
                           _onEpochRemountPreferHostConsumed,
                       activationSource: isCurrent
@@ -1505,6 +2222,8 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
                           coordinator.isPausedListResetLanding(
                             _activeDisplayGeneration,
                           ),
+                      listenModeActive: listenModeActive,
+                      listenPlayback: listenModeActive ? _listenPlayback : null,
                     );
                   },
                 ),
@@ -1523,8 +2242,20 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ExcludeSemantics(excluding: listResetting, child: content),
-          if (listResetting) _listResetTouchMask(l10n),
+          ExcludeSemantics(
+            excluding: listResetting || listenCovering,
+            child: content,
+          ),
+          if (listResetting)
+            _listResetTouchMask(l10n)
+          else if (listenCovering)
+            _mediaTouchMask(
+              l10n,
+              maskKey: const Key('mainBrowseListenMask'),
+              notePauseTap: ref
+                  .read(browseListenSessionProvider.notifier)
+                  .notePauseTap,
+            ),
         ],
       ),
     );
@@ -1664,6 +2395,8 @@ class MediaFeedPage extends ConsumerStatefulWidget {
     this.onEpochRemountPreferHostConsumed,
     this.activationSource = PlaybackActivationSource.navigation,
     this.suppressLiveAutoplay = false,
+    this.listenModeActive = false,
+    this.listenPlayback,
   });
 
   final String assetIdentifier;
@@ -1716,6 +2449,13 @@ class MediaFeedPage extends ConsumerStatefulWidget {
   /// Cap 38: reset landing the user paused in advance. Live motion does not
   /// start by itself; long-press replay still works.
   final bool suppressLiveAutoplay;
+
+  /// Cap 40.4a §5.1: Listen mode plays this item. The page skips Browse
+  /// load and drives playback through the Listen API.
+  final bool listenModeActive;
+
+  /// Latest state of the followed Listen session, owned by the Feed.
+  final ListenFeedPlayback? listenPlayback;
 
   static const String playbackViewType = 'waketok/playback_surface';
   static const String livePhotoViewType = 'waketok/live_photo_surface';
@@ -2106,6 +2846,11 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
 
   @visibleForTesting
   bool get debugSurfaceReady => _surfaceReady;
+
+  /// Cap 40.4a test seam: Listen scrub completion path.
+  @visibleForTesting
+  Future<void> debugScrubCompleteForTest(double positionSeconds) =>
+      _onScrubComplete(positionSeconds);
 
   /// When true, [_VideoPage]/[_StillPage] surface-ready callbacks are ignored
   /// so coverless ¬surfaceReady welds stay pinned in Cap 26.4c tests.
@@ -2798,6 +3543,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
     _holdPoolEpoch = null;
     // Cap 15.11b: unmute only when THIS page's first-frame hold ends — not on
     // leave/unmount (that would clear a handoff suppress armed for the target).
+    if (widget.listenModeActive) {
+      return;
+    }
     if (reason == 'ready-for-display' || reason == 'timeout') {
       unawaited(
         ref
@@ -2822,7 +3570,7 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       return;
     }
     _holdPosterUntilFirstFrame = true;
-    _holdPoolEpoch = null;
+    _holdPoolEpoch = widget.listenModeActive ? _listenPoolEpoch : null;
     _holdPosterTimeout?.cancel();
     _holdPosterTimeout = Timer(const Duration(seconds: 2), () {
       if (!mounted || !_holdPosterUntilFirstFrame) {
@@ -2830,7 +3578,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       }
       setState(() => _clearPosterHold(reason: 'timeout'));
     });
-    unawaited(_fillPosterHoldEpoch());
+    if (_holdPoolEpoch == null) {
+      unawaited(_fillPosterHoldEpoch());
+    }
   }
 
   Future<void> _fillPosterHoldEpoch() async {
@@ -2942,9 +3692,10 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
     _lastLifecycle = WidgetsBinding.instance.lifecycleState;
     WidgetsBinding.instance.addObserver(this);
     _armInitialLayer1CenterLabelDelay();
-    if (widget.isCurrent) {
+    if (widget.isCurrent && !widget.listenModeActive) {
       _armLayer2DwellTimer();
     }
+    _bindListenPlayback();
     final seed = widget.initialLayer1;
     final seedDisplay = seed?.display;
     // Cap 27.4: remount head that will Host-load must not paint Cap 22.5 L1
@@ -3069,7 +3820,11 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
 
   /// Auto-retry only when this current page is already in a fail state.
   void _retryFailedLayer2AfterResume() {
-    if (!mounted || !widget.isCurrent || _layer2InFlight) {
+    // A Listen retry would start playback the user did not ask for.
+    if (!mounted ||
+        !widget.isCurrent ||
+        _layer2InFlight ||
+        widget.listenModeActive) {
       return;
     }
     if (_layer2Failed) {
@@ -3092,6 +3847,12 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
 
   /// Manual Retry + resume-fail entry: cancel-before-retry then reload.
   Future<void> _retryFromFailState({required bool pageFailedMedia}) async {
+    if (widget.listenModeActive) {
+      await _sendListenCommand(
+        (listen, id) => listen.playAsset(id, widget.assetIdentifier),
+      );
+      return;
+    }
     await _cancelStalePrepareBeforeFailRetry();
     if (!mounted || !widget.isCurrent) {
       return;
@@ -3120,6 +3881,11 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
   void didUpdateWidget(covariant MediaFeedPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _maybeSyncForegroundResumePlayback(oldWidget.foregroundResumeSyncEpoch);
+    final listenModeChanged =
+        oldWidget.listenModeActive != widget.listenModeActive;
+    if (listenModeChanged || oldWidget.listenPlayback != widget.listenPlayback) {
+      _bindListenPlayback();
+    }
     // Cap 27.6 / debt 479: arm prefer-Host before any _startLoad in this
     // update so generation-change and become-current share one Host pass.
     // Re-arming while already true is a no-op (idempotent).
@@ -3132,11 +3898,15 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       _liveReplayFailVisible = false;
     }
     if (!oldWidget.isCurrent && widget.isCurrent) {
-      _armLayer2DwellTimer();
+      if (!widget.listenModeActive) {
+        _armLayer2DwellTimer();
+      }
       final gen = widget.assignedDisplayGeneration;
       // Cap 28 A′: completed-video settingsResume must not arm L2-reload
       // chrome teardown (clears l2DisplayReady / surface via hold).
-      if (gen != null && !_eligibleSoftSettingsResumeCompletedVideo()) {
+      if (gen != null &&
+          !widget.listenModeActive &&
+          !_eligibleSoftSettingsResumeCompletedVideo()) {
         _holdVideoSurfaceForL2ReloadIfNeeded(gen);
       }
       // Defer: feed-index rebuild can call didUpdateWidget during build.
@@ -3331,6 +4101,11 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       } else {
         _startLoad();
       }
+    } else if (listenModeChanged && widget.isCurrent) {
+      _listenLoadGen++;
+      _listenBlocked = false;
+      _listenSurfacePending = false;
+      _startLoad();
     } else if (!oldWidget.isPreheatNeighbor &&
         widget.isPreheatNeighbor &&
         !widget.isCurrent) {
@@ -3428,6 +4203,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
 
   @override
   void dispose() {
+    _boundListenPlayback?.removeListener(_onListenPlaybackChanged);
+    _boundListenPlayback = null;
+    _listenLoadGen++;
     _cancelLiveEndedWatchdog();
     _readyForDisplaySub?.cancel();
     _readyForDisplaySub = null;
@@ -4344,6 +5122,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
   }
 
   Future<void> _retryLayer2Only({bool bypassDwell = false}) async {
+    if (widget.listenModeActive) {
+      return _startListenLoad();
+    }
     final FeedMediaRequestGate gate;
     final int generation;
     if (widget.isCurrent) {
@@ -4500,6 +5281,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
   }) async {
     _livePrepareDeferredForReveal = false;
     final startedOffCurrent = !widget.isCurrent;
+    if (widget.listenModeActive && !startedOffCurrent) {
+      return _startListenLoad();
+    }
     FeedMediaRequestGate? gate;
     int? generation;
     if (!startedOffCurrent) {
@@ -5122,6 +5906,10 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
     /// late poster request. Stills are unaffected.
     bool requestLatePosterForCoverlessVideo = false,
   }) async {
+    if (mounted && widget.listenModeActive) {
+      // A Browse load from before this page switched to Listen mode.
+      return;
+    }
     if (!mounted || !gate.isCurrent(generation) || !widget.isCurrent) {
       // A: drop — this attempt no longer owns the page; clear only if owner.
       _abandonLayer2Attempt(generation, reason: 'l2-result-stale');
@@ -5452,6 +6240,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
 
   /// Play when this page is current + surface ready. Never pause from here.
   Future<void> _syncPlaybackActive({bool requireSurfaceReady = true}) async {
+    if (widget.listenModeActive) {
+      return;
+    }
     final media = _media;
     if (media == null || media.kind != FeedPageMediaKind.video) {
       return;
@@ -5491,7 +6282,8 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
 
   /// Cap 18.4: lifecycle foreground resume sync (epoch via [didUpdateWidget]).
   void _maybeSyncForegroundResumePlayback(int oldEpoch) {
-    if (oldEpoch == widget.foregroundResumeSyncEpoch) {
+    if (oldEpoch == widget.foregroundResumeSyncEpoch ||
+        widget.listenModeActive) {
       return;
     }
     if (!widget.isCurrent) {
@@ -5522,6 +6314,16 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
 
   /// Cap 18.4 media-area tap — not a navigation activation.
   Future<void> _onMediaAreaTapToggle() async {
+    if (widget.listenModeActive) {
+      final state = _listenStateForPage;
+      if (state == null || !widget.isCurrent) {
+        return;
+      }
+      await _sendListenCommand(
+        (listen, id) => state.wantsPlay ? listen.pause(id) : listen.play(id),
+      );
+      return;
+    }
     final media = _media;
     if (media == null || media.kind != FeedPageMediaKind.video) {
       return;
@@ -5552,6 +6354,17 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
   }
 
   Future<void> _onScrubComplete(double positionSeconds) async {
+    if (widget.listenModeActive) {
+      final state = _listenStateForPage;
+      if (state == null || !widget.isCurrent) {
+        return;
+      }
+      _boundListenPlayback?.noteSeek(positionSeconds);
+      await _sendListenCommand(
+        (listen, id) => listen.seek(id, state.playToken, positionSeconds),
+      );
+      return;
+    }
     final media = _media;
     if (media == null || media.kind != FeedPageMediaKind.video) {
       return;
@@ -5575,6 +6388,209 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
           permission: _playbackPermission(),
           muted: ref.read(sharedMuteProvider),
         );
+  }
+
+  ListenFeedPlayback? _boundListenPlayback;
+  int _listenLoadGen = 0;
+  int? _listenPoolEpoch;
+  bool _listenBlocked = false;
+  bool _listenSurfacePending = false;
+  DisplayAsset? _listenPoster;
+
+  void _bindListenPlayback() {
+    final next = widget.listenModeActive ? widget.listenPlayback : null;
+    if (identical(next, _boundListenPlayback)) {
+      return;
+    }
+    _boundListenPlayback?.removeListener(_onListenPlaybackChanged);
+    _boundListenPlayback = next;
+    next?.addListener(_onListenPlaybackChanged);
+  }
+
+  ListenState? get _listenStateForPage {
+    final state = _boundListenPlayback?.value;
+    return state != null && state.assetId == widget.assetIdentifier
+        ? state
+        : null;
+  }
+
+  void _onListenPlaybackChanged() {
+    if (!mounted || !widget.isCurrent || !widget.listenModeActive) {
+      return;
+    }
+    final state = _listenStateForPage;
+    if (state == null) {
+      return;
+    }
+    final blocked = state.phase == ListenPhase.blocked;
+    if (blocked && !_listenBlocked) {
+      _listenLoadGen++;
+      _showListenBlocked(state);
+    } else if (!blocked && _listenBlocked) {
+      unawaited(_startListenLoad());
+    }
+  }
+
+  Future<void> _sendListenCommand(
+    Future<bool> Function(ListenRepository listen, int sessionId) command,
+  ) async {
+    if (!mounted ||
+        !ref.read(platformCapabilitiesProvider).supportsListenMode) {
+      return;
+    }
+    final id = ref.read(browseListenSessionProvider).ownedSessionId;
+    if (id == null) {
+      return;
+    }
+    try {
+      await command(ref.read(listenRepositoryProvider), id);
+    } catch (_) {
+      // The Listen state that follows shows the outcome.
+    }
+  }
+
+  DisplayAsset? get _listenPosterCandidate {
+    final display = _media?.display ?? _listenPoster;
+    return display?.assetIdentifier == widget.assetIdentifier ? display : null;
+  }
+
+  void _resetListenSurface() {
+    _listenSurfacePending = false;
+    _clearLayer2InFlightUnconditional();
+    _layer2Failed = false;
+    _layer2FailureReason = null;
+    _surfaceReady = false;
+    _videoSlotMounted = false;
+    _clearPosterHold(reason: 'listen-load');
+  }
+
+  /// Cap 40 §5.1: no Browse load. The Host attaches the Listen player to
+  /// the surface of the matching page.
+  Future<void> _startListenLoad() async {
+    final gate = widget.currentDisplayGate;
+    final generation = widget.assignedDisplayGeneration;
+    if (gate == null || generation == null) {
+      return;
+    }
+    final loadGen = ++_listenLoadGen;
+    bool stale() =>
+        !mounted ||
+        loadGen != _listenLoadGen ||
+        !widget.isCurrent ||
+        !widget.listenModeActive ||
+        !gate.isCurrent(generation);
+
+    _preferHostOverSessionL2ReadyOnce = false;
+    widget.onEpochRemountPreferHostConsumed?.call();
+    _cancelLayer2DwellTimer();
+    _publishListAvailability(widget.listTimeAvailability);
+
+    final assetId = widget.assetIdentifier;
+    var poster = _listenPosterCandidate;
+    _listenPoster = poster;
+    _listenBlocked = false;
+    final keepSurface =
+        _videoSlotMounted &&
+        _surfaceReady &&
+        _media?.kind == FeedPageMediaKind.video;
+    setState(() {
+      if (!keepSurface) {
+        _resetListenSurface();
+        // Keep the surface down until the Host knows this index.
+        _listenSurfacePending = true;
+      }
+      if (poster != null) {
+        _media = FeedPageMedia.video(assetId, poster: poster);
+        _loading = false;
+        _trackStillCoverPath(poster.localFilePath);
+      } else if (!keepSurface) {
+        _media = null;
+        _loading = true;
+        _clearStillCoverTracking();
+      }
+    });
+
+    final PlaybackRepository playback =
+        _playbackRepo ?? ref.read(playbackRepositoryProvider);
+    final MediaDisplayRepository display =
+        _displayRepo ?? ref.read(mediaDisplayRepositoryProvider);
+    // Cap 40 §4.1: ready-for-display carries this index.
+    final synced = () async {
+      try {
+        await playback.syncPlanPosition(
+          assetIdentifier: assetId,
+          feedIndex: widget.feedIndex,
+        );
+        return await playback.getPlaybackPoolEpoch();
+      } catch (_) {
+        return null;
+      }
+    }();
+    if (poster == null) {
+      final joined = _canJoinInFlightLayer1() ? await _layer1Future : null;
+      if (stale()) {
+        return;
+      }
+      final layer1 =
+          joined ??
+          await loadFeedPageLayer1(
+            gate: gate,
+            generation: generation,
+            assetIdentifier: assetId,
+            displayRepository: display,
+          );
+      if (stale()) {
+        return;
+      }
+      poster = layer1?.display;
+      if (layer1 != null && poster != null) {
+        _listenPoster = poster;
+        widget.onLayer1Available?.call(assetId, layer1);
+      }
+    }
+    final epoch = await synced;
+    if (stale()) {
+      return;
+    }
+    _listenPoolEpoch = epoch;
+    final state = _listenStateForPage;
+    if (state != null && state.phase == ListenPhase.blocked) {
+      _showListenBlocked(state);
+      return;
+    }
+    setState(() {
+      _media = FeedPageMedia.video(assetId, poster: poster);
+      _loading = false;
+      _trackStillCoverPath(poster?.localFilePath);
+      _listenSurfacePending = false;
+      if (!_videoSlotMounted) {
+        _armPosterHoldOnVideoSlotMount();
+      }
+    });
+    _publishHostUnavailableGate();
+  }
+
+  void _showListenBlocked(ListenState state) {
+    final reason = listenFeedFailureReason(state.blockReason);
+    final poster = _listenPosterCandidate;
+    _listenPoster = poster;
+    _listenBlocked = true;
+    setState(() {
+      _resetListenSurface();
+      _loading = false;
+      _layer2FailureReason = reason;
+      if (poster != null && reason != FeedFailureReason.assetUnavailable) {
+        // Same shape as a recoverable Browse failure: copy over the cover.
+        _media = FeedPageMedia.still(poster, layer: FeedDisplayLayer.preview);
+        _trackStillCoverPath(poster.localFilePath);
+        _layer2Failed = true;
+      } else {
+        _media = FeedPageMedia.failed(reason: reason);
+        _clearStillCoverTracking();
+      }
+    });
+    _publishHostUnavailableGate();
+    _publishLayer2DisplayReady(false);
   }
 
   /// Cap 28 chrome-axis soak: page-local Meta / surface axes (not Riverpod).
@@ -5697,7 +6713,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
 
     final pvGuard = ref.watch(pvTransitionGuardProvider);
     final deferVideoForHandoff =
-        widget.isCurrent && pvGuard.isCovering(widget.assetIdentifier);
+        widget.isCurrent &&
+        !widget.listenModeActive &&
+        pvGuard.isCovering(widget.assetIdentifier);
 
     // One wait-chrome evaluation per build. ADR-039 removed the separate
     // coverless center Layer2Waiting copy; corner feedback remains.
@@ -5892,7 +6910,10 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
       FeedPageMediaKind.video => () {
         // Cap 15.11b A→B: arm hold on null→non-null only (not on L2-complete).
         final canMountVideo =
-            widget.isCurrent && !deferVideoForHandoff && !_layer2InFlight;
+            widget.isCurrent &&
+            !deferVideoForHandoff &&
+            !_layer2InFlight &&
+            !_listenSurfacePending;
         final Widget? videoChild;
         if (canMountVideo) {
           if (!_videoSlotMounted) {
@@ -5963,9 +6984,11 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
         } else {
           videoChild = null;
         }
-        final covering = ref
-            .watch(pvTransitionGuardProvider)
-            .isCovering(widget.assetIdentifier);
+        final covering =
+            ref
+                .watch(pvTransitionGuardProvider)
+                .isCovering(widget.assetIdentifier) &&
+            !widget.listenModeActive;
         final coordinator = canMountVideo && videoChild != null
             ? ref.watch(playbackCoordinatorProvider)
             : null;
@@ -6115,8 +7138,12 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
     bool remountRevealHold = false,
   }) {
     final guard = ref.watch(pvTransitionGuardProvider);
-    final coverPath = guard.isCovering(widget.assetIdentifier)
+    final coverPath =
+        guard.isCovering(widget.assetIdentifier) && !widget.listenModeActive
         ? guard.coverPosterPath
+        : null;
+    final listenPlayback = widget.listenModeActive
+        ? widget.listenPlayback
         : null;
     // Cap 15.11: residual cover only when UiKitView is in the Stack.
     final showGuardCover = coverPath != null && video != null;
@@ -6150,7 +7177,31 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
         // Cap 18.4: tap / affordance below chrome so retry + corner stay
         // hittable. ListenableBuilder is overlay-only so poster Image State
         // is not rebuilt on intent changes (W-15.7b).
-        if (onPlaybackTapToggle != null && playbackCoordinator != null)
+        if (onPlaybackTapToggle != null && listenPlayback != null)
+          ValueListenableBuilder<ListenState?>(
+            valueListenable: listenPlayback,
+            builder: (context, state, _) {
+              final wantsPlay =
+                  state == null ||
+                  state.assetId != widget.assetIdentifier ||
+                  state.wantsPlay;
+              return MediaPlaybackTapOverlay(
+                onTapToggle: onPlaybackTapToggle,
+                wantsPlay: wantsPlay,
+                l10n: l10n,
+                showAffordance: showCenterPlaybackAffordance(
+                  isCurrent: playbackTapIsCurrent,
+                  isL2ReadyOrdinaryVideo: true,
+                  isSurfaceReady: playbackTapSurfaceReady,
+                  transitionCovering: false,
+                  hardFailure: playbackTapHardFailure,
+                  isForegroundLifecycle: true,
+                  userIntentWantsPlay: wantsPlay,
+                ),
+              );
+            },
+          )
+        else if (onPlaybackTapToggle != null && playbackCoordinator != null)
           ListenableBuilder(
             listenable: playbackCoordinator,
             builder: (context, _) {
@@ -6193,7 +7244,9 @@ class MediaFeedPageState extends ConsumerState<MediaFeedPage>
               hardFailure: playbackTapHardFailure,
               transitionCovering: playbackTapTransitionCovering,
             ),
-            runtimeEvents: playbackRepository.runtimeEvents,
+            runtimeEvents:
+                listenPlayback?.progressEvents ??
+                playbackRepository.runtimeEvents,
             onScrubComplete: onScrubComplete,
             requestPreview: playbackRepository.requestScrubPreviewFrame,
             ignoresScrubLiftJitter: ref
