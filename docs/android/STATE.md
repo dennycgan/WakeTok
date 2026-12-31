@@ -11,6 +11,8 @@
 - Branch: `android`. iOS is developed on `main`, which is merged into
   `android` often. `android` is merged into `main` at milestones, with merge
   commits only.
+  During Cap A5 shared changes stay on `android` and reach `main` with the
+  milestone (ADR-A013).
 - Feature scope: iOS behaviour at `c5406d5`, with the differences in ADR-A001
   and the single exception in ADR-A010 (iOS Cap 38, Reset the current list).
 - Architecture: Flutter interface and shared Dart rules, Kotlin media layer,
@@ -22,9 +24,14 @@
 - Release packaging fails until the owner adds release signing (Cap A9).
 - Test devices: Device-B (Android 11, first priority) and Device-A
   (Android 10).
+  Both have the A5.1 profile build. Install nothing else until the phone check
+  in A5.5, because it also tests the upgrade.
 - Native Android code: permission flow, All / Photos / Videos library
   access, photos, video covers, video playback, media details, folder sources
-  with their covers, Build a Pool and Saved pools are in place. Open Settings
+  with their covers, Build a Pool and Saved pools are in place.
+  Move to Album within one storage and permanent delete are in place. The test
+  lock refuses every file that existed before it was set (ADR-A013).
+  Open Settings
   on the refused page works. The interface stays English. Left swipe is off.
   Back in Browse moves the app to the background, Back in Settings returns to
   Browse, and Back in the order half-sheet means Cancel. Scrubbing shows a
@@ -40,10 +47,11 @@
   `5610010`, 1398 at `9893e78`, 1424 at `292d8b0`, 1448 at `d2dce4c`,
   1458 at `19e0133`, 1479 at `e03f26e`, 1502 at `ac97030`, 1524 at `b586321`,
   1518 at `97ae630`, 1535 at `e87805f`, 1543 at `81f54df`, 1546 at
-  `c94a5fa` and 1642 at `93b2111`, 0 failed.
+  `c94a5fa`, 1642 at `93b2111`, 1676 at `e0760a6` and 1735 at `4fc610e`,
+  0 failed.
   Android unit tests: 100 passed at `1051d68`, 119 at `a23f8b8`, 148 at
-  `30771cf`, 158 at `7d3762b`, 184 at `e0a6fb8`, 199 at `5bd9a3c` and 192 at
-  `abb7e95`, including 50 guards.
+  `30771cf`, 158 at `7d3762b`, 184 at `e0a6fb8`, 199 at `5bd9a3c`, 192 at
+  `abb7e95`, 320 at `b484530` and 352 at `641f35a`, including 53 guards.
 - Swipe feel is judged on a profile build, not a debug build.
 - Distribution: signed APK on GitHub Releases.
 
@@ -93,21 +101,25 @@ original is the most complex, so it comes last.
 - [x] A5.1 Contract (shared) and the file path and file name in the "…"
       half-sheet — pull request #17 and work `5bd9a3c` and `abb7e95`. Device-A
       and Device-B accepted.
-- [ ] A5.2 Move within one storage.
-- [ ] A5.3 Permanent delete.
+- [x] A5.2 Move within one storage — work `e0760a6` (shared) and `b484530`.
+      Passed on both emulators.
+- [x] A5.3 Permanent delete — work `4fc610e` (shared) and `641f35a`.
+      Passed on both emulators.
 - [ ] A5.4 Copy, then delete the original; progress and recovery.
-- [ ] A5.5 Rerun every scenario on production code, remove the test lock and
-      close.
+- [ ] A5.5 Check A5.2 to A5.4 on Device-B and Device-A, remove the test lock and
+      close. The phones are checked once, here, before the lock is removed.
 
 ## Now working on
 - Goal: Cap A5, "…" half-sheet, Move to Album and permanent delete.
 - Done: Cap A0 to Cap A4 (PHASE_HISTORY); A5.0
-  (`docs/android/poc/cap-a5-data-safety.md`); A5.1.
-- Next step: A5.2, move within one storage. It changes the manifest, brings the
-  test lock into production code and is the first phase that changes files.
+  (`docs/android/poc/cap-a5-data-safety.md`); A5.1; A5.2; A5.3.
+- Next step: A5.4, copy and then delete the original, with progress and
+  recovery. The texts for progress, missing space and two remaining files must
+  be decided first.
 - Related decisions: ADR-A001 (Decisions 5 and 6: moving and deleting), ADR-A005
   (identifiers and library access), ADR-A009 (folder sources), ADR-A011
-  (moving and deleting) and ADR-A012 (file names).
+  (moving and deleting), ADR-A012 (file names) and ADR-A013 (moving within one
+  storage, permanent delete and the test lock).
 
 ## Contract pointers
 - Pigeon source: `pigeon/waketok_platform_apis.dart` (generates Dart, Swift
@@ -163,10 +175,19 @@ original is the most complex, so it comes last.
 - Device survey: `docs/android/device-survey.md`.
 - Build settings, guards and CI: ADR-A003.
 - Video surface and first-frame target: ADR-A004. Playback rules: ADR-A008.
-- Moving and deleting: `AndroidMediaMutationApi` in the Pigeon source. Only
-  `filePath` works so far; the Kotlin host is `AndroidMediaMutationHost` and the
-  Dart gateway `lib/platform/android_media_mutation_gateway.dart`. ADR-A011.
-  Test code to port from: `360fa3e` on `android-poc-a5`.
+- Moving and deleting: `AndroidMediaMutationApi` in the Pigeon source. Moving
+  within one storage and permanent delete work; `cancelMove` and
+  `takeInterruptedMove` wait for A5.4. ADR-A011, ADR-A013.
+  - Dart: `androidMoveRepositoryProvider` and `androidDeleteRepositoryProvider`,
+    both null on iOS; gateway
+    `lib/platform/android_media_mutation_gateway.dart`.
+  - Kotlin: `host/MoveCoordinator.kt` for the screen and
+    `android/app/src/main/kotlin/com/dennycgan/waketok/mutation/` for the work.
+    `MutationSession` runs one operation at a time for the whole process.
+    `MediaWriter` is the only class that changes or deletes media, and it checks
+    the lock (`LockRules`) itself.
+  - Log tag `WakeTokMutation`: results, rules and times only, no names or paths.
+  - Copy code to port from: `360fa3e` on `android-poc-a5`.
 - File path row: `presentationFilePathRepositoryProvider`, null on iOS. File
   names keep their extension on Android, unlike ADR-079. ADR-A012.
 

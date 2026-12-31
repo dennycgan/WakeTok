@@ -131,7 +131,7 @@
 
 ## ADR-A002: Android architecture and technology stack
 
-- Status: Accepted (2026-12-25); Decision 7 partially amended by ADR-A011 (2026-12-30)
+- Status: Accepted (2026-12-25); Decision 7 partially amended by ADR-A011 (2026-12-30); Consequences partially amended by ADR-A013 (2026-12-31)
 - Commit/PR anchor: `9893e78` (pull request #5), `8cf4b4b`, `47536f1` and
   `292d8b0` (pull request #6)
 - Plain summary (owner reads this):
@@ -774,7 +774,7 @@
 
 ## ADR-A011: Moving and permanently deleting files on Android
 
-- Status: Accepted (2026-12-30)
+- Status: Accepted (2026-12-30); Decision 9 partially amended by ADR-A013 (2026-12-31)
 - Commit/PR anchor: experiment `360fa3e` on `android-poc-a5`, not merged; report
   `docs/android/poc/cap-a5-data-safety.md`; this commit
 - Plain summary (owner reads this):
@@ -876,3 +876,82 @@
   - The two platforms show different text for the same kind of file.
   - The comments in the shared contract still say "without its extension" until
     A5.2 corrects them.
+
+---
+
+## ADR-A013: Moving within one storage, permanent delete, and the test lock in every build
+
+- Status: Accepted (2026-12-31)
+- Commit/PR anchor: move `e0760a6` (shared) and `b484530` (Kotlin); delete
+  `4fc610e` (shared) and `641f35a` (Kotlin)
+- Plain summary (owner reads this):
+  A photo or video can be moved to another folder on the same storage, or
+  deleted permanently. WakeTok checks the result itself. If it cannot be sure
+  that the file is gone, it says that deleting failed and keeps the item. Until
+  Cap A5 is finished, every build protects the files that were on the phone
+  before the lock was set. Browsing still needs only the read permission.
+- Context / what problem forced this:
+  A5.2 and A5.3 are the first production code that changes files. ADR-A011
+  named only debug and profile builds for the test lock, and it did not say when the lock
+  is set, when the new permissions are asked for or what happens after an
+  interruption.
+- Decision (what was chosen):
+  1. **Lock in every build type.** Release builds have it too, until its removal
+     is approved in A5.5.
+  2. **Set automatically.** The lock is set once, as soon as full photo access
+     is there. Until then every move and delete is refused. If its record is missing or
+     damaged, or the media library was rebuilt, everything that exists at that
+     moment is locked again. An SD card that was not inserted when the lock was
+     set stays locked. The exception for a folder named `WakeTokTest` in the
+     A5.0 experiment is gone: every file that existed before the lock is
+     protected, in any folder.
+  3. **Permissions.** On Android 10 the write permission and, up to Android 12,
+     the media location permission are asked for together with the read
+     permission. Whether the user can browse depends on the read permission
+     only. On Android 10 a missing write or location permission is asked
+     for once more before a move or a delete; only the write permission is
+     required. From Android 13 the location permission is asked for when a
+     copy needs it (A5.4).
+  4. **Interrupted moves.** They are completed at the next start or before the
+     next move. No file is deleted, except an empty file that WakeTok itself
+     created to hold a name. If completing fails, it is tried again at the next
+     start and before the next move. If that also fails, the record is dropped,
+     so later moves are not blocked.
+  5. **The target must exist.** It is checked in the media library and on the
+     storage right before the move, because Android 11 would create a missing
+     folder.
+  6. **Permanent delete.**
+     - The item is fixed when the button is tapped. A change of the current item
+       afterwards cannot make WakeTok delete or remove another one.
+     - What the system reports does not decide the result. The delete succeeded
+       only when the storage is present and both the file and its entry are gone.
+       A removed SD card therefore counts as a failure, not as a delete.
+     - Any other result keeps the item in the list. A delete is never repeated
+       automatically.
+     - On Android 10, when only the entry is gone, the file is scanned again so
+       that it is shown again.
+     - Nothing is recorded for an interrupted delete, because there is nothing to
+       finish.
+     - The system dialog on Android 11 ignores Back and a tap outside. WakeTok
+       does not work around it.
+  7. **Shared code of Cap A5 stays on `android`.** It is not sent to `main` as
+     separate pull requests while the Mac works on Listen mode. It reaches
+     `main` with the Cap A5 milestone. `main` is merged into `android` after
+     every step.
+- Changes to earlier decisions:
+  - **ADR-A011, Decision 9:** the lock covers every build type, not only debug
+    and profile.
+  - **ADR-A002, Consequences:** Decision 7 above is an exception for Cap A5 only.
+- Rejected alternatives (why not):
+  - A release build without the lock: a mistake in the build type would remove
+    the protection.
+  - Asking for every permission at the first move: a second system dialog for
+    every new user.
+- Consequences / constraints accepted:
+  - Files that existed before the lock cannot be moved or deleted until A5.5.
+  - A5.2 and A5.3 were checked on emulators only. Both phones are checked once,
+    after A5.4 and before the lock is removed.
+  - On Android 10, if completing an interrupted move keeps failing, the file is
+    intact in the target folder but may not be shown until the system scans the
+    storage again.
+  - iOS is checked against the shared code only at the milestone.
