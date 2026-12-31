@@ -828,6 +828,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get capA5MoveError => 'Couldn\'t move. Try again.';
 
   @override
+  String get capA5DeletePermanently => 'Delete permanently';
+
+  @override
+  String get capA5DeleteConfirmTitle => 'Delete permanently?';
+
+  @override
+  String get capA5DeleteConfirmBodyPhoto =>
+      'This photo will be removed from your phone. You can\'t undo this.';
+
+  @override
+  String get capA5DeleteConfirmBodyVideo =>
+      'This video will be removed from your phone. You can\'t undo this.';
+
+  @override
+  String get capA5DeleteConfirmCancel => 'Cancel';
+
+  @override
   String get cap19PanelFavoritesSectionTitle => 'Quick action';
 
   @override

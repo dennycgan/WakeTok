@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:waketok/core/errors/app_error.dart';
+import 'package:waketok/domain/library/android_delete_repository.dart';
 import 'package:waketok/domain/library/android_move_repository.dart';
 import 'package:waketok/domain/presentation/presentation_file_path.dart';
 import 'package:waketok/domain/presentation/presentation_file_path_repository.dart';
@@ -8,10 +9,14 @@ import 'package:waketok/platform/generated/waketok_platform_apis.g.dart'
 
 /// Protocol adapter for [pigeon.AndroidMediaMutationApi].
 ///
-/// Cap A5.1: [filePath]. Cap A5.2: [listMoveTargets] / [moveAsset]. Delete,
-/// cancel and interrupted-move wiring land in later Cap A5 steps.
+/// Cap A5.1: [filePath]. Cap A5.2: [listMoveTargets] / [moveAsset]. Cap A5.3:
+/// [deleteAsset]. Cancel and interrupted-move wiring land in later Cap A5
+/// steps.
 class AndroidMediaMutationGateway
-    implements PresentationFilePathRepository, AndroidMoveRepository {
+    implements
+        PresentationFilePathRepository,
+        AndroidMoveRepository,
+        AndroidDeleteRepository {
   AndroidMediaMutationGateway({pigeon.AndroidMediaMutationApi? api})
       : _api = api ?? pigeon.AndroidMediaMutationApi();
 
@@ -56,4 +61,8 @@ class AndroidMediaMutationGateway
       newDisplayName: dto.newDisplayName,
     );
   }
+
+  @override
+  Future<void> deleteAsset(String assetIdentifier) =>
+      _api.deleteAsset(assetIdentifier);
 }

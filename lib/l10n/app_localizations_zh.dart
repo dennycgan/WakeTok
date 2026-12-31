@@ -823,6 +823,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get capA5MoveError => 'Couldn\'t move. Try again.';
 
   @override
+  String get capA5DeletePermanently => 'Delete permanently';
+
+  @override
+  String get capA5DeleteConfirmTitle => 'Delete permanently?';
+
+  @override
+  String get capA5DeleteConfirmBodyPhoto =>
+      'This photo will be removed from your phone. You can\'t undo this.';
+
+  @override
+  String get capA5DeleteConfirmBodyVideo =>
+      'This video will be removed from your phone. You can\'t undo this.';
+
+  @override
+  String get capA5DeleteConfirmCancel => 'Cancel';
+
+  @override
   String get cap19PanelFavoritesSectionTitle => 'Quick action';
 
   @override
@@ -1880,6 +1897,21 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get capA5MoveError => '无法移动，请重试。';
+
+  @override
+  String get capA5DeletePermanently => '永久删除';
+
+  @override
+  String get capA5DeleteConfirmTitle => '永久删除？';
+
+  @override
+  String get capA5DeleteConfirmBodyPhoto => '这张照片会从手机中删除，无法恢复。';
+
+  @override
+  String get capA5DeleteConfirmBodyVideo => '这个视频会从手机中删除，无法恢复。';
+
+  @override
+  String get capA5DeleteConfirmCancel => '取消';
 
   @override
   String get cap19PanelFavoritesSectionTitle => '快捷操作';

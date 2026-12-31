@@ -1476,6 +1476,36 @@ abstract class AppLocalizations {
   /// **'Couldn\'t move. Try again.'**
   String get capA5MoveError;
 
+  /// Cap A5.3 more half-sheet permanent delete button and confirm action
+  ///
+  /// In en, this message translates to:
+  /// **'Delete permanently'**
+  String get capA5DeletePermanently;
+
+  /// Cap A5.3 in-app permanent delete confirmation title
+  ///
+  /// In en, this message translates to:
+  /// **'Delete permanently?'**
+  String get capA5DeleteConfirmTitle;
+
+  /// Cap A5.3 permanent delete confirmation body for a photo
+  ///
+  /// In en, this message translates to:
+  /// **'This photo will be removed from your phone. You can\'t undo this.'**
+  String get capA5DeleteConfirmBodyPhoto;
+
+  /// Cap A5.3 permanent delete confirmation body for a video
+  ///
+  /// In en, this message translates to:
+  /// **'This video will be removed from your phone. You can\'t undo this.'**
+  String get capA5DeleteConfirmBodyVideo;
+
+  /// Cap A5.3 permanent delete confirmation Cancel
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get capA5DeleteConfirmCancel;
+
   /// Cap 19.5b Favorites section header above album list
   ///
   /// In en, this message translates to:

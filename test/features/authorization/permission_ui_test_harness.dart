@@ -14,6 +14,7 @@ import 'package:waketok/core/theme/status_bar_style.dart';
 import 'package:waketok/core/theme/waketok_theme.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/domain/authorization/photos_authorization_repository.dart';
+import 'package:waketok/domain/library/android_delete_repository.dart';
 import 'package:waketok/domain/library/android_move_repository.dart';
 import 'package:waketok/domain/presentation/presentation_file_path_repository.dart';
 import 'package:waketok/features/authorization/open_app_settings.dart';
@@ -22,6 +23,7 @@ import 'package:waketok/features/authorization/photos_authorization_notifier.dar
 import 'package:waketok/domain/live_photo/live_photo_repository.dart';
 import 'package:waketok/features/library_smoke/album_cover_providers.dart';
 import 'package:waketok/features/library_smoke/album_mutation_providers.dart';
+import 'package:waketok/features/library_smoke/android_delete_providers.dart';
 import 'package:waketok/features/library_smoke/android_move_providers.dart';
 import 'package:waketok/features/library_smoke/asset_favorite_providers.dart';
 import 'package:waketok/features/library_smoke/asset_share_providers.dart';
@@ -108,6 +110,7 @@ Widget permissionUiHarness({
   FakePresentationMetadataRepository? presentationMetadata,
   PresentationFilePathRepository? presentationFilePath,
   AndroidMoveRepository? androidMove,
+  AndroidDeleteRepository? androidDelete,
   LivePhotoRepository? livePhoto,
   FakeSavedPoolRepository? savedPools,
   bool sharedMuteInitiallyMuted = false,
@@ -196,6 +199,8 @@ Widget permissionUiHarness({
         ),
       if (androidMove != null)
         androidMoveRepositoryProvider.overrideWithValue(androidMove),
+      if (androidDelete != null)
+        androidDeleteRepositoryProvider.overrideWithValue(androidDelete),
       livePhotoRepositoryProvider.overrideWithValue(
         livePhoto ?? FakeLivePhotoRepository(),
       ),

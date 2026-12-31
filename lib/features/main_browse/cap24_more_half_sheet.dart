@@ -9,6 +9,7 @@ import 'package:waketok/domain/authorization/photos_access.dart';
 import 'package:waketok/domain/presentation/presentation_file_path.dart';
 import 'package:waketok/domain/presentation/presentation_metadata.dart';
 import 'package:waketok/features/authorization/photos_authorization_notifier.dart';
+import 'package:waketok/features/library_smoke/android_delete_providers.dart';
 import 'package:waketok/features/library_smoke/android_move_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
 import 'package:waketok/features/main_browse/cap19_actions_half_sheet.dart';
@@ -376,13 +377,16 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
     _deleteLatch = true;
     // Close honesty bubble before latch UI; dismiss never pops the sheet.
     _dismissTimezoneNoteBubble();
-    // Latch alone blocks dismiss during Cap 23 gate; busy spinner only for Host.
+    // Latch alone blocks dismiss during Cap 23 gate / Android confirm; busy
+    // spinner only for Host.
     setState(() {});
 
     final hostContext = Cap24PanelHostContext.of(context);
+    // Host outlives the sheet — use it when success lands after dismiss.
+    final hostContainer = ProviderScope.containerOf(hostContext);
     var clearBusy = true;
     try {
-      final outcome = await runCap24SoftDelete(
+      final result = await runCap24SoftDelete(
         context: context,
         ref: ref,
         onHostStarting: () {
@@ -391,19 +395,25 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
           }
         },
       );
-      if (!mounted) {
-        return;
-      }
-      switch (outcome) {
+      switch (result.outcome) {
         case Cap24SoftDeleteOutcome.success:
-          await _applySuccessQueueKick();
+          final deletedId = result.assetId;
+          if (deletedId != null && deletedId.isNotEmpty) {
+            await _applySuccessQueueKick(hostContainer, deletedId);
+          }
+          // Cap A5.3: even if the sheet is already gone, the queue kick above
+          // still ran; only skip closing the panel.
           if (!mounted) {
+            clearBusy = false;
             return;
           }
           // Keep busy through pop so dismiss cannot race the kick.
           clearBusy = false;
           Navigator.of(context).pop();
         case Cap24SoftDeleteOutcome.failed:
+          if (!mounted) {
+            return;
+          }
           final l10n = AppLocalizations.of(context)!;
           showCap24SoftDeleteFailedToast(hostContext, l10n);
         case Cap24SoftDeleteOutcome.operationCancelled:
@@ -418,17 +428,20 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
     }
   }
 
-  /// Cap 24.4: Host already succeeded — remove id from Queue and land playhead.
-  Future<void> _applySuccessQueueKick() async {
-    final deletedId = ref.read(mainBrowseCurrentAssetIdProvider);
-    final feedIndex = ref.read(mainBrowseFeedIndexProvider);
-    if (deletedId == null || deletedId.isEmpty) {
-      return;
+  /// Cap 24.4 / A5.3: Host already succeeded — remove [deletedId] and land.
+  ///
+  /// Uses the Browse [host] container so a dismissed sheet can still kick.
+  Future<void> _applySuccessQueueKick(
+    ProviderContainer host,
+    String deletedId,
+  ) async {
+    final feedIndex = host.read(mainBrowseFeedIndexProvider);
+    final currentId = host.read(mainBrowseCurrentAssetIdProvider);
+    if (currentId == deletedId) {
+      unawaited(host.read(playbackCoordinatorProvider).onLeaveCurrent());
     }
 
-    unawaited(ref.read(playbackCoordinatorProvider).onLeaveCurrent());
-
-    final landed = ref.read(browseSessionProvider.notifier).removeAssetAndLand(
+    final landed = host.read(browseSessionProvider.notifier).removeAssetAndLand(
           assetId: deletedId,
           feedIndex: feedIndex,
         );
@@ -436,14 +449,14 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
       return;
     }
 
-    ref.read(browseL2ReadySessionProvider.notifier).evict(deletedId);
-    ref.read(mainBrowseFeedIndexProvider.notifier).setIndex(landed);
+    host.read(browseL2ReadySessionProvider.notifier).evict(deletedId);
+    host.read(mainBrowseFeedIndexProvider.notifier).setIndex(landed);
     // Cap 24.4 / ADR-042 D8: intentional unconditional settled=true — not a
     // TODO. Mid-list land keeps the same feedIndex so setIndex is a no-op and
     // no gesture ScrollEnd / settle event will fire. Do not "fix" this by
     // waiting for PageController settle; that needs a separate mid-list signal
     // first — deleting this line alone would strand trailing chrome.
-    ref.read(mainBrowseVerticalFeedSettledProvider.notifier).setSettled(true);
+    host.read(mainBrowseVerticalFeedSettledProvider.notifier).setSettled(true);
   }
 
   String _sizeValueText(
@@ -508,6 +521,8 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
     final showFilePath = ref.watch(presentationFilePathRepositoryProvider) != null;
     final wrapFileName = showFilePath;
     final isMove = ref.watch(androidMoveRepositoryProvider) != null;
+    final isPermanentDelete =
+        ref.watch(androidDeleteRepositoryProvider) != null;
     final heightFactor = showFilePath
         ? kCap24MoreHalfSheetMaxHeightFactorWithFilePath
         : kCap19ActionsHalfSheetMaxHeightFactor;
@@ -699,7 +714,9 @@ class _Cap24MoreHalfSheetState extends ConsumerState<Cap24MoreHalfSheet> {
                           ),
                         )
                       : Text(
-                          l10n.cap24SoftDeleteSheetDelete,
+                          isPermanentDelete
+                              ? l10n.capA5DeletePermanently
+                              : l10n.cap24SoftDeleteSheetDelete,
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                 color: tokens.destructive,
                               ),

@@ -1050,6 +1050,26 @@
   "@capA5MoveError": {
     "description": "Cap A5.2 move failure toast"
   },
+  "capA5DeletePermanently": "Delete permanently",
+  "@capA5DeletePermanently": {
+    "description": "Cap A5.3 more half-sheet permanent delete button and confirm action"
+  },
+  "capA5DeleteConfirmTitle": "Delete permanently?",
+  "@capA5DeleteConfirmTitle": {
+    "description": "Cap A5.3 in-app permanent delete confirmation title"
+  },
+  "capA5DeleteConfirmBodyPhoto": "This photo will be removed from your phone. You can't undo this.",
+  "@capA5DeleteConfirmBodyPhoto": {
+    "description": "Cap A5.3 permanent delete confirmation body for a photo"
+  },
+  "capA5DeleteConfirmBodyVideo": "This video will be removed from your phone. You can't undo this.",
+  "@capA5DeleteConfirmBodyVideo": {
+    "description": "Cap A5.3 permanent delete confirmation body for a video"
+  },
+  "capA5DeleteConfirmCancel": "Cancel",
+  "@capA5DeleteConfirmCancel": {
+    "description": "Cap A5.3 permanent delete confirmation Cancel"
+  },
   "cap19PanelFavoritesSectionTitle": "Quick action",
   "@cap19PanelFavoritesSectionTitle": {
     "description": "Cap 19.5b Favorites section header above album list"
