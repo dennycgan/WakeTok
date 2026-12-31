@@ -995,6 +995,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourceUnavailableSdCard => 'SD card not available';
 
   @override
+  String get listenModeSwitch => 'Listen mode';
+
+  @override
+  String get listenModeRepeatOne => 'Repeat one';
+
+  @override
+  String get listenModeAutoAdvance => 'Auto-advance';
+
+  @override
+  String get listenModeExit => 'Exit Listen mode';
+
+  @override
+  String get listenModeNoVideosInList => 'No videos in this list';
+
+  @override
+  String get listenModeStartFailed => 'Could not start Listen mode. Try again.';
+
+  @override
+  String get listenModeFallbackTitle => 'Video';
+
+  @override
   String get listenDebugTitle => 'Listen mode (debug)';
 
   @override
@@ -2011,6 +2032,27 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get sourceUnavailableSdCard => 'SD 卡不可用';
+
+  @override
+  String get listenModeSwitch => '听视频模式';
+
+  @override
+  String get listenModeRepeatOne => '单曲循环';
+
+  @override
+  String get listenModeAutoAdvance => '自动连播';
+
+  @override
+  String get listenModeExit => '退出听视频模式';
+
+  @override
+  String get listenModeNoVideosInList => '当前列表没有视频';
+
+  @override
+  String get listenModeStartFailed => '无法开启听视频模式，请重试';
+
+  @override
+  String get listenModeFallbackTitle => '视频';
 
   @override
   String get listenDebugTitle => '听视频（调试）';

@@ -1471,48 +1471,15 @@ class VerticalMediaFeedState extends ConsumerState<VerticalMediaFeed>
   /// Cap 40 §8.4: Retry of a failed Listen enter starts again from arm.
   Future<void> _retryListenEnter(BrowseListResetFailure failure) async {
     final container = ProviderScope.containerOf(context, listen: false);
-    final l10n = AppLocalizations.of(context)!;
-    final view = View.of(context);
-    final textDirection = Directionality.of(context);
-    void announce(String message) {
-      if (container.read(mainBrowseDestinationProvider) !=
-              MainBrowseDestination.browse ||
-          container.read(browseCoveringRouteOpenProvider)) {
-        return;
-      }
-      unawaited(
-        SemanticsService.sendAnnouncement(view, message, textDirection),
-      );
-    }
-
-    final enter = container
-        .read(browseListenSessionProvider.notifier)
-        .retryEnter(
-          repeatOne:
-              failure.repeatOne ??
-              container.read(browseListenSessionProvider).repeatOne,
-          order: effectiveBrowseOrderPolicy(
-            container.read(browseOrderPreferenceProvider),
-          ),
-          // Temporary until Cap 40.5 adds the Listen copy.
-          fallbackTitle: l10n.listenDebugVideo,
-        );
-    announce(l10n.mainBrowseListResetInProgress);
-    switch (await enter) {
-      case BrowseListenEnterResult.entered:
-      case BrowseListenEnterResult.noVideos:
-        announce(l10n.mainBrowseListResetDone);
-      case BrowseListenEnterResult.readFailed:
-        announce(l10n.mainBrowseFeedResolveFailed);
-      // Listen-specific VoiceOver copy arrives with Cap 40.5.
-      case BrowseListenEnterResult.armFailed:
-      case BrowseListenEnterResult.enterFailed:
-      case BrowseListenEnterResult.emptyPool:
-      case BrowseListenEnterResult.cancelled:
-      case BrowseListenEnterResult.unsupported:
-      case BrowseListenEnterResult.superseded:
-        break;
-    }
+    await startBrowseListenEnter(
+      context,
+      repeatOne:
+          failure.repeatOne ??
+          container.read(browseListenSessionProvider).repeatOne,
+      order: effectiveBrowseOrderPolicy(
+        container.read(browseOrderPreferenceProvider),
+      ),
+    );
   }
 
   void _noteLayer1Seed(String assetId, FeedPageMedia media) {

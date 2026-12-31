@@ -1247,6 +1247,34 @@
   "@sourceUnavailableSdCard": {
     "description": "Cap A4 missing-source suffix when an Android folder's removable storage is not mounted"
   },
+  "listenModeSwitch": "Listen mode",
+  "@listenModeSwitch": {
+    "description": "Cap 40.4b Order half-sheet: Listen mode switch label"
+  },
+  "listenModeRepeatOne": "Repeat one",
+  "@listenModeRepeatOne": {
+    "description": "Cap 40.4b Order half-sheet: repeat the current video"
+  },
+  "listenModeAutoAdvance": "Auto-advance",
+  "@listenModeAutoAdvance": {
+    "description": "Cap 40.4b Order half-sheet: play through the list"
+  },
+  "listenModeExit": "Exit Listen mode",
+  "@listenModeExit": {
+    "description": "Cap 40.4b Order half-sheet: leave Listen and restore Browse"
+  },
+  "listenModeNoVideosInList": "No videos in this list",
+  "@listenModeNoVideosInList": {
+    "description": "Cap 40.4b: empty Videos ∩ pool; switch disabled or noVideos toast"
+  },
+  "listenModeStartFailed": "Could not start Listen mode. Try again.",
+  "@listenModeStartFailed": {
+    "description": "Cap 40.4b top toast when arm or enter fails"
+  },
+  "listenModeFallbackTitle": "Video",
+  "@listenModeFallbackTitle": {
+    "description": "Cap 40.4b Lock Screen / Now Playing title when a video has no file name"
+  },
   "listenDebugTitle": "Listen mode (debug)",
   "@listenDebugTitle": {
     "description": "Cap 39 Listen debug page (not in Release): Title"

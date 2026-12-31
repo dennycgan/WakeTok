@@ -1000,6 +1000,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourceUnavailableSdCard => 'SD card not available';
 
   @override
+  String get listenModeSwitch => 'Listen mode';
+
+  @override
+  String get listenModeRepeatOne => 'Repeat one';
+
+  @override
+  String get listenModeAutoAdvance => 'Auto-advance';
+
+  @override
+  String get listenModeExit => 'Exit Listen mode';
+
+  @override
+  String get listenModeNoVideosInList => 'No videos in this list';
+
+  @override
+  String get listenModeStartFailed => 'Could not start Listen mode. Try again.';
+
+  @override
+  String get listenModeFallbackTitle => 'Video';
+
+  @override
   String get listenDebugTitle => 'Listen mode (debug)';
 
   @override

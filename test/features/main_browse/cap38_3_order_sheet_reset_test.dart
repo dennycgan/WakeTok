@@ -70,7 +70,13 @@ Future<ProviderContainer> _pumpHost(
   final container = ProviderContainer(
     overrides: [
       assetSourceRepositoryProvider.overrideWithValue(
-        sources ?? FakeAssetSourceRepository(allIds: const ['a', 'b']),
+        sources ??
+            FakeAssetSourceRepository(
+              allIds: const ['a', 'b'],
+              // Cap 40.4b: T-38.3-23 measures "switch only" (≤400). Without
+              // videosIds the empty-intersect hint adds a second line.
+              videosIds: const ['a', 'b'],
+            ),
       ),
       browseEmptyRetryDelaysProvider.overrideWithValue(const []),
       playbackRepositoryProvider.overrideWithValue(FakePlaybackRepository()),
@@ -181,7 +187,7 @@ void main() {
               l10n.mainBrowseOrderSheetTitle,
             ).getMaxIntrinsicWidth(double.infinity);
         final sheet = tester.getSize(find.byType(OrderControlHalfSheet));
-        expect(sheet.height, lessThanOrEqualTo(667 / 2));
+        expect(sheet.height, lessThanOrEqualTo(400));
         // ignore: avoid_print
         print('order sheet $locale x$scale: ${sheet.height} slack $slack');
       });

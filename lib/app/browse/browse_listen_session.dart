@@ -209,6 +209,40 @@ class BrowseListenSessionNotifier extends Notifier<BrowseListenSessionState> {
     );
   }
 
+  /// Cap 40.4b: update Swift + [state.repeatOne]. False / throw → unchanged.
+  Future<bool> setRepeatOne(bool repeatOne) async {
+    if (!_supportsListen) {
+      return false;
+    }
+    final id = state.ownedSessionId;
+    if (id == null || state.phase == BrowseListenPhase.off) {
+      return false;
+    }
+    try {
+      final ok = await _listen.setRepeatOne(id, repeatOne);
+      if (!ok) {
+        return false;
+      }
+      if (state.ownedSessionId != id) {
+        return false;
+      }
+      state = state.copyWith(repeatOne: repeatOne);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// True while arming or a Listen-enter list read is in flight (exit disabled).
+  bool get isArmingOrReading {
+    final phase = state.phase;
+    if (phase == BrowseListenPhase.arming) {
+      return true;
+    }
+    return phase == BrowseListenPhase.awaitingPlan &&
+        _inFlightResetControl != null;
+  }
+
   /// Cap 40 §8.1: pause latch during arming / awaitingPlan only.
   void notePauseTap() {
     final phase = state.phase;

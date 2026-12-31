@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_list_reset.dart';
+import 'package:waketok/app/browse/browse_listen_session.dart';
 import 'package:waketok/app/browse/browse_session_providers.dart';
 import 'package:waketok/app/platform_capabilities_provider.dart';
 import 'package:waketok/core/theme/status_bar_style.dart';
@@ -189,6 +190,13 @@ class _MainBrowseBottomBar extends ConsumerWidget {
     final listResetting = ref.watch(
       browseListResetProvider.select((s) => s.active),
     );
+    final listen = ref.watch(browseListenSessionProvider);
+    // Cap 40.4b: arming / cover / exiting dim the slot. Mid-Listen read
+    // failure (awaitingPlan, cover off) stays tappable so the user can exit.
+    final listenBlocksOrder = listen.phase == BrowseListenPhase.arming ||
+        listen.coveringMedia ||
+        listen.phase == BrowseListenPhase.exiting;
+    final orderDisabled = listResetting || listenBlocksOrder;
 
     // Do not use Material 3 [NavigationBar]: its SafeArea lives *inside*
     // Material, so height+Home Indicator paints a tall grey block even when
@@ -228,12 +236,12 @@ class _MainBrowseBottomBar extends ConsumerWidget {
                   child: _OrderActionCell(
                     label: orderLabel,
                     labelStyle: labelStyle,
-                    // Cap 38: same muted recipe as the Limited top chrome.
-                    onMediaMuted: listResetting
+                    // Cap 38 / 40.4b: same muted recipe as the Limited top chrome.
+                    onMediaMuted: orderDisabled
                         ? tokens.onMediaMuted.withValues(alpha: 0.35)
                         : tokens.onMediaMuted,
                     semanticsLabel: l10n.mainBrowseOrderSlotSemantics,
-                    onTap: listResetting
+                    onTap: orderDisabled
                         ? null
                         : () => showOrderControlHalfSheet(context),
                   ),

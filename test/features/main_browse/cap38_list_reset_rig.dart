@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:waketok/app/browse/browse_list_reset.dart';
 import 'package:waketok/core/errors/app_error.dart';
 import 'package:waketok/domain/authorization/photos_access.dart';
+import 'package:waketok/domain/platform/platform_capabilities.dart';
 import 'package:waketok/domain/playback/playback_models.dart';
 import 'package:waketok/domain/session/order_policy.dart';
 import 'package:waketok/domain/source/source_reference.dart';
@@ -93,6 +94,15 @@ class ListResetRig {
         playback: playback,
         livePhoto: live,
         assetShare: share,
+        // Cap 38 closed before Listen. Keep iOS chrome but leave Listen off so
+        // Order-sheet Videos probes do not inflate resolve-call contracts.
+        platformCapabilities: const PlatformCapabilities(
+          followsSystemLocale: true,
+          settingsRequiresAppPermissionsStep: false,
+          accessScopeMayChangeWhileRunning: false,
+          hasLeftSwipeAddToAlbum: true,
+          accessStatusMayLagOnResume: true,
+        ),
       ),
     );
     await work();

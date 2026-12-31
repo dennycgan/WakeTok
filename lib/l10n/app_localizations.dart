@@ -1777,6 +1777,48 @@ abstract class AppLocalizations {
   /// **'SD card not available'**
   String get sourceUnavailableSdCard;
 
+  /// Cap 40.4b Order half-sheet: Listen mode switch label
+  ///
+  /// In en, this message translates to:
+  /// **'Listen mode'**
+  String get listenModeSwitch;
+
+  /// Cap 40.4b Order half-sheet: repeat the current video
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat one'**
+  String get listenModeRepeatOne;
+
+  /// Cap 40.4b Order half-sheet: play through the list
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-advance'**
+  String get listenModeAutoAdvance;
+
+  /// Cap 40.4b Order half-sheet: leave Listen and restore Browse
+  ///
+  /// In en, this message translates to:
+  /// **'Exit Listen mode'**
+  String get listenModeExit;
+
+  /// Cap 40.4b: empty Videos ∩ pool; switch disabled or noVideos toast
+  ///
+  /// In en, this message translates to:
+  /// **'No videos in this list'**
+  String get listenModeNoVideosInList;
+
+  /// Cap 40.4b top toast when arm or enter fails
+  ///
+  /// In en, this message translates to:
+  /// **'Could not start Listen mode. Try again.'**
+  String get listenModeStartFailed;
+
+  /// Cap 40.4b Lock Screen / Now Playing title when a video has no file name
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get listenModeFallbackTitle;
+
   /// Cap 39 Listen debug page (not in Release): Title
   ///
   /// In en, this message translates to:

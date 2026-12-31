@@ -270,6 +270,37 @@ class FakeListenRepository extends UnsupportedListenRepository {
     return true;
   }
 
+  /// When non-null, [setRepeatOne] returns this without changing state.
+  bool? setRepeatOneResult;
+
+  @override
+  Future<bool> setRepeatOne(int sessionId, bool repeatOne) async {
+    calls.add('setRepeatOne:$repeatOne');
+    final forced = setRepeatOneResult;
+    if (forced != null) {
+      return forced;
+    }
+    if (!_state.isActive || sessionId != _state.sessionId) {
+      return false;
+    }
+    _state = ListenState(
+      sessionId: _state.sessionId,
+      revision: _state.revision + 1,
+      phase: _state.phase,
+      round: _state.round,
+      position: _state.position,
+      playToken: _state.playToken,
+      assetId: _state.assetId,
+      positionSeconds: _state.positionSeconds,
+      durationSeconds: _state.durationSeconds,
+      repeatOne: repeatOne,
+      wantsPlay: _state.wantsPlay,
+      blockReason: _state.blockReason,
+    );
+    _controller.add(_state);
+    return true;
+  }
+
   @override
   Future<bool> previous(int sessionId) async {
     calls.add('previous');
