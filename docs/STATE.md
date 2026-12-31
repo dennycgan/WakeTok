@@ -416,17 +416,21 @@ Cap 40 — Listen mode: Browse UI and foreground auto-advance:
       removed)
 - [x] 40.3 Dart list, reset, entry, exit and failures; no entry point
       — work `4d9e390`; automated tests only; no entry point yet
-- [ ] 40.4 Feed follows the sound; entry and exit in the Order sheet
-- [ ] 40.5 Top-right icons, disabled controls, notices, VoiceOver; remove
+- [~] 40.4 Feed follows the sound; entry and exit in the Order sheet
+      — 40.4a Feed `a6ecc90`; 40.4b Order sheet `b79b99b`; device check of
+      the main flows passed on iPhone 13 Pro and iPhone 17
+  - [ ] 40.4c Fix two device findings: after a swipe the previous sound
+        keeps playing for about half a second with no loading indicator;
+        after unlocking, one frame of the earlier video shows
+- [ ] 40.5 Top-right icons, notices, VoiceOver; remove
       the debug page
 - [ ] 40.6 Docs: ADR-083, STATE, PHASE_HISTORY, layout notes
 
 ## Now working on (describe ONLY the in-progress item)
 - Goal (one line): Cap 40 — Listen mode: Browse UI and foreground
       auto-advance
-- Sub-steps done: 40.1, 40.2, 40.3
-- Next step: 40.4 Feed follows the sound; entry and exit in the Order
-      sheet
+- Sub-steps done: 40.1, 40.2, 40.3, 40.4a, 40.4b
+- Next step: 40.4c
 - Related decisions: ADR-082 (exit must re-decide audio-session
       deactivation); ADR-002, ADR-006, ADR-009, ADR-078; ADR-083 is a
       draft
