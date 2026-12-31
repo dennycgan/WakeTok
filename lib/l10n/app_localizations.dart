@@ -1873,11 +1873,23 @@ abstract class AppLocalizations {
   /// **'Enter'**
   String get listenDebugEnter;
 
-  /// Cap 39 Listen debug page (not in Release): Exit
+  /// Cap 39 Listen debug page (not in Release): Exit (discard)
   ///
   /// In en, this message translates to:
   /// **'Exit'**
   String get listenDebugExit;
+
+  /// Cap 40 Listen debug page (not in Release): Exit with continueAndHandoff
+  ///
+  /// In en, this message translates to:
+  /// **'Exit and keep playing'**
+  String get listenDebugExitContinue;
+
+  /// Cap 40 Listen debug page (not in Release): awaitingPlan phase
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for list'**
+  String get listenDebugPhaseAwaitingPlan;
 
   /// Cap 39 Listen debug page (not in Release): Play
   ///

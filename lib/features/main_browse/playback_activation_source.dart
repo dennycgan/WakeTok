@@ -9,4 +9,10 @@ enum PlaybackActivationSource {
 
   /// Browse←Settings resume latch (keep playhead + pause intent; Live static).
   settingsResume,
+
+  /// Cap 40: Listen exit handoff — keep playhead; intent already written from
+  /// the exit result. Does **not** release the Listen hold (Feed releases in
+  /// a post-frame callback after the restored list's first frame). Prefer
+  /// over [settingsResume] when returning from Settings after a Listen exit.
+  listenHandoff,
 }

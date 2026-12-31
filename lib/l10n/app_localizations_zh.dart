@@ -1056,6 +1056,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get listenDebugExit => 'Exit';
 
   @override
+  String get listenDebugExitContinue => 'Exit and keep playing';
+
+  @override
+  String get listenDebugPhaseAwaitingPlan => 'Waiting for list';
+
+  @override
   String get listenDebugPlay => 'Play';
 
   @override
@@ -2097,6 +2103,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get listenDebugExit => '退出';
+
+  @override
+  String get listenDebugExitContinue => '退出并接着播';
+
+  @override
+  String get listenDebugPhaseAwaitingPlan => '正在等列表';
 
   @override
   String get listenDebugPlay => '播放';

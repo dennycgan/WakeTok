@@ -300,6 +300,8 @@
   "listenDebugRepeatOne": "单曲循环",
   "listenDebugEnter": "进入",
   "listenDebugExit": "退出",
+  "listenDebugExitContinue": "退出并接着播",
+  "listenDebugPhaseAwaitingPlan": "正在等列表",
   "listenDebugPlay": "播放",
   "listenDebugPause": "暂停",
   "listenDebugPrevious": "上一曲",

@@ -6,7 +6,7 @@ import 'package:waketok/domain/listen/listen_repository.dart';
 import 'package:waketok/domain/session/order_policy.dart';
 import 'package:waketok/platform/generated/waketok_listen_api.g.dart' as pigeon;
 
-/// Pigeon [ListenApi] + [ListenFlutterApi] adapter (ADR-082). iOS only.
+/// Pigeon [ListenApi] + [ListenFlutterApi] adapter (ADR-082 / Cap 40). iOS only.
 class ListenGateway implements ListenRepository, pigeon.ListenFlutterApi {
   ListenGateway({pigeon.ListenApi? api}) : _api = api ?? pigeon.ListenApi() {
     pigeon.ListenFlutterApi.setUp(this);
@@ -28,6 +28,20 @@ class ListenGateway implements ListenRepository, pigeon.ListenFlutterApi {
 
   @override
   void onListenStateChanged(pigeon.ListenStateDto state) => _accept(state);
+
+  @override
+  Future<ListenState> arm(String fallbackTitle) async {
+    try {
+      return _accept(await _api.armListen(fallbackTitle));
+    } on PlatformException catch (error) {
+      throw switch (error.code) {
+        'listenAudioSessionFailed' => const ListenEnterException(
+          ListenEnterFailure.audioSession,
+        ),
+        _ => error,
+      };
+    }
+  }
 
   @override
   Future<ListenState> enter(ListenPlan plan) async {
@@ -60,7 +74,17 @@ class ListenGateway implements ListenRepository, pigeon.ListenFlutterApi {
   }
 
   @override
-  Future<void> exit(int sessionId) => _api.exitListen(sessionId);
+  Future<ListenExitResult> exit(int sessionId, ListenExitMode mode) async {
+    // Swift already pushes the inactive state via onListenStateChanged.
+    final result = await _api.exitListen(sessionId, _exitMode(mode));
+    return ListenExitResult(
+      sessionId: result.sessionId,
+      assetId: result.assetId,
+      positionSeconds: result.positionSeconds,
+      wantsPlay: result.wantsPlay,
+      handedOff: result.handedOff,
+    );
+  }
 
   @override
   Future<bool> play(int sessionId) => _api.playListen(sessionId);
@@ -81,6 +105,10 @@ class ListenGateway implements ListenRepository, pigeon.ListenFlutterApi {
   @override
   Future<bool> seek(int sessionId, int playToken, double seconds) =>
       _api.seekListen(sessionId, playToken, seconds);
+
+  @override
+  Future<bool> playAsset(int sessionId, String assetId) =>
+      _api.playListenAsset(sessionId, assetId);
 
   @override
   Future<ListenState> currentState() async =>
@@ -108,6 +136,7 @@ class ListenGateway implements ListenRepository, pigeon.ListenFlutterApi {
       revision: dto.revision,
       phase: switch (dto.phase) {
         pigeon.ListenPhaseDto.inactive => ListenPhase.inactive,
+        pigeon.ListenPhaseDto.awaitingPlan => ListenPhase.awaitingPlan,
         pigeon.ListenPhaseDto.loading => ListenPhase.loading,
         pigeon.ListenPhaseDto.playing => ListenPhase.playing,
         pigeon.ListenPhaseDto.buffering => ListenPhase.buffering,
@@ -131,10 +160,21 @@ class ListenGateway implements ListenRepository, pigeon.ListenFlutterApi {
       positionSeconds: dto.positionSeconds,
       durationSeconds: dto.durationSeconds,
       repeatOne: dto.repeatOne,
+      wantsPlay: dto.wantsPlay,
     );
     _latest = state;
     final isNewer = latest == null || state.revision > latest.revision;
     if (isNewer && !_states.isClosed) _states.add(state);
     return state;
+  }
+
+  static pigeon.ListenExitModeDto _exitMode(ListenExitMode mode) {
+    return switch (mode) {
+      ListenExitMode.continueAndHandoff =>
+        pigeon.ListenExitModeDto.continueAndHandoff,
+      ListenExitMode.pauseAndHandoff =>
+        pigeon.ListenExitModeDto.pauseAndHandoff,
+      ListenExitMode.discard => pigeon.ListenExitModeDto.discard,
+    };
   }
 }

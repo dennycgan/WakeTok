@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:waketok/app/browse/browse_chrome_state.dart';
 import 'package:waketok/app/browse/browse_l2_ready_session.dart';
+import 'package:waketok/app/browse/browse_listen_session.dart';
 import 'package:waketok/app/browse/browse_live_motion_watchdog.dart';
 import 'package:waketok/app/browse/browse_order_preference.dart';
 import 'package:waketok/app/browse/browse_origin_session_delta.dart';
@@ -19,6 +20,7 @@ import 'package:waketok/domain/session/order_policy.dart';
 import 'package:waketok/domain/session/remove_asset_from_session_queue.dart';
 import 'package:waketok/domain/session/repeat_policy.dart';
 import 'package:waketok/domain/session/session_configuration.dart';
+import 'package:waketok/domain/session/session_queue.dart';
 import 'package:waketok/domain/source/asset_source_availability.dart';
 import 'package:waketok/domain/source/persistence_policy.dart';
 import 'package:waketok/domain/source/resolve_pool.dart';
@@ -585,6 +587,21 @@ SourcePoolDefinition browsePoolDefinition(SourceReference source) {
   );
 }
 
+/// Cap 40 §7: full-pool order kept beside the Videos-only screen list while
+/// Listen is on (or after a Listen-enter read failure that still owns bypass).
+@immutable
+class BrowseListenBypass {
+  const BrowseListenBypass({
+    required this.fullPoolSnapshot,
+    required this.orderedFullPoolIds,
+    required this.orderPolicy,
+  });
+
+  final ResolvedPoolSnapshot fullPoolSnapshot;
+  final List<String> orderedFullPoolIds;
+  final OrderPolicy orderPolicy;
+}
+
 /// In-memory Browse feed session + round epoch (Cap 13.4).
 class BrowseSessionView {
   const BrowseSessionView({
@@ -595,6 +612,7 @@ class BrowseSessionView {
   final ConsumptionSession session;
   final int roundEpoch;
 
+  /// Always the on-screen list (Videos-only while Listen filter is applied).
   List<String> get orderedAssetIds => session.queue.orderedAssetIds;
 }
 
@@ -602,19 +620,58 @@ class BrowseSessionView {
 ///
 /// [completed] includes a successfully resolved empty list. [superseded]
 /// means a newer load took over and the reset published nothing.
-enum BrowseListResetOutcome { completed, failed, superseded }
+/// Cap 40: [completedNoVideos] published the full pool after a Listen enter
+/// read found photos but no videos (Listen discarded).
+enum BrowseListResetOutcome {
+  completed,
+  completedNoVideos,
+  failed,
+  superseded,
+}
 
 /// Published as the Session error when a list reset fails (Cap 38).
 ///
 /// Its type tells the failure state that Retry must run the reset again.
 /// No other load produces it.
+///
+/// Cap 40: [enterListenIntent] / [repeatOne] let Retry re-arm Listen.
 class BrowseListResetFailure implements Exception {
-  const BrowseListResetFailure([this.cause]);
+  const BrowseListResetFailure([
+    this.cause,
+    this.enterListenIntent = false,
+    this.repeatOne,
+  ]);
 
   final Object? cause;
+  final bool enterListenIntent;
+  final bool? repeatOne;
 
   @override
-  String toString() => 'BrowseListResetFailure($cause)';
+  String toString() =>
+      'BrowseListResetFailure($cause, enterListen=$enterListenIntent)';
+}
+
+/// Cap 40: Listen-enter list reset (full pool + Videos filter).
+class BrowseListenResetRequest {
+  const BrowseListenResetRequest({
+    required this.repeatOne,
+    required this.control,
+    this.onPauseTap,
+  });
+
+  final bool repeatOne;
+
+  /// Shared with the Listen session so Settings/Create can convert mid-flight.
+  final BrowseListenResetControl control;
+
+  /// Cap 40: invoked from Cap 38 [BrowseListResetNotifier.notePauseTap] while
+  /// the Listen-enter reset is active (does not replace [pausedByUser]).
+  final void Function()? onPauseTap;
+}
+
+/// Mutable flags for an in-flight Listen-enter reset.
+class BrowseListenResetControl {
+  bool convertToNormalReset = false;
 }
 
 /// Runs synchronously right after a reset publishes its result.
@@ -643,6 +700,12 @@ final browseSessionProvider =
 
 class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
   int _roundEpoch = 0;
+
+  /// Cap 40 §7: survives AsyncError while Listen enter / mid-Listen reset fails.
+  BrowseListenBypass? _listenBypass;
+
+  /// Cap 40: durable full-pool bypass (not cleared by a failed screen publish).
+  BrowseListenBypass? get listenBypass => _listenBypass;
 
   /// Cap 14.6: one generation for both [build] and [restartSession] loads.
   int _loadGenValue = 0;
@@ -935,6 +998,11 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
   /// spinner). [_loadGen] plus [Ref.mounted] guard writes across the async gap
   /// so a superseded restart cannot overwrite a newer load (Cap 14.6).
   Future<void> restartSession() async {
+    // Cap 40 §8.3: discard Listen before any await so source switch and
+    // access-scope restarts both stop Listen before the new list loads.
+    ref
+        .read(browseListenSessionProvider.notifier)
+        .discardListenForSessionRestart();
     // Real Session boundary on the same Origin (ADR-027 / ADR-057 D5 clear).
     ref
         .read(browseOriginSessionDeltaProvider.notifier)
@@ -994,9 +1062,13 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
   /// superseded, nothing is published and [onCommit] does not run.
   ///
   /// [landingIndex] maps a non-empty new list to the index to land on.
+  ///
+  /// Cap 40: pass [listen] to shuffle the full pool once, filter Videos for
+  /// the screen list, and keep the full order in [_listenBypass].
   Future<BrowseListResetOutcome> resetCurrentList({
     required int Function(List<String> orderedAssetIds) landingIndex,
     required BrowseListResetCommit onCommit,
+    BrowseListenResetRequest? listen,
   }) {
     final gen = ++_loadGen;
     final superseded = Completer<void>();
@@ -1012,6 +1084,7 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
         isCurrent: () => !superseded.isCompleted && _isCurrentLoad(gen),
         landingIndex: landingIndex,
         onCommit: onCommit,
+        listen: listen,
       ),
       superseded.future.then((_) => BrowseListResetOutcome.superseded),
     ]);
@@ -1022,9 +1095,12 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
     required bool Function() isCurrent,
     required int Function(List<String> orderedAssetIds) landingIndex,
     required BrowseListResetCommit onCommit,
+    BrowseListenResetRequest? listen,
   }) async {
-    final ConsumptionSession session;
-    final int landing;
+    late final ConsumptionSession session;
+    late final int landing;
+    var outcome = BrowseListResetOutcome.completed;
+    var keepListenBypass = false;
     try {
       final definition = _definitionFor(ref.read(browseChromeStateProvider));
       final snapshot = await _snapshotFor(definition, gen: gen);
@@ -1035,38 +1111,78 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
       if (forSession.coalescedAssetIds.isEmpty && _hasHardFailure(forSession)) {
         throw const BrowseListResetFailure('no source could be read');
       }
-      final configuration = _configurationFor(
-        definition: definition,
-        snapshot: forSession,
-      );
-      final ranks = await _requiredRanksForReset(
-        definition: definition,
-        order: configuration.orderPolicy,
-        snapshot: forSession,
-      );
-      if (!isCurrent()) {
-        return BrowseListResetOutcome.superseded;
+
+      var builtListen = false;
+      if (listen != null && !listen.control.convertToNormalReset) {
+        final built = await _buildListenEnterSession(
+          isCurrent: isCurrent,
+          definition: definition,
+          poolSnapshot: forSession,
+          listen: listen,
+        );
+        if (!isCurrent()) {
+          return BrowseListResetOutcome.superseded;
+        }
+        if (built != null) {
+          builtListen = true;
+          session = built.session;
+          final screenIds = built.screenIds;
+          landing = screenIds.isEmpty ? 0 : landingIndex(screenIds);
+          if (screenIds.isEmpty && forSession.coalescedAssetIds.isNotEmpty) {
+            outcome = BrowseListResetOutcome.completedNoVideos;
+          } else if (screenIds.isNotEmpty) {
+            _listenBypass = built.bypass;
+            keepListenBypass = true;
+          }
+        }
       }
-      session = startConsumptionSession(
-        snapshot: forSession,
-        configuration: configuration,
-        random: _random(),
-        allRanks: ranks,
-      );
-      final ids = session.queue.orderedAssetIds;
-      landing = ids.isEmpty ? 0 : landingIndex(ids);
+
+      if (!builtListen) {
+        final configuration = _configurationFor(
+          definition: definition,
+          snapshot: forSession,
+        );
+        final ranks = await _requiredRanksForReset(
+          definition: definition,
+          order: configuration.orderPolicy,
+          snapshot: forSession,
+        );
+        if (!isCurrent()) {
+          return BrowseListResetOutcome.superseded;
+        }
+        session = startConsumptionSession(
+          snapshot: forSession,
+          configuration: configuration,
+          random: _random(),
+          allRanks: ranks,
+        );
+        final ids = session.queue.orderedAssetIds;
+        landing = ids.isEmpty ? 0 : landingIndex(ids);
+      }
     } catch (error, stackTrace) {
       if (!isCurrent()) {
         return BrowseListResetOutcome.superseded;
       }
       _pendingResetSuperseded = null;
       _noteResetSessionBoundary();
-      state = AsyncError(
-        error is BrowseListResetFailure ? error : BrowseListResetFailure(error),
-        stackTrace,
+      final converted = listen?.control.convertToNormalReset ?? false;
+      if (converted) {
+        _listenBypass = null;
+      }
+      final withIntent = listen != null && !converted;
+      final failure = BrowseListResetFailure(
+        error is BrowseListResetFailure ? error.cause : error,
+        withIntent,
+        withIntent ? listen!.repeatOne : null,
       );
+      state = AsyncError(failure, stackTrace);
       onCommit(landingIndex: 0, landingRoundEpoch: null);
       return BrowseListResetOutcome.failed;
+    }
+
+    if (!keepListenBypass) {
+      // Normal reset, no-videos, empty list, or convert-to-normal publish.
+      _listenBypass = null;
     }
     _pendingResetSuperseded = null;
     _noteResetSessionBoundary();
@@ -1080,7 +1196,207 @@ class BrowseSessionNotifier extends AsyncNotifier<BrowseSessionView> {
           ? null
           : _roundEpoch,
     );
-    return BrowseListResetOutcome.completed;
+    return outcome;
+  }
+
+  Future<({
+    ConsumptionSession session,
+    List<String> screenIds,
+    BrowseListenBypass bypass,
+  })?>
+  _buildListenEnterSession({
+    required bool Function() isCurrent,
+    required SourcePoolDefinition definition,
+    required ResolvedPoolSnapshot poolSnapshot,
+    required BrowseListenResetRequest listen,
+  }) async {
+    final configuration = _configurationFor(
+      definition: definition,
+      snapshot: poolSnapshot,
+    );
+    final ranks = await _requiredRanksForReset(
+      definition: definition,
+      order: configuration.orderPolicy,
+      snapshot: poolSnapshot,
+    );
+    if (!isCurrent() || listen.control.convertToNormalReset) {
+      return null;
+    }
+
+    final fullQueue = buildSessionQueue(
+      snapshot: poolSnapshot,
+      configuration: configuration,
+      random: _random(),
+      allRanks: ranks,
+    );
+    final orderedFull = fullQueue.orderedAssetIds;
+    final bypass = BrowseListenBypass(
+      fullPoolSnapshot: poolSnapshot,
+      orderedFullPoolIds: orderedFull,
+      orderPolicy: configuration.orderPolicy,
+    );
+
+    final Set<String> videoIds;
+    if (_definitionIsVideosOnly(definition)) {
+      videoIds = poolSnapshot.coalescedAssetIds.toSet();
+    } else {
+      final videosSnap = await _resolveVideosSnapshotOnce();
+      if (!isCurrent() || listen.control.convertToNormalReset) {
+        return null;
+      }
+      if (videosSnap == null) {
+        throw const BrowseListResetFailure('Videos source could not be read');
+      }
+      videoIds = videosSnap.coalescedAssetIds.toSet();
+    }
+
+    final screenIds = [
+      for (final id in orderedFull)
+        if (videoIds.contains(id)) id,
+    ];
+
+    if (screenIds.isEmpty) {
+      final session = startConsumptionSession(
+        snapshot: poolSnapshot,
+        configuration: configuration,
+        random: _random(),
+        allRanks: ranks,
+      );
+      return (session: session, screenIds: const <String>[], bypass: bypass);
+    }
+
+    return (
+      session: ConsumptionSession(
+        snapshot: poolSnapshot,
+        queue: SessionQueue(
+          snapshotId: poolSnapshot.id,
+          configuration: configuration,
+          orderedAssetIds: screenIds,
+        ),
+        currentIndex: 0,
+      ),
+      screenIds: screenIds,
+      bypass: bypass,
+    );
+  }
+
+  bool _definitionIsVideosOnly(SourcePoolDefinition definition) {
+    final refs = definition.orderedSourceReferences;
+    return refs.length == 1 && refs.single == SourceReference.videos;
+  }
+
+  /// One Videos resolve without empty-list auto-retry (Cap 40 §7).
+  Future<ResolvedPoolSnapshot?> _resolveVideosSnapshotOnce() async {
+    try {
+      final repo = ref.read(assetSourceRepositoryProvider);
+      final snapshot = await resolvePool(
+        definition: SourcePoolDefinition(
+          id: 'listen-videos',
+          persistencePolicy: PersistencePolicy.ephemeral,
+          orderedSourceReferences: const [SourceReference.videos],
+        ),
+        resolveOne: (reference) => resolveOneFromRepository(repo, reference),
+      );
+      if (_hasHardFailure(snapshot) && snapshot.coalescedAssetIds.isEmpty) {
+        return null;
+      }
+      return snapshot;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Cap 40: restore the on-screen list from [_listenBypass] (exit path).
+  ///
+  /// Shuffle: [landingAssetId] at index 0, remaining ids reshuffled once via
+  /// [buildSessionQueue]. Newest/oldest: land on [landingAssetId] in the
+  /// stored full-pool order. Always bumps [roundEpoch]. Clears bypass.
+  int restoreFullPoolFromBypass({required String? landingAssetId}) {
+    final bypass = _listenBypass;
+    if (bypass == null) {
+      throw StateError('restoreFullPoolFromBypass requires listen bypass');
+    }
+    final derived = deriveDefaultSessionProfile(
+      definition: _definitionFor(ref.read(browseChromeStateProvider)),
+      snapshot: bypass.fullPoolSnapshot,
+    );
+    final configuration = SessionConfiguration(
+      orderPolicy: bypass.orderPolicy,
+      advanceMode: derived.advanceMode,
+      repeatPolicy: derived.repeatPolicy,
+    );
+
+    late final List<String> ids;
+    var landing = 0;
+    if (landingAssetId != null &&
+        bypass.orderedFullPoolIds.contains(landingAssetId) &&
+        bypass.orderPolicy == OrderPolicy.shuffle) {
+      final rest = [
+        for (final id in bypass.orderedFullPoolIds)
+          if (id != landingAssetId) id,
+      ];
+      final reshuffled = buildSessionQueue(
+        snapshot: bypass.fullPoolSnapshot,
+        configuration: configuration,
+        random: _random(),
+        workingAssetIds: rest,
+      ).orderedAssetIds;
+      ids = [landingAssetId, ...reshuffled];
+      landing = 0;
+    } else {
+      ids = List<String>.from(bypass.orderedFullPoolIds);
+      if (landingAssetId != null && ids.contains(landingAssetId)) {
+        landing = ids.indexOf(landingAssetId);
+      }
+    }
+
+    final session = ConsumptionSession(
+      snapshot: bypass.fullPoolSnapshot,
+      queue: SessionQueue(
+        snapshotId: bypass.fullPoolSnapshot.id,
+        configuration: configuration,
+        orderedAssetIds: ids,
+      ),
+      currentIndex: ids.isEmpty ? 0 : landing.clamp(0, ids.length - 1),
+    );
+    _listenBypass = null;
+    _noteResetSessionBoundary();
+    _roundEpoch += 1;
+    state = AsyncData(
+      BrowseSessionView(session: session, roundEpoch: _roundEpoch),
+    );
+    return session.currentIndex;
+  }
+
+  /// Cap 40: adopt a new Swift Listen round order as the screen list.
+  void adoptListenRoundOrder({
+    required List<String> orderedAssetIds,
+    required int landingIndex,
+  }) {
+    final current = state.asData?.value;
+    if (current == null) {
+      return;
+    }
+    final n = orderedAssetIds.length;
+    final index = n == 0 ? 0 : landingIndex.clamp(0, n - 1);
+    final session = ConsumptionSession(
+      snapshot: current.session.snapshot,
+      queue: SessionQueue(
+        snapshotId: current.session.queue.snapshotId,
+        configuration: current.session.queue.configuration,
+        orderedAssetIds: orderedAssetIds,
+      ),
+      currentIndex: index,
+    );
+    _roundEpoch += 1;
+    state = AsyncData(
+      BrowseSessionView(session: session, roundEpoch: _roundEpoch),
+    );
+  }
+
+  /// Cap 40: drop bypass when Listen is discarded without restore.
+  void clearListenBypass() {
+    _listenBypass = null;
   }
 
   /// A reset is a real Session boundary, but only once its result is known:

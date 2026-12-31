@@ -67,6 +67,14 @@ struct ListenPlaylist {
     repeatOne = value
   }
 
+  /// Cap 40: move to [assetId] in this round. False when it is not here.
+  @discardableResult
+  mutating func jumpToInCurrentRound(_ assetId: String) -> Bool {
+    guard let index = roundIds.firstIndex(of: assetId) else { return false }
+    position = index
+    return true
+  }
+
   private mutating func moveForward() {
     if position + 1 < roundIds.count {
       position += 1

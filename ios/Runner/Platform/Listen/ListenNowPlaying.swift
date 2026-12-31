@@ -89,9 +89,9 @@ final class ListenNowPlaying {
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
   }
 
-  func update(assetId: String, elapsed: Double, duration: Double, rate: Double) {
+  func update(assetId: String?, elapsed: Double, duration: Double, rate: Double) {
     var info: [String: Any] = [
-      MPMediaItemPropertyTitle: title(for: assetId),
+      MPMediaItemPropertyTitle: assetId.map(title(for:)) ?? fallbackTitle,
       MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
       MPNowPlayingInfoPropertyPlaybackRate: rate,
       MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,

@@ -3,6 +3,9 @@ import 'package:waketok/domain/session/order_policy.dart';
 enum ListenPhase {
   inactive,
 
+  /// Session is on and waiting for the first-round list (after [ListenRepository.arm]).
+  awaitingPlan,
+
   /// The target is not in the player yet. The previous item may still sound.
   loading,
   playing,
@@ -18,6 +21,18 @@ enum ListenPhase {
 enum ListenBlockReason { notOnDevice, noAudio, assetMissing, playbackFailed }
 
 enum ListenEnterFailure { invalidPlan, audioSession }
+
+/// How [ListenRepository.exit] finishes Listen mode (Cap 40).
+enum ListenExitMode {
+  /// Keep playing and hand the queue player to Browse.
+  continueAndHandoff,
+
+  /// Pause inside Swift, then hand off. Returned wantsPlay is from before pause.
+  pauseAndHandoff,
+
+  /// Drop the Listen player. Do not hand off.
+  discard,
+}
 
 /// Listen mode did not start. A session that was already active goes on.
 class ListenEnterException implements Exception {
@@ -59,6 +74,7 @@ class ListenState {
     required this.positionSeconds,
     required this.durationSeconds,
     required this.repeatOne,
+    required this.wantsPlay,
     this.blockReason,
     this.assetId,
   });
@@ -73,6 +89,7 @@ class ListenState {
     positionSeconds: 0,
     durationSeconds: 0,
     repeatOne: false,
+    wantsPlay: false,
   );
 
   final int sessionId;
@@ -92,6 +109,24 @@ class ListenState {
   final double positionSeconds;
   final double durationSeconds;
   final bool repeatOne;
+  final bool wantsPlay;
 
   bool get isActive => phase != ListenPhase.inactive;
+}
+
+/// Result of [ListenRepository.exit].
+class ListenExitResult {
+  const ListenExitResult({
+    required this.sessionId,
+    required this.positionSeconds,
+    required this.wantsPlay,
+    required this.handedOff,
+    this.assetId,
+  });
+
+  final int sessionId;
+  final String? assetId;
+  final double positionSeconds;
+  final bool wantsPlay;
+  final bool handedOff;
 }

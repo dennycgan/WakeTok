@@ -179,14 +179,16 @@ enum ListenOrderDto: Int, CaseIterable {
 
 enum ListenPhaseDto: Int, CaseIterable {
   case inactive = 0
+  /// Session is active and waiting for the first-round list (after [ListenApi.armListen]).
+  case awaitingPlan = 1
   /// The target is not in the player yet. The previous item may still sound.
-  case loading = 1
-  case playing = 2
+  case loading = 2
+  case playing = 3
   /// Playback is wanted but no sound has started yet.
-  case buffering = 3
-  case paused = 4
+  case buffering = 4
+  case paused = 5
   /// The target cannot be played. See [ListenStateDto.blockReason].
-  case blocked = 5
+  case blocked = 6
 }
 
 enum ListenBlockReasonDto: Int, CaseIterable {
@@ -194,6 +196,17 @@ enum ListenBlockReasonDto: Int, CaseIterable {
   case noAudio = 1
   case assetMissing = 2
   case playbackFailed = 3
+}
+
+/// How [ListenApi.exitListen] finishes Listen mode (Cap 40).
+enum ListenExitModeDto: Int, CaseIterable {
+  /// Keep playing and hand the queue player to Browse.
+  case continueAndHandoff = 0
+  /// Pause inside Swift, then hand off. Returned [ListenExitResultDto.wantsPlay]
+  /// is the value from before that pause.
+  case pauseAndHandoff = 1
+  /// Drop the Listen player. Do not hand off.
+  case discard = 2
 }
 
 /// Generated class from Pigeon that represents data sent in messages.
@@ -298,7 +311,7 @@ struct ListenRoundOrderDto: Hashable, CustomStringConvertible {
 
 /// Generated class from Pigeon that represents data sent in messages.
 struct ListenStateDto: Hashable, CustomStringConvertible {
-  /// Increases on every enter, including enter while active.
+  /// Increases on every arm, and on enter from inactive / active without arm.
   var sessionId: Int64
   /// Increases on every change. Drop a state older than the one held.
   var revision: Int64
@@ -310,11 +323,13 @@ struct ListenStateDto: Hashable, CustomStringConvertible {
   var position: Int64
   /// Identifies one play of one item. Pass it to [ListenApi.seekListen].
   var playToken: Int64
-  /// Null when inactive.
+  /// Null when inactive, or while awaiting the first plan with no prior item.
   var assetId: String? = nil
   var positionSeconds: Double
   var durationSeconds: Double
   var repeatOne: Bool
+  /// Whether playback should resume when an asset becomes ready.
+  var wantsPlay: Bool
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -330,6 +345,7 @@ struct ListenStateDto: Hashable, CustomStringConvertible {
     let positionSeconds = pigeonVar_list[8] as! Double
     let durationSeconds = pigeonVar_list[9] as! Double
     let repeatOne = pigeonVar_list[10] as! Bool
+    let wantsPlay = pigeonVar_list[11] as! Bool
 
     return ListenStateDto(
       sessionId: sessionId,
@@ -342,7 +358,8 @@ struct ListenStateDto: Hashable, CustomStringConvertible {
       assetId: assetId,
       positionSeconds: positionSeconds,
       durationSeconds: durationSeconds,
-      repeatOne: repeatOne
+      repeatOne: repeatOne,
+      wantsPlay: wantsPlay
     )
   }
   func toList() -> [Any?] {
@@ -358,13 +375,14 @@ struct ListenStateDto: Hashable, CustomStringConvertible {
       positionSeconds,
       durationSeconds,
       repeatOne,
+      wantsPlay,
     ]
   }
   static func == (lhs: ListenStateDto, rhs: ListenStateDto) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return WaketokListenApiPigeonInternal.deepEquals(lhs.sessionId, rhs.sessionId) && WaketokListenApiPigeonInternal.deepEquals(lhs.revision, rhs.revision) && WaketokListenApiPigeonInternal.deepEquals(lhs.phase, rhs.phase) && WaketokListenApiPigeonInternal.deepEquals(lhs.blockReason, rhs.blockReason) && WaketokListenApiPigeonInternal.deepEquals(lhs.round, rhs.round) && WaketokListenApiPigeonInternal.deepEquals(lhs.position, rhs.position) && WaketokListenApiPigeonInternal.deepEquals(lhs.playToken, rhs.playToken) && WaketokListenApiPigeonInternal.deepEquals(lhs.assetId, rhs.assetId) && WaketokListenApiPigeonInternal.deepEquals(lhs.positionSeconds, rhs.positionSeconds) && WaketokListenApiPigeonInternal.deepEquals(lhs.durationSeconds, rhs.durationSeconds) && WaketokListenApiPigeonInternal.deepEquals(lhs.repeatOne, rhs.repeatOne)
+    return WaketokListenApiPigeonInternal.deepEquals(lhs.sessionId, rhs.sessionId) && WaketokListenApiPigeonInternal.deepEquals(lhs.revision, rhs.revision) && WaketokListenApiPigeonInternal.deepEquals(lhs.phase, rhs.phase) && WaketokListenApiPigeonInternal.deepEquals(lhs.blockReason, rhs.blockReason) && WaketokListenApiPigeonInternal.deepEquals(lhs.round, rhs.round) && WaketokListenApiPigeonInternal.deepEquals(lhs.position, rhs.position) && WaketokListenApiPigeonInternal.deepEquals(lhs.playToken, rhs.playToken) && WaketokListenApiPigeonInternal.deepEquals(lhs.assetId, rhs.assetId) && WaketokListenApiPigeonInternal.deepEquals(lhs.positionSeconds, rhs.positionSeconds) && WaketokListenApiPigeonInternal.deepEquals(lhs.durationSeconds, rhs.durationSeconds) && WaketokListenApiPigeonInternal.deepEquals(lhs.repeatOne, rhs.repeatOne) && WaketokListenApiPigeonInternal.deepEquals(lhs.wantsPlay, rhs.wantsPlay)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -380,10 +398,72 @@ struct ListenStateDto: Hashable, CustomStringConvertible {
     WaketokListenApiPigeonInternal.deepHash(value: positionSeconds, hasher: &hasher)
     WaketokListenApiPigeonInternal.deepHash(value: durationSeconds, hasher: &hasher)
     WaketokListenApiPigeonInternal.deepHash(value: repeatOne, hasher: &hasher)
+    WaketokListenApiPigeonInternal.deepHash(value: wantsPlay, hasher: &hasher)
   }
 
   public var description: String {
-    return "ListenStateDto(sessionId: \(String(describing: sessionId)), revision: \(String(describing: revision)), phase: \(String(describing: phase)), blockReason: \(String(describing: blockReason)), round: \(String(describing: round)), position: \(String(describing: position)), playToken: \(String(describing: playToken)), assetId: \(String(describing: assetId)), positionSeconds: \(String(describing: positionSeconds)), durationSeconds: \(String(describing: durationSeconds)), repeatOne: \(String(describing: repeatOne)))"
+    return "ListenStateDto(sessionId: \(String(describing: sessionId)), revision: \(String(describing: revision)), phase: \(String(describing: phase)), blockReason: \(String(describing: blockReason)), round: \(String(describing: round)), position: \(String(describing: position)), playToken: \(String(describing: playToken)), assetId: \(String(describing: assetId)), positionSeconds: \(String(describing: positionSeconds)), durationSeconds: \(String(describing: durationSeconds)), repeatOne: \(String(describing: repeatOne)), wantsPlay: \(String(describing: wantsPlay)))"
+  }
+}
+
+/// Result of [ListenApi.exitListen].
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct ListenExitResultDto: Hashable, CustomStringConvertible {
+  var sessionId: Int64
+  /// Landing asset id. Null only when the session id is stale, or when
+  /// exiting awaitingPlan on a first enter that never had an item.
+  var assetId: String? = nil
+  var positionSeconds: Double
+  /// For [ListenExitModeDto.pauseAndHandoff], the value from before the pause.
+  var wantsPlay: Bool
+  /// True when the same AVQueuePlayer was adopted by Browse.
+  var handedOff: Bool
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> ListenExitResultDto? {
+    let sessionId = pigeonVar_list[0] as! Int64
+    let assetId: String? = nilOrValue(pigeonVar_list[1])
+    let positionSeconds = pigeonVar_list[2] as! Double
+    let wantsPlay = pigeonVar_list[3] as! Bool
+    let handedOff = pigeonVar_list[4] as! Bool
+
+    return ListenExitResultDto(
+      sessionId: sessionId,
+      assetId: assetId,
+      positionSeconds: positionSeconds,
+      wantsPlay: wantsPlay,
+      handedOff: handedOff
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      sessionId,
+      assetId,
+      positionSeconds,
+      wantsPlay,
+      handedOff,
+    ]
+  }
+  static func == (lhs: ListenExitResultDto, rhs: ListenExitResultDto) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return WaketokListenApiPigeonInternal.deepEquals(lhs.sessionId, rhs.sessionId) && WaketokListenApiPigeonInternal.deepEquals(lhs.assetId, rhs.assetId) && WaketokListenApiPigeonInternal.deepEquals(lhs.positionSeconds, rhs.positionSeconds) && WaketokListenApiPigeonInternal.deepEquals(lhs.wantsPlay, rhs.wantsPlay) && WaketokListenApiPigeonInternal.deepEquals(lhs.handedOff, rhs.handedOff)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("ListenExitResultDto")
+    WaketokListenApiPigeonInternal.deepHash(value: sessionId, hasher: &hasher)
+    WaketokListenApiPigeonInternal.deepHash(value: assetId, hasher: &hasher)
+    WaketokListenApiPigeonInternal.deepHash(value: positionSeconds, hasher: &hasher)
+    WaketokListenApiPigeonInternal.deepHash(value: wantsPlay, hasher: &hasher)
+    WaketokListenApiPigeonInternal.deepHash(value: handedOff, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "ListenExitResultDto(sessionId: \(String(describing: sessionId)), assetId: \(String(describing: assetId)), positionSeconds: \(String(describing: positionSeconds)), wantsPlay: \(String(describing: wantsPlay)), handedOff: \(String(describing: handedOff)))"
   }
 }
 
@@ -409,11 +489,19 @@ private class WaketokListenApiPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 132:
-      return ListenPlanDto.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return ListenExitModeDto(rawValue: enumResultAsInt)
+      }
+      return nil
     case 133:
-      return ListenRoundOrderDto.fromList(self.readValue() as! [Any?])
+      return ListenPlanDto.fromList(self.readValue() as! [Any?])
     case 134:
+      return ListenRoundOrderDto.fromList(self.readValue() as! [Any?])
+    case 135:
       return ListenStateDto.fromList(self.readValue() as! [Any?])
+    case 136:
+      return ListenExitResultDto.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -431,14 +519,20 @@ private class WaketokListenApiPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? ListenBlockReasonDto {
       super.writeByte(131)
       super.writeValue(value.rawValue)
-    } else if let value = value as? ListenPlanDto {
+    } else if let value = value as? ListenExitModeDto {
       super.writeByte(132)
-      super.writeValue(value.toList())
-    } else if let value = value as? ListenRoundOrderDto {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? ListenPlanDto {
       super.writeByte(133)
       super.writeValue(value.toList())
-    } else if let value = value as? ListenStateDto {
+    } else if let value = value as? ListenRoundOrderDto {
       super.writeByte(134)
+      super.writeValue(value.toList())
+    } else if let value = value as? ListenStateDto {
+      super.writeByte(135)
+      super.writeValue(value.toList())
+    } else if let value = value as? ListenExitResultDto {
+      super.writeByte(136)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -465,20 +559,32 @@ class WaketokListenApiPigeonCodec: FlutterStandardMessageCodec, @unchecked Senda
 ///
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol ListenApi {
-  /// Starts from the first item. While already active, replaces the list
-  /// under a new session id without deactivating the audio session.
+  /// Activates or keeps the playback session, pauses the current item, drops
+  /// the prepared item, and refuses old-list seeks. Does not clear the
+  /// current item. Always bumps [ListenStateDto.sessionId]. Sets wantsPlay.
+  ///
+  /// Throws `listenAudioSessionFailed` when activation fails from inactive.
+  func armListen(fallbackTitle: String) throws -> ListenStateDto
+  /// Starts from the first item at zero seconds (same id still restarts).
+  ///
+  /// From [ListenPhaseDto.awaitingPlan]: keeps sessionId and wantsPlay.
+  /// Without a prior arm: bumps sessionId and sets wantsPlay (Cap 39).
+  /// While already active without awaitingPlan: replaces the list under a
+  /// new session id without deactivating the audio session.
   ///
   /// Throws `listenInvalidPlan` for an empty list or repeated ids, and
   /// `listenAudioSessionFailed` when activation fails from inactive.
   func enterListen(plan: ListenPlanDto) throws -> ListenStateDto
-  /// Does nothing when [sessionId] is stale.
-  func exitListen(sessionId: Int64) throws
+  func exitListen(sessionId: Int64, mode: ListenExitModeDto) throws -> ListenExitResultDto
   func playListen(sessionId: Int64) throws -> Bool
   func pauseListen(sessionId: Int64) throws -> Bool
   func nextListen(sessionId: Int64) throws -> Bool
   func previousListen(sessionId: Int64) throws -> Bool
   func setListenRepeatOne(sessionId: Int64, repeatOne: Bool) throws -> Bool
   func seekListen(sessionId: Int64, playToken: Int64, seconds: Double) throws -> Bool
+  /// Plays [assetId] in the current round and sets wantsPlay. Same target
+  /// does not restart. Refused while awaitingPlan or when the id is absent.
+  func playListenAsset(sessionId: Int64, assetId: String) throws -> Bool
   func getListenState() throws -> ListenStateDto
   /// Null when [sessionId] is stale.
   func getListenOrder(sessionId: Int64) throws -> ListenRoundOrderDto?
@@ -490,8 +596,32 @@ class ListenApiSetup {
   /// Sets up an instance of `ListenApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: ListenApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
-    /// Starts from the first item. While already active, replaces the list
-    /// under a new session id without deactivating the audio session.
+    /// Activates or keeps the playback session, pauses the current item, drops
+    /// the prepared item, and refuses old-list seeks. Does not clear the
+    /// current item. Always bumps [ListenStateDto.sessionId]. Sets wantsPlay.
+    ///
+    /// Throws `listenAudioSessionFailed` when activation fails from inactive.
+    let armListenChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.waketok.ListenApi.armListen\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      armListenChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let fallbackTitleArg = args[0] as! String
+        do {
+          let result = try api.armListen(fallbackTitle: fallbackTitleArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      armListenChannel.setMessageHandler(nil)
+    }
+    /// Starts from the first item at zero seconds (same id still restarts).
+    ///
+    /// From [ListenPhaseDto.awaitingPlan]: keeps sessionId and wantsPlay.
+    /// Without a prior arm: bumps sessionId and sets wantsPlay (Cap 39).
+    /// While already active without awaitingPlan: replaces the list under a
+    /// new session id without deactivating the audio session.
     ///
     /// Throws `listenInvalidPlan` for an empty list or repeated ids, and
     /// `listenAudioSessionFailed` when activation fails from inactive.
@@ -510,15 +640,15 @@ class ListenApiSetup {
     } else {
       enterListenChannel.setMessageHandler(nil)
     }
-    /// Does nothing when [sessionId] is stale.
     let exitListenChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.waketok.ListenApi.exitListen\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       exitListenChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let sessionIdArg = args[0] as! Int64
+        let modeArg = args[1] as! ListenExitModeDto
         do {
-          try api.exitListen(sessionId: sessionIdArg)
-          reply(wrapResult(nil))
+          let result = try api.exitListen(sessionId: sessionIdArg, mode: modeArg)
+          reply(wrapResult(result))
         } catch {
           reply(wrapError(error))
         }
@@ -618,6 +748,24 @@ class ListenApiSetup {
       }
     } else {
       seekListenChannel.setMessageHandler(nil)
+    }
+    /// Plays [assetId] in the current round and sets wantsPlay. Same target
+    /// does not restart. Refused while awaitingPlan or when the id is absent.
+    let playListenAssetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.waketok.ListenApi.playListenAsset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      playListenAssetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionIdArg = args[0] as! Int64
+        let assetIdArg = args[1] as! String
+        do {
+          let result = try api.playListenAsset(sessionId: sessionIdArg, assetId: assetIdArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      playListenAssetChannel.setMessageHandler(nil)
     }
     let getListenStateChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.waketok.ListenApi.getListenState\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

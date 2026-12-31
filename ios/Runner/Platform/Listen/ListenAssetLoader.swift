@@ -3,12 +3,13 @@ import Foundation
 import Photos
 
 enum ListenAssetResult {
-  case ready(AVAsset)
+  /// [hasAudio] is false for videos with no audio track. Cap 40 plays them.
+  case ready(AVAsset, hasAudio: Bool)
   case blocked(ListenBlockReasonDto)
 
   var summary: String {
     switch self {
-    case .ready: return "ready"
+    case .ready(_, let hasAudio): return "ready(hasAudio=\(hasAudio))"
     case .blocked(let reason): return "blocked(\(reason))"
     }
   }
@@ -22,7 +23,7 @@ protocol ListenAssetLoading: AnyObject {
   )
 }
 
-/// Loads on-device videos that have sound. Never uses the network.
+/// Loads on-device videos. Never uses the network. Silent videos are ready.
 final class ListenAssetLoader: ListenAssetLoading {
   private let queue = DispatchQueue(
     label: "com.dennycgan.waketok.listen.asset",
@@ -59,7 +60,7 @@ final class ListenAssetLoader: ListenAssetLoading {
             finish(.blocked(.playbackFailed))
             return
           }
-          finish(tracks.isEmpty ? .blocked(.noAudio) : .ready(avAsset))
+          finish(.ready(avAsset, hasAudio: !tracks.isEmpty))
         }
       }
     }

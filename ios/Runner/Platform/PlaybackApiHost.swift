@@ -84,6 +84,8 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
 
   /// Guard raised by native on willEnterForeground; cleared on notifyDisplaySurfaceReady.
   private var restoreGuardActive = false
+  /// Cap 40: latched from lifecycle notifications (not applicationState).
+  private var isAppInBackground = false
 
   private var bgObserver: NSObjectProtocol?
   private var fgObserver: NSObjectProtocol?
@@ -101,6 +103,9 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
 
   /// Cap 36: audio session owner shared with the Live Photo host.
   let audioSession: WakeTokAudioSession
+
+  /// Cap 40: set by AppDelegate after both hosts exist.
+  weak var listenModeService: ListenModeService?
 
   init(
     binaryMessenger: FlutterBinaryMessenger,
@@ -491,10 +496,18 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
         completion(.success(nil))
         return
       }
-      guard let player = self.activePlayer,
+      let asset: AVAsset?
+      if self.audioSession.isListening {
+        asset = self.listenModeService?.currentItemAsset()
+      } else if let player = self.activePlayer,
         self.activeAssetId == self.currentAssetIdentifier,
         let item = player.currentItem
-      else {
+      {
+        asset = item.asset
+      } else {
+        asset = nil
+      }
+      guard let asset else {
         ScrubPreviewProbe.info(
           "nil position=\(String(format: "%.2f", positionSeconds)) reason=noActivePlayer"
         )
@@ -512,7 +525,7 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
       }
       self.startScrubPreviewWork(
         positionSeconds: positionSeconds,
-        asset: item.asset,
+        asset: asset,
         completion: completion
       )
     }
@@ -582,18 +595,28 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
           completion(.success(nil))
         }
         if let pendingSeconds = self.scrubPreviewPendingSeconds,
-          let pendingCompletion = self.scrubPreviewPendingCompletion,
-          let player = self.activePlayer,
-          self.activeAssetId == self.currentAssetIdentifier,
-          let item = player.currentItem
+          let pendingCompletion = self.scrubPreviewPendingCompletion
         {
-          self.scrubPreviewPendingSeconds = nil
-          self.scrubPreviewPendingCompletion = nil
-          self.startScrubPreviewWork(
-            positionSeconds: pendingSeconds,
-            asset: item.asset,
-            completion: pendingCompletion
-          )
+          let pendingAsset: AVAsset?
+          if self.audioSession.isListening {
+            pendingAsset = self.listenModeService?.currentItemAsset()
+          } else if let player = self.activePlayer,
+            self.activeAssetId == self.currentAssetIdentifier,
+            let item = player.currentItem
+          {
+            pendingAsset = item.asset
+          } else {
+            pendingAsset = nil
+          }
+          if let pendingAsset {
+            self.scrubPreviewPendingSeconds = nil
+            self.scrubPreviewPendingCompletion = nil
+            self.startScrubPreviewWork(
+              positionSeconds: pendingSeconds,
+              asset: pendingAsset,
+              completion: pendingCompletion
+            )
+          }
         }
       }
     }
@@ -616,6 +639,12 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   func notifyDisplaySurfaceReady(assetIdentifier: String) throws {
     restoreGuardActive = false
     // Cap 16.3: attach only. prepareActive here would be a second download.
+    if audioSession.isListening {
+      DispatchQueue.main.async { [weak self] in
+        self?.adoptActivePlayerOntoSurface()
+      }
+      return
+    }
     guard activeAssetId == assetIdentifier else { return }
     DispatchQueue.main.async { [weak self] in
       self?.adoptActivePlayerOntoSurface()
@@ -643,9 +672,15 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   // MARK: - Surface / pool
 
   func bindSurface(_ view: PlaybackSurfaceView) {
-        surfaceView = view
-    if view.boundAssetId == activeAssetId || view.boundAssetId == currentAssetIdentifier {
-      adoptActivePlayerOntoSurface()
+    surfaceView = view
+    if audioSession.isListening {
+      // Cap 40: Listen attach rule (id must match the sounding item).
+      attachSelectedPlayerToSurface(boundAssetId: view.boundAssetId)
+    } else if view.boundAssetId == activeAssetId
+      || view.boundAssetId == currentAssetIdentifier
+    {
+      // Cap 15.11: only attach when the page id matches the active item.
+      attachSelectedPlayerToSurface(boundAssetId: view.boundAssetId)
     }
   }
 
@@ -809,25 +844,66 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
     warmingPlayer?.isMuted = muted
   }
 
-  /// Single attach entry for all active-player → surface paths (Cap 15.11).
-  /// Covers: [adoptPreparedPlayer], [adoptActivePlayerOntoSurface], warming
-  /// promotion in [prepareActive], and [load] fast-path reattach.
-  private func attachPlayerToSurface(_ player: AVPlayer?) {
-        surfaceView?.attach(player: player)
+  /// Cap 40: the only place that chooses which player reaches the surface.
+  /// While Listen mode is on, attach the Listen player only when the page id
+  /// matches the sounding item; otherwise detach so the poster stays visible.
+  /// In the background while listening, always detach (reattach on foreground).
+  private func playerForSurface(boundAssetId: String?) -> AVPlayer? {
+    if audioSession.isListening {
+      if isAppInBackground { return nil }
+      guard let listen = listenModeService,
+        let listenId = listen.surfaceAssetId,
+        let boundAssetId,
+        boundAssetId == listenId
+      else {
+        return nil
+      }
+      return listen.surfacePlayer
+    }
+    // Browse: same as b03b292 — play() / foreground / notifyReady re-attach
+    // activePlayer without an id check. Cap 15.11 gating stays in bindSurface.
+    return activePlayer
+  }
+
+  /// Attaches [playerForSurface] for the bound page (or nil).
+  private func attachSelectedPlayerToSurface(boundAssetId: String?) {
+    let player = playerForSurface(boundAssetId: boundAssetId)
+    surfaceView?.attach(player: player)
     emitSurfaceAttachedAckIfNeeded(player: player)
   }
 
-  /// Host → Dart attach-ack. Fires only when a non-nil [activePlayer] for
-  /// [currentAssetIdentifier] is bound to the shared Platform View.
-  private func emitSurfaceAttachedAckIfNeeded(player: AVPlayer?) {
-    guard let player,
-      player === activePlayer,
-      let assetId = activeAssetId,
-      assetId == currentAssetIdentifier
-    else {
-            return
+  /// Single attach entry for all active-player → surface paths (Cap 15.11 / 40).
+  /// Prefer [attachSelectedPlayerToSurface] when a bound asset id is known.
+  private func attachPlayerToSurface(_ player: AVPlayer?) {
+    // Legacy call sites pass activePlayer directly; while listening, re-route
+    // through the Listen rule so a paused Browse player is never shown.
+    if audioSession.isListening {
+      attachSelectedPlayerToSurface(boundAssetId: surfaceView?.boundAssetId)
+      return
     }
-        flutterApi.onPlaybackSurfaceAttached(
+    surfaceView?.attach(player: player)
+    emitSurfaceAttachedAckIfNeeded(player: player)
+  }
+
+  /// Host → Dart attach-ack.
+  private func emitSurfaceAttachedAckIfNeeded(player: AVPlayer?) {
+    guard let player, let surfaceView else { return }
+    let assetId: String
+    if audioSession.isListening {
+      guard let listenId = listenModeService?.surfaceAssetId,
+        surfaceView.boundAssetId == listenId,
+        player === listenModeService?.surfacePlayer
+      else { return }
+      assetId = listenId
+    } else {
+      // Cap 15.11 browse identity (unchanged).
+      guard player === activePlayer,
+        let id = activeAssetId,
+        id == currentAssetIdentifier
+      else { return }
+      assetId = id
+    }
+    flutterApi.onPlaybackSurfaceAttached(
       event: PlaybackSurfaceAttachedDto(
         assetIdentifier: assetId,
         feedIndex: currentFeedIndex,
@@ -836,25 +912,85 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
     ) { _ in }
   }
 
-  /// Cap 15.11b: Host → Dart when [AVPlayerLayer.isReadyForDisplay] is true
-  /// for the current active player. Same identity triple as attach-ack.
+  /// Cap 15.11b / Cap 40: ready-for-display for Browse or Listen player.
   func emitSurfaceReadyForDisplayIfNeeded() {
+    if audioSession.isListening {
+      guard let surfaceView, surfaceView.playerLayerIsReadyForDisplay,
+        let listenId = listenModeService?.surfaceAssetId,
+        surfaceView.boundAssetId == listenId
+      else { return }
+      flutterApi.onPlaybackSurfaceReadyForDisplay(
+        event: PlaybackSurfaceAttachedDto(
+          assetIdentifier: listenId,
+          feedIndex: currentFeedIndex,
+          clearEpoch: Int64(clearEpoch)
+        )
+      ) { _ in }
+      return
+    }
+    // Cap 15.11b browse identity (unchanged).
     guard let player = activePlayer,
       let assetId = activeAssetId,
       assetId == currentAssetIdentifier,
       let surfaceView,
       surfaceView.boundAssetId == assetId,
       surfaceView.playerLayerIsReadyForDisplay
-    else {
-            return
-    }
-        flutterApi.onPlaybackSurfaceReadyForDisplay(
+    else { return }
+    flutterApi.onPlaybackSurfaceReadyForDisplay(
       event: PlaybackSurfaceAttachedDto(
         assetIdentifier: assetId,
         feedIndex: currentFeedIndex,
         clearEpoch: Int64(clearEpoch)
       )
     ) { _ in }
+  }
+
+  /// Cap 40: Listen track change or late [bindSurface] — re-evaluate attach.
+  func refreshListenSurfaceAttachment() {
+    guard audioSession.isListening else { return }
+    attachSelectedPlayerToSurface(boundAssetId: surfaceView?.boundAssetId)
+  }
+
+  /// Cap 40 §3.4 step 4: latest Mute, after clearing transition suppression.
+  func applyHandoffMute(to player: AVPlayer) {
+    transitionAudioSuppressed = false
+    muted = audioSession.userMuted
+    player.isMuted = muted
+  }
+
+  /// Cap 40: adopt the Listen queue player as the Browse active player.
+  /// Does not call `play()`. Caller already set mute and end-action.
+  func adoptQueuePlayer(_ player: AVQueuePlayer, assetId: String) {
+    runOnMain { [weak self] in
+      guard let self else { return }
+      self.unregisterItemEndObserver()
+      self.transitionAudioSuppressed = false
+      self.pendingPlay = false
+      self.preparingAssetIds.removeAll()
+      if let current = self.currentAssetIdentifier {
+        let result = self.currentPrepareTable.invalidate(assetId: current)
+        self.cancelImageRequestIfNeeded(result.requestId)
+      }
+      self.clearWarming()
+      self.activePlayer?.pause()
+      self.activePlayer = player
+      self.activeAssetId = assetId
+      self.currentAssetIdentifier = assetId
+      self.activeItemDidPlayToEnd = false
+      self.endSeekInFlight = false
+      self.muted = self.audioSession.userMuted
+      self.applyMuteToPlayers()
+      // Same Cap 16.3 / Cap 38 clear-pool duties: finish dangling loads and
+      // drop a leftover navigation-activation so the next play() keeps the
+      // handed-off playhead.
+      self.finishAllLoadsCancelled()
+      self.playbackIntentHostState =
+        PlaybackIntentStateReducer.clearIntentStateOnPoolClear()
+      self.registerItemEndObserverIfNeeded()
+      self.syncRuntimeObserve()
+      self.emitRuntimeObserveNow()
+      self.attachSelectedPlayerToSurface(boundAssetId: self.surfaceView?.boundAssetId)
+    }
   }
 
   private func performClearPlaybackPool() {
@@ -879,7 +1015,12 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
     plan = nil
     currentAssetIdentifier = nil
     currentFeedIndex = 0
-    surfaceView?.attach(player: nil)
+    // Cap 40: while Listen mode owns the picture, do not tear its surface.
+    if audioSession.isListening {
+      attachSelectedPlayerToSurface(boundAssetId: surfaceView?.boundAssetId)
+    } else {
+      surfaceView?.attach(player: nil)
+    }
     finishAllLoadsCancelled()
     playbackIntentHostState = PlaybackIntentStateReducer.clearIntentStateOnPoolClear()
     runtimeObserver.stop()
@@ -888,6 +1029,9 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   }
 
   private func handleDidEnterBackground() {
+    // Latched before any attach decision: willEnterForeground still reports
+    // applicationState == .background.
+    isAppInBackground = true
     // Detach picture only; keep AVPlayer alive (ADR-006 surface model).
     surfaceView?.attach(player: nil)
     activePlayer?.pause()
@@ -895,19 +1039,22 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
   }
 
   private func handleWillEnterForeground() {
+    isAppInBackground = false
     restoreGuardActive = true
     // Cap 7.3: surface often survives; Dart may not re-call notifyDisplaySurfaceReady.
     // Re-adopt existing player so Play is not audio-only / black frame.
     adoptActivePlayerOntoSurface()
-    if surfaceView != nil, activePlayer != nil {
+    if surfaceView != nil,
+      playerForSurface(boundAssetId: surfaceView?.boundAssetId) != nil
+    {
       restoreGuardActive = false
     }
   }
 
-  /// Puts [activePlayer] back on the Platform View layer and nudges a frame.
+  /// Puts the selected player back on the Platform View layer.
   private func adoptActivePlayerOntoSurface() {
     guard surfaceView != nil else { return }
-    attachPlayerToSurface(activePlayer)
+    attachSelectedPlayerToSurface(boundAssetId: surfaceView?.boundAssetId)
     restoreGuardActive = false
   }
 
@@ -1528,6 +1675,30 @@ final class PlaybackApiHost: PlaybackApi, PlaybackSurfaceUserInteractionGate {
     (activePlayer != nil, warmingPlayer != nil)
   }
   var clearEpochForTests: UInt64 { clearEpoch }
+  var currentFeedIndexForTests: Int64 { currentFeedIndex }
+  var activePlayerForTests: AVPlayer? { activePlayer }
+
+  /// Identity the ready-for-display event would carry, ignoring layer readiness.
+  func debugSurfaceReadyIdentityForTests() -> PlaybackSurfaceAttachedDto? {
+    guard let surfaceView else { return nil }
+    let assetId: String
+    if audioSession.isListening {
+      guard let listenId = listenModeService?.surfaceAssetId,
+        surfaceView.boundAssetId == listenId
+      else { return nil }
+      assetId = listenId
+    } else {
+      guard let id = activeAssetId, id == currentAssetIdentifier,
+        surfaceView.boundAssetId == id
+      else { return nil }
+      assetId = id
+    }
+    return PlaybackSurfaceAttachedDto(
+      assetIdentifier: assetId,
+      feedIndex: currentFeedIndex,
+      clearEpoch: Int64(clearEpoch)
+    )
+  }
 
   func debugRegisterInFlightCurrentPrepare(
     assetId: String,
@@ -1770,6 +1941,10 @@ final class PlaybackSurfaceView: NSObject, FlutterPlatformView {
   private var presentationSizeObservation: NSKeyValueObservation?
 
   var playerLayerIsReadyForDisplay: Bool { playerLayer.isReadyForDisplay }
+
+  #if DEBUG
+  var debugAttachedPlayer: AVPlayer? { playerLayer.player }
+  #endif
 
   init(frame: CGRect, assetId: String, host: PlaybackApiHost?) {
     boundAssetId = assetId

@@ -49,6 +49,11 @@ import UIKit
     )
     let listenModeService = ListenModeService(audioSession: audioSession)
     self.listenModeService = listenModeService
+    listenModeService.playbackHost = playbackHost
+    playbackHost.listenModeService = listenModeService
+    listenModeService.onCurrentItemChanged = { [weak playbackHost] in
+      playbackHost?.refreshListenSurfaceAttachment()
+    }
     ListenApiSetup.setUp(
       binaryMessenger: messenger,
       api: ListenApiHost(

@@ -27,12 +27,17 @@ private final class FakeListenSessionAccess: WakeTokAudioSessionCategoryAccess,
   var events: [String] = []
   var failActivation = false
   var failDeactivation = false
+  /// When set, [setCategory] records whether this player was already muted.
+  weak var observeMuteOnCategoryWrite: AVPlayer?
 
   init(category: AVAudioSession.Category = .soloAmbient) {
     self.category = category
   }
 
   func setCategory(_ category: AVAudioSession.Category) throws {
+    if let player = observeMuteOnCategoryWrite {
+      events.append(player.isMuted ? "muted-before-set" : "unmuted-before-set")
+    }
     self.category = category
     events.append("set:\(category.rawValue)")
   }
@@ -301,8 +306,9 @@ final class ListenAudioSessionTests: XCTestCase {
       access.failDeactivation = true
       session.endListen()
       let expected: AVAudioSession.Category = muted ? .ambient : .soloAmbient
-      XCTAssertEqual(access.events, ["deactivate", "set:\(expected.rawValue)"])
+      XCTAssertEqual(access.events, ["set:\(expected.rawValue)"])
       XCTAssertFalse(session.isListening)
+      XCTAssertFalse(access.events.contains("deactivate"))
     }
   }
 
@@ -467,7 +473,7 @@ final class ListenModeServiceTests: XCTestCase {
   }
 
   override func tearDown() {
-    service.exit(sessionId: service.state.sessionId)
+    service.exit(sessionId: service.state.sessionId, mode: .discard)
     service = nil
     files.forEach { try? FileManager.default.removeItem(at: $0) }
     files = []
@@ -489,7 +495,7 @@ final class ListenModeServiceTests: XCTestCase {
     let samples = try XCTUnwrap(buffer.floatChannelData)[0]
     for i in 0..<Int(count) { samples[i] = 0.01 * sinf(Float(i) * 0.3) }
     try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
-    return .ready(AVURLAsset(url: url))
+    return .ready(AVURLAsset(url: url), hasAudio: true)
   }
 
   private func enter(
@@ -729,7 +735,7 @@ final class ListenModeServiceTests: XCTestCase {
       XCTAssertTrue(command.isEnabled)
       loader.answer(try tone())
       waitFor("playing") { self.phase == .playing }
-      service.exit(sessionId: id)
+      service.exit(sessionId: id, mode: .discard)
       XCTAssertEqual(phase, .inactive)
       XCTAssertTrue(command.targets.isEmpty)
       XCTAssertTrue(command.isEnabled)
@@ -737,14 +743,14 @@ final class ListenModeServiceTests: XCTestCase {
       XCTAssertEqual(service.handleRemote(.play), .noActionableNowPlayingItem)
       XCTAssertNil(service.state.assetId)
       XCTAssertFalse(session.isListening)
-      XCTAssertEqual(access.events.filter { $0 == "deactivate" }.count, 1)
+      XCTAssertEqual(access.events.filter { $0 == "deactivate" }.count, 0)
       let requests = loader.requests.count
       XCTAssertFalse(service.play(sessionId: id))
       XCTAssertFalse(service.next(sessionId: id))
       loader.answer(try tone())
-      service.exit(sessionId: id)
+      service.exit(sessionId: id, mode: .discard)
       XCTAssertEqual(loader.requests.count, requests - 1)
-      XCTAssertEqual(access.events.filter { $0 == "deactivate" }.count, 1)
+      XCTAssertEqual(access.events.filter { $0 == "deactivate" }.count, 0)
       XCTAssertEqual(phase, .inactive)
     }
   }
@@ -761,8 +767,11 @@ final class ListenModeServiceTests: XCTestCase {
   }
 
   func testRepeatOneReplaysAndChangingModeReplacesPreparedVideo() throws {
+    // Prepare "b" before enter so setRepeatOne(false) does not spend wall
+    // time encoding audio while "a" may already have ended.
+    let next = try tone()
     let id = try enter(["a", "b"], repeatOne: true)
-    loader.answer(try tone(seconds: 1))
+    loader.answer(try tone(seconds: 2))
     let token = service.state.playToken
     XCTAssertTrue(loader.requests.isEmpty)
     waitFor("replay") { self.service.state.playToken > token }
@@ -770,7 +779,7 @@ final class ListenModeServiceTests: XCTestCase {
     XCTAssertEqual(service.state.round, 0)
 
     XCTAssertTrue(service.setRepeatOne(sessionId: id, repeatOne: false))
-    XCTAssertEqual(loader.answer(try tone()), "b")
+    XCTAssertEqual(loader.answer(next), "b")
     waitFor("b") { self.service.state.assetId == "b" && self.phase == .playing }
   }
 
@@ -801,11 +810,11 @@ final class ListenModeServiceTests: XCTestCase {
     try Data("not a video".utf8).write(to: url)
     _ = try enter(["a", "b"])
     loader.answer(try tone(seconds: 2))
-    XCTAssertEqual(loader.answer(.ready(AVURLAsset(url: url))), "b")
+    XCTAssertEqual(loader.answer(.ready(AVURLAsset(url: url), hasAudio: true)), "b")
     waitFor("playing a") { self.phase == .playing }
     // The queue player drops the failed item, so "b" is loaded once more.
     waitFor("b again") { !self.loader.requests.isEmpty }
-    XCTAssertEqual(loader.answer(.ready(AVURLAsset(url: url))), "b")
+    XCTAssertEqual(loader.answer(.ready(AVURLAsset(url: url), hasAudio: true)), "b")
     waitFor("blocked") { self.phase == .blocked }
     XCTAssertEqual(service.state.position, 1)
     XCTAssertEqual(service.state.blockReason, .playbackFailed)
@@ -897,5 +906,381 @@ final class ListenModeServiceTests: XCTestCase {
     XCTAssertTrue(service.play(sessionId: id))
     XCTAssertEqual(loader.answer(try tone()), "a")
     waitFor("playing again") { self.phase == .playing }
+  }
+
+  // MARK: - Cap 40.2
+
+  func testArmKeepsCurrentItemAndRefusesSteps() throws {
+    let id = try enter(["a", "b"])
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    XCTAssertEqual(service.state.assetId, "a")
+
+    let armed = try service.arm(fallbackTitle: "Video")
+    XCTAssertEqual(armed.sessionId, id + 1)
+    XCTAssertEqual(armed.phase, .awaitingPlan)
+    XCTAssertEqual(armed.assetId, "a")
+    XCTAssertTrue(armed.wantsPlay)
+    XCTAssertEqual(phase, .awaitingPlan)
+
+    XCTAssertFalse(service.next(sessionId: armed.sessionId))
+    XCTAssertFalse(service.previous(sessionId: armed.sessionId))
+    XCTAssertFalse(service.playAsset(sessionId: armed.sessionId, assetId: "b"))
+    XCTAssertFalse(service.setRepeatOne(sessionId: armed.sessionId, repeatOne: true))
+    XCTAssertEqual(service.state.assetId, "a")
+    XCTAssertFalse(access.events.contains("deactivate"))
+  }
+
+  func testAwaitingPlanPlayPauseToggleIntentOnly() throws {
+    let armed = try service.arm(fallbackTitle: "Video")
+    let id = armed.sessionId
+    XCTAssertTrue(armed.wantsPlay)
+    XCTAssertTrue(service.pause(sessionId: id))
+    XCTAssertFalse(service.state.wantsPlay)
+    XCTAssertEqual(phase, .awaitingPlan)
+    XCTAssertTrue(service.play(sessionId: id))
+    XCTAssertTrue(service.state.wantsPlay)
+    XCTAssertEqual(
+      service.handleRemote(.toggle),
+      MPRemoteCommandHandlerStatus.success
+    )
+    XCTAssertFalse(service.state.wantsPlay)
+  }
+
+  func testEnterFromArmKeepsSessionIdAndWantsPlay() throws {
+    let armed = try service.arm(fallbackTitle: "Video")
+    let id = armed.sessionId
+    XCTAssertTrue(service.pause(sessionId: id))
+    XCTAssertFalse(service.state.wantsPlay)
+
+    let entered = try service.enter(
+      ListenPlanDto(
+        orderedAssetIds: ["a", "b"],
+        order: .newest,
+        repeatOne: false,
+        fallbackTitle: "Video"
+      )
+    )
+    XCTAssertEqual(entered.sessionId, id)
+    XCTAssertFalse(entered.wantsPlay)
+    XCTAssertEqual(phase, .loading)
+    loader.answer(try tone())
+    settle(0.2)
+    XCTAssertEqual(phase, .paused)
+    XCTAssertFalse(service.state.wantsPlay)
+  }
+
+  func testExitWhileLoadingDoesNotHandOffAndReturnsTarget() throws {
+    let id = try enter(["a", "b"])
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    XCTAssertTrue(service.next(sessionId: id))
+    XCTAssertEqual(phase, .loading)
+    XCTAssertEqual(service.state.assetId, "b")
+
+    let result = service.exit(sessionId: id, mode: .continueAndHandoff)
+    XCTAssertFalse(result.handedOff)
+    XCTAssertEqual(result.assetId, "b")
+    XCTAssertEqual(phase, .inactive)
+    XCTAssertFalse(access.events.contains("deactivate"))
+  }
+
+  func testExitDiscardDoesNotHandOff() throws {
+    let id = try enter(["a"])
+    loader.answer(try tone())
+    waitFor("playing") { self.phase == .playing }
+    let result = service.exit(sessionId: id, mode: .discard)
+    XCTAssertFalse(result.handedOff)
+    XCTAssertEqual(result.assetId, "a")
+    XCTAssertEqual(phase, .inactive)
+    XCTAssertFalse(access.events.contains("deactivate"))
+  }
+
+  func testExitContinueHandsOffAndRebuildsQueue() throws {
+    let host = PlaybackApiHost(
+      binaryMessenger: ListenNullMessenger(),
+      audioSession: session
+    )
+    service.playbackHost = host
+    let id = try enter(["a", "b"])
+    loader.answer(try tone(seconds: 8))
+    waitFor("playing a") { self.phase == .playing }
+    waitFor("progress") {
+      (self.service.surfacePlayer?.currentTime().seconds ?? 0) > 0.3
+    }
+    let handedBefore = try XCTUnwrap(service.surfacePlayer)
+    let positionBefore = handedBefore.currentTime().seconds
+
+    let result = service.exit(sessionId: id, mode: .continueAndHandoff)
+    XCTAssertTrue(result.handedOff)
+    XCTAssertEqual(result.assetId, "a")
+    XCTAssertTrue(result.wantsPlay)
+    XCTAssertEqual(phase, .inactive)
+    XCTAssertFalse(session.isListening)
+    XCTAssertFalse(access.events.contains("deactivate"))
+    XCTAssertNil(service.surfacePlayer)
+    drainMainQueue()
+    let adopted = try XCTUnwrap(host.activePlayerForTests)
+    XCTAssertTrue(adopted === handedBefore)
+    XCTAssertGreaterThan(adopted.currentTime().seconds, 0.2)
+    XCTAssertEqual(adopted.currentTime().seconds, positionBefore, accuracy: 0.25)
+    XCTAssertEqual(adopted.timeControlStatus, .playing)
+  }
+
+  func testSilentVideoIsPlayableInForeground() throws {
+    let toneResult = try tone(seconds: 1)
+    guard case .ready(let asset, _) = toneResult else {
+      return XCTFail("tone fixture")
+    }
+    _ = try enter(["silent"])
+    loader.answer(.ready(asset, hasAudio: false))
+    waitFor("playing silent") { self.phase == .playing }
+    XCTAssertEqual(service.state.assetId, "silent")
+    XCTAssertNil(service.state.blockReason)
+    XCTAssertTrue(service.state.wantsPlay)
+  }
+
+  func testMuteAppliedBeforeCategoryOnExit() throws {
+    session.handleVideoMuteChange(muted: true) {}
+    let id = try enter(["a"])
+    loader.answer(try tone())
+    waitFor("playing") { self.phase == .playing }
+    access.events = []
+    let host = PlaybackApiHost(
+      binaryMessenger: ListenNullMessenger(),
+      audioSession: session
+    )
+    service.playbackHost = host
+    host.listenModeService = service
+    let listenPlayer = try XCTUnwrap(service.surfacePlayer)
+    access.observeMuteOnCategoryWrite = listenPlayer
+    let result = service.exit(sessionId: id, mode: .continueAndHandoff)
+    XCTAssertTrue(result.handedOff)
+    XCTAssertTrue(listenPlayer.isMuted)
+    // Order: mute already on the player at the category write.
+    XCTAssertEqual(
+      access.events,
+      [
+        "muted-before-set",
+        "set:\(AVAudioSession.Category.ambient.rawValue)",
+      ]
+    )
+    XCTAssertFalse(access.events.contains("deactivate"))
+  }
+
+  func testPlayListenAssetJumpsInRound() throws {
+    let id = try enter(["a", "b", "c"])
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    XCTAssertEqual(loader.answer(try tone()), "b") // prepared
+    XCTAssertTrue(service.playAsset(sessionId: id, assetId: "c"))
+    XCTAssertEqual(service.state.position, 2)
+    XCTAssertEqual(phase, .loading)
+    XCTAssertEqual(loader.answer(try tone()), "c")
+    waitFor("playing c") { self.phase == .playing }
+    XCTAssertEqual(service.state.assetId, "c")
+    // Same target does not restart.
+    let token = service.state.playToken
+    XCTAssertTrue(service.playAsset(sessionId: id, assetId: "c"))
+    XCTAssertEqual(service.state.playToken, token)
+    XCTAssertFalse(service.playAsset(sessionId: id, assetId: "missing"))
+  }
+
+  func testBackgroundSilentPausesAndPlayFails() throws {
+    let toneResult = try tone(seconds: 2)
+    guard case .ready(let asset, _) = toneResult else {
+      return XCTFail("tone fixture")
+    }
+    let id = try enter(["silent"])
+    loader.answer(.ready(asset, hasAudio: false))
+    waitFor("playing silent") { self.phase == .playing }
+    NotificationCenter.default.post(
+      name: UIApplication.didEnterBackgroundNotification, object: nil
+    )
+    settle(0.05)
+    XCTAssertEqual(phase, .paused)
+    XCTAssertFalse(service.state.wantsPlay)
+    XCTAssertFalse(service.play(sessionId: id))
+    XCTAssertEqual(phase, .paused)
+    NotificationCenter.default.post(
+      name: UIApplication.willEnterForegroundNotification, object: nil
+    )
+  }
+
+  func testBindSurfaceAfterTrackChangeAttachesMatchingIdOnly() throws {
+    let host = PlaybackApiHost(
+      binaryMessenger: ListenNullMessenger(),
+      audioSession: session
+    )
+    host.listenModeService = service
+    service.playbackHost = host
+    service.onCurrentItemChanged = { [weak host] in
+      host?.refreshListenSurfaceAttachment()
+    }
+    let id = try enter(["a", "b"])
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    XCTAssertEqual(loader.answer(try tone()), "b") // prepared
+
+    let matching = PlaybackSurfaceView(frame: .zero, assetId: "a", host: host)
+    XCTAssertTrue(matching.debugAttachedPlayer === service.surfacePlayer)
+
+    XCTAssertTrue(service.next(sessionId: id))
+    waitFor("playing b") { self.phase == .playing && self.service.state.assetId == "b" }
+
+    // Sound changed first; a late bind of the new page still attaches.
+    let late = PlaybackSurfaceView(frame: .zero, assetId: "b", host: host)
+    XCTAssertTrue(late.debugAttachedPlayer === service.surfacePlayer)
+
+    let mismatch = PlaybackSurfaceView(frame: .zero, assetId: "a", host: host)
+    XCTAssertNil(mismatch.debugAttachedPlayer)
+    _ = matching
+  }
+
+  func testListenReadyIdentityUsesListenAssetFeedIndexAndEpoch() throws {
+    let host = PlaybackApiHost(
+      binaryMessenger: ListenNullMessenger(),
+      audioSession: session
+    )
+    host.listenModeService = service
+    service.playbackHost = host
+    service.onCurrentItemChanged = { [weak host] in
+      host?.refreshListenSurfaceAttachment()
+    }
+    _ = try enter(["a"])
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    try host.syncPlanPosition(assetIdentifier: "a", feedIndex: 3)
+    let surface = PlaybackSurfaceView(frame: .zero, assetId: "a", host: host)
+    let identity = try XCTUnwrap(host.debugSurfaceReadyIdentityForTests())
+    XCTAssertEqual(identity.assetIdentifier, "a")
+    XCTAssertEqual(identity.feedIndex, 3)
+    XCTAssertEqual(identity.clearEpoch, Int64(host.clearEpochForTests))
+    _ = surface
+  }
+
+  func testHandoffThenItemEndLoopsFromZero() throws {
+    let host = PlaybackApiHost(
+      binaryMessenger: ListenNullMessenger(),
+      audioSession: session
+    )
+    host.listenModeService = service
+    service.playbackHost = host
+    let id = try enter(["a"])
+    loader.answer(try tone(seconds: 1.2))
+    waitFor("playing a") { self.phase == .playing }
+    let result = service.exit(sessionId: id, mode: .continueAndHandoff)
+    XCTAssertTrue(result.handedOff)
+    drainMainQueue()
+    let handed = try XCTUnwrap(host.activePlayerForTests as? AVQueuePlayer)
+    XCTAssertEqual(handed.actionAtItemEnd, .pause)
+    // Must observe progress past the start before claiming a loop-back.
+    waitFor("past 0.25s") {
+      (host.activePlayerForTests?.currentTime().seconds ?? 0) > 0.25
+    }
+    waitFor("looped to start") {
+      guard let player = host.activePlayerForTests else { return false }
+      return player.currentTime().seconds < 0.2
+        && player.timeControlStatus == .playing
+    }
+  }
+
+  func testPauseAndHandoffReturnsWantsPlayFromBeforePause() throws {
+    let host = PlaybackApiHost(
+      binaryMessenger: ListenNullMessenger(),
+      audioSession: session
+    )
+    service.playbackHost = host
+    let id = try enter(["a"])
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    XCTAssertTrue(service.state.wantsPlay)
+    let result = service.exit(sessionId: id, mode: .pauseAndHandoff)
+    XCTAssertTrue(result.handedOff)
+    XCTAssertTrue(result.wantsPlay)
+    drainMainQueue()
+    XCTAssertEqual(host.activePlayerForTests?.timeControlStatus, .paused)
+  }
+
+  func testAwaitingPlanDisconnectThenEnterDoesNotAutoPlay() throws {
+    let armed = try service.arm(fallbackTitle: "Video")
+    let id = armed.sessionId
+    XCTAssertTrue(armed.wantsPlay)
+    post(
+      AVAudioSession.routeChangeNotification,
+      AVAudioSessionRouteChangeReasonKey,
+      AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+    )
+    XCTAssertFalse(service.state.wantsPlay)
+    let entered = try service.enter(
+      ListenPlanDto(
+        orderedAssetIds: ["a"],
+        order: .newest,
+        repeatOne: false,
+        fallbackTitle: "Video"
+      )
+    )
+    XCTAssertEqual(entered.sessionId, id)
+    XCTAssertFalse(entered.wantsPlay)
+    loader.answer(try tone())
+    settle(0.3)
+    XCTAssertEqual(phase, .paused)
+    XCTAssertFalse(service.state.wantsPlay)
+  }
+
+  func testAwaitingPlanWithPriorItemExitHandsOffPaused() throws {
+    let host = PlaybackApiHost(
+      binaryMessenger: ListenNullMessenger(),
+      audioSession: session
+    )
+    service.playbackHost = host
+    let id = try enter(["a", "b"])
+    loader.answer(try tone())
+    waitFor("playing a") { self.phase == .playing }
+    let armed = try service.arm(fallbackTitle: "Video")
+    XCTAssertEqual(armed.phase, .awaitingPlan)
+    XCTAssertEqual(armed.assetId, "a")
+    let result = service.exit(
+      sessionId: armed.sessionId,
+      mode: .continueAndHandoff
+    )
+    XCTAssertTrue(result.handedOff)
+    XCTAssertEqual(result.assetId, "a")
+    XCTAssertFalse(result.wantsPlay)
+    drainMainQueue()
+    XCTAssertEqual(host.activePlayerForTests?.timeControlStatus, .paused)
+    _ = id
+  }
+
+  func testPlayAssetOnBlockedCurrentReloads() throws {
+    let id = try enter(["a"])
+    loader.answer(.blocked(.notOnDevice))
+    waitFor("blocked") { self.phase == .blocked }
+    XCTAssertEqual(service.state.assetId, "a")
+    XCTAssertTrue(service.playAsset(sessionId: id, assetId: "a"))
+    XCTAssertEqual(phase, .loading)
+    XCTAssertEqual(loader.answer(try tone()), "a")
+    waitFor("playing a") { self.phase == .playing }
+    XCTAssertNil(service.state.blockReason)
+  }
+
+  func testBrowseBindSurfaceRejectsMismatchedId() throws {
+    let host = PlaybackApiHost(
+      binaryMessenger: ListenNullMessenger(),
+      audioSession: session
+    )
+    host.debugSetRuntimeObserveContextForTests(
+      planId: "p",
+      currentAssetIdentifier: "v1",
+      feedIndex: 0,
+      activeAssetId: "v1",
+      activePlayer: AVPlayer(),
+      activeItemDidPlayToEnd: false
+    )
+    XCTAssertFalse(session.isListening)
+    let mismatch = PlaybackSurfaceView(frame: .zero, assetId: "other", host: host)
+    XCTAssertNil(mismatch.debugAttachedPlayer)
+    let match = PlaybackSurfaceView(frame: .zero, assetId: "v1", host: host)
+    XCTAssertNotNil(match.debugAttachedPlayer)
   }
 }

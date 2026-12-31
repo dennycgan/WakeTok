@@ -103,6 +103,7 @@ Future<void> startBrowseListReset(
   announce(l10n.mainBrowseListResetInProgress);
   switch (await reset) {
     case BrowseListResetOutcome.completed:
+    case BrowseListResetOutcome.completedNoVideos:
       final list = container.read(browseSessionProvider).asData?.value;
       if (list != null && list.orderedAssetIds.isNotEmpty) {
         announce(l10n.mainBrowseListResetDone);

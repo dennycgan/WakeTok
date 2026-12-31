@@ -11,7 +11,7 @@ import 'package:waketok/domain/source/source_reference.dart';
 import 'package:waketok/features/library_smoke/asset_source_providers.dart';
 import 'package:waketok/features/library_smoke/playback_providers.dart';
 import 'package:waketok/features/library_smoke/presentation_providers.dart';
-import 'package:waketok/features/listen_debug/listen_providers.dart';
+import 'package:waketok/app/listen_repository_provider.dart';
 import 'package:waketok/l10n/app_localizations.dart';
 
 const _maxVideos = 50;
@@ -60,7 +60,9 @@ class _ListenDebugPageState extends ConsumerState<ListenDebugPage> {
   @override
   void dispose() {
     unawaited(_subscription?.cancel());
-    if (_state.isActive) unawaited(_listen.exit(_state.sessionId));
+    if (_state.isActive) {
+      unawaited(_listen.exit(_state.sessionId, ListenExitMode.discard));
+    }
     super.dispose();
   }
 
@@ -150,7 +152,7 @@ class _ListenDebugPageState extends ConsumerState<ListenDebugPage> {
         _onState(state);
       } else {
         // The page closed first, so dispose() did not know this session.
-        await _listen.exit(state.sessionId);
+        await _listen.exit(state.sessionId, ListenExitMode.discard);
       }
     } on ListenEnterException catch (error) {
       if (mounted) setState(() => _enterFailure = error.failure);
@@ -275,7 +277,17 @@ class _ListenDebugPageState extends ConsumerState<ListenDebugPage> {
             button(
               'listenDebugExit',
               l10n.listenDebugExit,
-              active ? () => _listen.exit(id) : null,
+              active
+                  ? () => _listen.exit(id, ListenExitMode.discard)
+                  : null,
+            ),
+            button(
+              'listenDebugExitContinue',
+              l10n.listenDebugExitContinue,
+              active
+                  ? () =>
+                        _listen.exit(id, ListenExitMode.continueAndHandoff)
+                  : null,
             ),
             button(
               'listenDebugPrevious',
@@ -306,6 +318,7 @@ class _ListenDebugPageState extends ConsumerState<ListenDebugPage> {
   String _stateText(AppLocalizations l10n) {
     final phase = switch (_state.phase) {
       ListenPhase.inactive => l10n.listenDebugPhaseInactive,
+      ListenPhase.awaitingPlan => l10n.listenDebugPhaseAwaitingPlan,
       ListenPhase.loading => l10n.listenDebugPhaseLoading,
       ListenPhase.playing => l10n.listenDebugPhasePlaying,
       ListenPhase.buffering => l10n.listenDebugPhaseBuffering,
