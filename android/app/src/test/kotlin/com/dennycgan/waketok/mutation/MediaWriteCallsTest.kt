@@ -10,6 +10,9 @@ import org.junit.Test
  * Calls that can change or delete a file may stand only in MediaWriter, behind
  * the lock. PrivateRecords may write in the app's own folder. The two older
  * files below write only their own cache files, with an exact number of calls.
+ *
+ * Cap A5.3: createDeleteRequest and resolver.delete each appear once in
+ * MediaWriter only. createTrashRequest and createFavoriteRequest stay banned.
  */
 class MediaWriteCallsTest {
     private val calls =
@@ -32,11 +35,16 @@ class MediaWriteCallsTest {
 
     private fun count(source: String): Int = source.lines().sumOf { calls.findAll(it.substringBefore("//")).count() }
 
-    private val forbidden =
-        Regex("""\bcreate(Delete|Trash|Favorite)Request\b|\b(resolver|contentResolver|ContentResolver)\s*(\(\))?\s*\.\s*delete\s*\(""")
+    private val stillForbidden =
+        Regex("""\bcreate(Trash|Favorite)Request\b""")
+
+    private val deleteApis =
+        Regex("""\bcreateDeleteRequest\b|\b(resolver|contentResolver|ContentResolver)\s*(\(\))?\s*\.\s*delete\s*\(""")
 
     private val lowLevel =
-        Regex("""\bsystem(WriteRequest|MoveRow|SetRowPath|CreateEmptyFile|Rename|RemovePlaceholder|Rescan)\b""")
+        Regex(
+            """\bsystem(WriteRequest|DeleteRequest|DeleteRow|MoveRow|SetRowPath|CreateEmptyFile|Rename|RemovePlaceholder|Rescan)\b""",
+        )
 
     private fun sources() = collectMainSources(appDir()).filter { "/generated/" !in it.relativePath }
 
@@ -53,18 +61,30 @@ class MediaWriteCallsTest {
     }
 
     @Test
-    fun mediaIsNeverDeletedTrashedOrMarked() {
-        val found = sources().filter { forbidden.containsMatchIn(it.text) }.map { it.relativePath }
+    fun trashAndFavouriteStayForbidden() {
+        val found = sources().filter { stillForbidden.containsMatchIn(it.text) }.map { it.relativePath }
         assertEquals(emptyList<String>(), found)
         for (line in listOf(
-            "MediaStore.createDeleteRequest(resolver, uris)",
             "MediaStore.createTrashRequest(resolver, uris, true)",
             "MediaStore.createFavoriteRequest(resolver, uris, true)",
-            "resolver.delete(uri, null, null)",
-            "app.contentResolver.delete(uri, null, null)",
         )) {
-            assertTrue(line, forbidden.containsMatchIn(line))
+            assertTrue(line, stillForbidden.containsMatchIn(line))
         }
+    }
+
+    @Test
+    fun deleteApisOnlyInMediaWriterOnceEach() {
+        val hits =
+            sources()
+                .map { it.relativePath.substringAfterLast("/waketok/") to deleteApis.findAll(it.text).count() }
+                .filter { it.second > 0 }
+        assertEquals(listOf(WRITER to 2), hits)
+        val writer = sources().single { it.relativePath.endsWith("/waketok/$WRITER") }.text
+        assertEquals(1, Regex("""\bcreateDeleteRequest\b""").findAll(writer).count())
+        assertEquals(
+            1,
+            Regex("""\b(resolver|contentResolver|ContentResolver)\s*(\(\))?\s*\.\s*delete\s*\(""").findAll(writer).count(),
+        )
     }
 
     @Test
@@ -74,7 +94,7 @@ class MediaWriteCallsTest {
         assertEquals(listOf(WRITER), users)
         val writer = sources().single { it.relativePath.endsWith("/waketok/$WRITER") }.text
         val declared = Regex("""fun (system\w+)\(""").findAll(writer).map { it.groupValues[1] }.toSet()
-        assertEquals(7, declared.size)
+        assertEquals(9, declared.size)
         for (name in declared) assertTrue(name, lowLevel.matches(name))
     }
 

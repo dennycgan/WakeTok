@@ -18,6 +18,12 @@ internal sealed interface MoveOutcome {
     data class Failed(val failure: MoveFailure) : MoveOutcome
 }
 
+internal sealed interface DeleteOutcome {
+    data object Deleted : DeleteOutcome
+
+    data class Failed(val failure: MoveFailure) : DeleteOutcome
+}
+
 internal enum class Recovery { NOTHING, FINISHED, CLEARED, KEPT, ABANDONED, SKIPPED }
 
 /** The link between one move and the screen that started it. */
@@ -115,6 +121,136 @@ internal class MutationEngine(
             }
         log("move end result=$result ms=$ms waitMs=$waitMs")
         return outcome
+    }
+
+    suspend fun deleteAsset(id: MediaId?, gate: MoveGate): DeleteOutcome {
+        val start = System.nanoTime()
+        var waitMs = 0L
+        val timed =
+            object : MoveGate {
+                override suspend fun confirm(request: WriteConfirmation): Boolean {
+                    val waited = System.nanoTime()
+                    return try {
+                        gate.confirm(request)
+                    } finally {
+                        waitMs += (System.nanoTime() - waited) / 1_000_000
+                    }
+                }
+
+                override fun commit(): Boolean = gate.commit()
+            }
+        log("delete start")
+        val outcome =
+            try {
+                runDelete(id, timed)
+            } catch (stop: MoveStop) {
+                if (stop.failure != MoveFailure.CANCELLED) log("delete refused reason=${stop.reason}")
+                DeleteOutcome.Failed(stop.failure)
+            } catch (error: LockRefusal) {
+                log("delete refused reason=LOCK_${error.rule}")
+                DeleteOutcome.Failed(
+                    if (error.rule == LockRule.NOT_FOUND) MoveFailure.ASSET_UNAVAILABLE else MoveFailure.UNKNOWN,
+                )
+            } catch (error: Exception) {
+                log("delete failed ${describe(error)}")
+                DeleteOutcome.Failed(MoveFailure.UNKNOWN)
+            }
+        val total = (System.nanoTime() - start) / 1_000_000
+        val ms = (total - waitMs).coerceAtLeast(0)
+        val result =
+            when (outcome) {
+                is DeleteOutcome.Deleted -> "DELETED"
+                is DeleteOutcome.Failed -> outcome.failure.name
+            }
+        log("delete end result=$result ms=$ms waitMs=$waitMs")
+        return outcome
+    }
+
+    private suspend fun runDelete(id: MediaId?, gate: MoveGate): DeleteOutcome {
+        val lock =
+            try {
+                locks.read()
+            } catch (_: Exception) {
+                null
+            } ?: throw LockRefusal(LockRule.NO_LOCK)
+        if (lock.libraryVersion != reader.libraryVersion()) throw LockRefusal(LockRule.LIBRARY_CHANGED)
+        if (byPath && !reader.isLegacyStorage()) throw MoveStop(MoveFailure.UNKNOWN, "NO_LEGACY_STORAGE")
+
+        finishInterrupted(abandonIfStuck = true)
+
+        val mediaId = id ?: throw MoveStop(MoveFailure.ASSET_UNAVAILABLE, "NO_ASSET")
+        val before =
+            try {
+                reader.row(mediaId)
+            } catch (error: Exception) {
+                throw MoveStop(MoveFailure.UNKNOWN, "ROW_QUERY ${describe(error)}")
+            } ?: throw MoveStop(MoveFailure.ASSET_UNAVAILABLE, "NO_ASSET")
+
+        val sourcePath = before.path
+        val volume = mediaId.volumeName
+        val allowed: Boolean
+        if (byPath) {
+            if (!gate.commit()) throw MoveStop(MoveFailure.CANCELLED, "CANCELLED")
+            // Lock again in the same call path as the delete itself.
+            try {
+                writer.deleteRow(mediaId)
+            } catch (refusal: LockRefusal) {
+                throw refusal
+            } catch (error: Exception) {
+                // System/IO error: do not delete again; settle by what remains.
+                log("delete row failed ${describe(error)}")
+            }
+            allowed = true
+        } else {
+            val request = writer.deleteRequest(mediaId)
+            allowed = gate.confirm(request)
+        }
+
+        return settleDelete(
+            volume = volume,
+            sourcePath = sourcePath,
+            id = mediaId,
+            allowed = allowed,
+        )
+    }
+
+    private suspend fun settleDelete(
+        volume: String,
+        sourcePath: String,
+        id: MediaId,
+        allowed: Boolean,
+    ): DeleteOutcome {
+        val remains =
+            try {
+                RemainsRules.check(
+                    volumePresent = volume in reader.volumes(),
+                    fileExists = reader.disk(sourcePath) != null,
+                    rowExists = reader.row(id) != null,
+                )
+            } catch (error: Exception) {
+                log("delete remains failed ${describe(error)}")
+                return DeleteOutcome.Failed(MoveFailure.UNKNOWN)
+            }
+        when (remains) {
+            null -> return DeleteOutcome.Deleted
+            RemainsRule.FILE_AND_ROW_REMAIN ->
+                return if (!allowed) {
+                    DeleteOutcome.Failed(MoveFailure.CANCELLED)
+                } else {
+                    DeleteOutcome.Failed(MoveFailure.UNKNOWN)
+                }
+            RemainsRule.FILE_REMAINS -> {
+                try {
+                    writer.rescan(sourcePath)
+                } catch (error: Exception) {
+                    log("delete rescan failed ${describe(error)}")
+                }
+                return DeleteOutcome.Failed(MoveFailure.UNKNOWN)
+            }
+            RemainsRule.ROW_REMAINS,
+            RemainsRule.UNABLE_TO_CONFIRM,
+            -> return DeleteOutcome.Failed(MoveFailure.UNKNOWN)
+        }
     }
 
     private suspend fun run(id: MediaId?, folderId: FolderId?, catalog: MoveCatalog, gate: MoveGate): MoveOutcome {

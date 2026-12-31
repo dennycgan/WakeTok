@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -139,7 +140,14 @@ class MutationSessionTest {
         val records = PrivateRecords(dir)
         val writer = MediaWriter(media, media, LockStore(records), OperationJournal(records))
         val target = MoveTarget(PRIMARY, "Pictures/Trips/")
-        for (call in listOf<() -> Unit>({ writer.writeRequest(old) }, { writer.moveRow(old, target) })) {
+        for (
+            call in listOf<() -> Unit>(
+                { writer.writeRequest(old) },
+                { writer.moveRow(old, target) },
+                { writer.deleteRequest(old) },
+                { writer.deleteRow(old) },
+            )
+        ) {
             try {
                 call()
                 throw AssertionError("Not refused")
@@ -493,5 +501,253 @@ class MutationSessionTest {
         File(dir, "lock").delete()
         prepare()
         assertEquals(1_000L, locks.read()!!.maxId)
+    }
+
+    // Permanent delete (Cap A5.3)
+
+    private fun startDelete(id: MediaId? = photo) = session.startDelete(id) { true }
+
+    private fun awaitDelete(handle: DeleteHandle) =
+        runBlocking { withTimeout(5_000) { handle.result.await() } }
+
+    private fun deleteAllowing(id: MediaId? = photo): DeleteOutcome {
+        val handle = startDelete(id)
+        val confirmation = runBlocking { withTimeout(5_000) { handle.confirmation.await() } }
+        if (confirmation != null) {
+            media.simulateSystemDeleted(id!!)
+            handle.allow()
+        }
+        return awaitDelete(handle)
+    }
+
+    @Test
+    fun deleteOnAndroid11RemovesFileAndRow() {
+        val path = media.pathOf(photo)
+        assertEquals(DeleteOutcome.Deleted, deleteAllowing())
+        assertNull(media.rows[photo])
+        assertNull(media.files[path])
+        assertTrue(media.writes.contains("deleteRequest"))
+        assertFalse(media.writes.contains("delete"))
+        assertNull(journal.read())
+        assertTrue(media.logs.any { it.startsWith("delete end result=DELETED") })
+    }
+
+    @Test
+    fun deleteDenyLeavesFileAndReturnsCancelled() {
+        val handle = startDelete()
+        runBlocking { withTimeout(5_000) { handle.confirmation.await() } }
+        handle.deny()
+        assertEquals(DeleteOutcome.Failed(MoveFailure.CANCELLED), awaitDelete(handle))
+        assertTrue(photo in media.rows)
+        assertTrue(media.pathOf(photo) in media.files)
+    }
+
+    @Test
+    fun deleteOnAndroid10UsesResolverDelete() {
+        setUp(29)
+        assertEquals(DeleteOutcome.Deleted, deleteAllowing())
+        assertNull(media.rows[photo])
+        assertTrue(media.writes.contains("delete"))
+        assertFalse(media.writes.contains("deleteRequest"))
+    }
+
+    @Test
+    fun deleteLockRefusalDoesNotShowDialog() {
+        File(dir, "lock").delete()
+        val handle = startDelete()
+        assertNull(runBlocking { withTimeout(5_000) { handle.confirmation.await() } })
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(handle))
+        assertFalse(media.writes.contains("deleteRequest"))
+        assertTrue(photo in media.rows)
+    }
+
+    @Test
+    fun deleteMissingAssetIsUnavailable() {
+        assertEquals(
+            DeleteOutcome.Failed(MoveFailure.ASSET_UNAVAILABLE),
+            deleteAllowing(MediaId(PRIMARY, 999)),
+        )
+    }
+
+    @Test
+    fun deleteWithoutWriteIsUnauthorized() {
+        assertEquals(
+            DeleteOutcome.Failed(MoveFailure.UNAUTHORIZED),
+            awaitDelete(session.startDelete(photo) { false }),
+        )
+    }
+
+    @Test
+    fun deleteWhenVolumeGoneIsUnknown() {
+        val handle = startDelete()
+        runBlocking { withTimeout(5_000) { handle.confirmation.await() } }
+        media.mounted.clear()
+        media.simulateSystemDeleted(photo)
+        handle.allow()
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(handle))
+    }
+
+    @Test
+    fun deleteSystemSaysSuccessButFileRemainsIsUnknown() {
+        val handle = startDelete()
+        runBlocking { withTimeout(5_000) { handle.confirmation.await() } }
+        // Allow without removing — system lied.
+        handle.allow()
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(handle))
+        assertTrue(photo in media.rows)
+    }
+
+    @Test
+    fun deleteRowGoneFileRemainsRescansAndFails() {
+        setUp(29)
+        media.deleteLeavesFile = true
+        val path = media.pathOf(photo)
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(startDelete()))
+        assertTrue(media.writes.any { it.startsWith("rescan:") })
+        assertTrue(path in media.files)
+        assertTrue(media.rows.values.any { it.path == path })
+    }
+
+    @Test
+    fun deleteRowRemainsFileGoneDoesNotRescan() {
+        setUp(29)
+        media.deleteLeavesRow = true
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(startDelete()))
+        assertFalse(media.writes.any { it.startsWith("rescan:") })
+        assertTrue(photo in media.rows)
+    }
+
+    @Test
+    fun moveWhileDeleteRunsIsRefused() {
+        val deleting = startDelete()
+        runBlocking { withTimeout(5_000) { deleting.confirmation.await() } }
+        assertEquals(unknown, await(start()))
+        media.simulateSystemDeleted(photo)
+        deleting.allow()
+        assertEquals(DeleteOutcome.Deleted, awaitDelete(deleting))
+        val next = media.add(30, "DCIM/Camera/", "after.jpg")
+        assertEquals(MoveOutcome.Moved(next, null), move(next))
+    }
+
+    @Test
+    fun deleteWhileMoveRunsIsRefused() {
+        val moving = start()
+        runBlocking { withTimeout(5_000) { moving.confirmation.await() } }
+        assertEquals(
+            DeleteOutcome.Failed(MoveFailure.UNKNOWN),
+            awaitDelete(startDelete()),
+        )
+        moving.allow()
+        await(moving)
+    }
+
+    @Test
+    fun deleteCloseWhileWaitingDoesNotReplyCancelledAtSession() {
+        // Session-level: abandon during confirm yields CANCELLED only when both remain.
+        val handle = startDelete()
+        runBlocking { withTimeout(5_000) { handle.confirmation.await() } }
+        assertTrue(handle.abandon())
+        assertEquals(DeleteOutcome.Failed(MoveFailure.CANCELLED), awaitDelete(handle))
+        // Session is free for a new delete.
+        assertEquals(DeleteOutcome.Deleted, deleteAllowing())
+    }
+
+    @Test
+    fun deleteConfirmationIsHandledOnce() {
+        val handle = startDelete()
+        runBlocking { withTimeout(5_000) { handle.confirmation.await() } }
+        media.simulateSystemDeleted(photo)
+        handle.allow()
+        handle.deny()
+        assertEquals(DeleteOutcome.Deleted, awaitDelete(handle))
+    }
+
+    @Test
+    fun deleteChecksLockBeforeDialog() {
+        val handle = startDelete()
+        // Confirmation means requireAllowed already passed for the request.
+        assertNotNull(runBlocking { withTimeout(5_000) { handle.confirmation.await() } })
+        assertTrue(media.writes.contains("deleteRequest"))
+        handle.deny()
+        awaitDelete(handle)
+    }
+
+    @Test
+    fun deleteOnAndroid10ChecksLockBeforeDelete() {
+        setUp(29)
+        File(dir, "lock").delete()
+        val handle = startDelete()
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(handle))
+        assertFalse(media.writes.contains("delete"))
+    }
+
+    @Test
+    fun deleteLockedOldFileIsRefusedWithoutWriteOn29And30() {
+        for (sdk in listOf(29, 30)) {
+            setUp(sdk)
+            val path = media.pathOf(old)
+            val handle = startDelete(old)
+            assertNull(runBlocking { withTimeout(5_000) { handle.confirmation.await() } })
+            assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(handle))
+            assertFalse(media.writes.contains("deleteRequest"))
+            assertFalse(media.writes.contains("delete"))
+            assertTrue(media.logs.any { "LOCK_OLD_ID" in it || "rule=OLD_ID" in it })
+            assertTrue(old in media.rows)
+            assertTrue(path in media.files)
+        }
+    }
+
+    @Test
+    fun deleteOnAndroid10SystemErrorButGoneIsSuccess() {
+        setUp(29)
+        media.deleteFailMode = FakeMedia.DeleteFailMode.REMOVE_ALL
+        val path = media.pathOf(photo)
+        assertEquals(DeleteOutcome.Deleted, awaitDelete(startDelete()))
+        assertNull(media.rows[photo])
+        assertNull(media.files[path])
+        assertTrue(media.logs.any { "delete row failed" in it })
+        assertEquals(1, media.writes.count { it == "delete" })
+    }
+
+    @Test
+    fun deleteOnAndroid10SystemErrorButRemainsIsUnknownNotCancelled() {
+        setUp(29)
+        media.deleteFailMode = FakeMedia.DeleteFailMode.LEAVE_ALL
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(startDelete()))
+        assertTrue(photo in media.rows)
+        assertTrue(media.pathOf(photo) in media.files)
+        assertFalse(media.logs.any { "result=CANCELLED" in it })
+        assertTrue(media.logs.any { "result=UNKNOWN" in it })
+        assertEquals(1, media.writes.count { it == "delete" })
+    }
+
+    @Test
+    fun deleteOnAndroid10SystemErrorRowGoneFileRemainsRescansAndFails() {
+        setUp(29)
+        media.deleteFailMode = FakeMedia.DeleteFailMode.LEAVE_FILE
+        val path = media.pathOf(photo)
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(startDelete()))
+        assertTrue(media.writes.any { it.startsWith("rescan:") })
+        assertTrue(path in media.files)
+        assertEquals(1, media.writes.count { it == "delete" })
+    }
+
+    @Test
+    fun deleteOnAndroid10WithoutLegacyStorageIsRefusedWithoutWrite() {
+        setUp(29)
+        media.legacy = false
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(startDelete()))
+        assertTrue(media.logs.any { "NO_LEGACY_STORAGE" in it })
+        assertTrue(media.writes.isEmpty())
+        assertTrue(photo in media.rows)
+    }
+
+    @Test
+    fun deleteRemainsQueryFailureIsUnknown() {
+        setUp(29)
+        media.volumesFail = true
+        assertEquals(DeleteOutcome.Failed(MoveFailure.UNKNOWN), awaitDelete(startDelete()))
+        assertTrue(media.logs.any { "delete remains failed" in it })
+        assertTrue(media.logs.any { "result=UNKNOWN" in it })
     }
 }

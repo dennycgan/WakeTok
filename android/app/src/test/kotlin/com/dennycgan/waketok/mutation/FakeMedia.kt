@@ -44,12 +44,34 @@ internal class FakeMedia(override val sdkInt: Int = 30) : MediaReads, MediaWrite
     var renameFails = false
     var rowUpdateFails = false
     var rowUpdateIgnored = false
+    var deleteIgnored = false
+    /**
+     * How [systemDeleteRow] fails after writing "delete". Used for Android 10
+     * "system reported an error" settle tests.
+     */
+    var deleteFailMode = DeleteFailMode.NONE
+    /** Removes the row but leaves the file (Android 10 orphan-row case). */
+    var deleteLeavesFile = false
+    /** Removes the file but leaves the row (row-only remains). */
+    var deleteLeavesRow = false
     var rescanWorks = true
     var rescanFails = false
+    /** When true, [volumes] throws (settleDelete inspection failure). */
+    var volumesFail = false
     var onWrite: (String) -> Unit = {}
     var lastType: String? = null
     private var nextInode = 100L
     private var nextId = 1_000L
+
+    enum class DeleteFailMode {
+        NONE,
+        /** Throw; leave row and file. */
+        LEAVE_ALL,
+        /** Remove row and file, then throw. */
+        REMOVE_ALL,
+        /** Remove row, leave file, then throw. */
+        LEAVE_FILE,
+    }
 
     fun root(volume: String = PRIMARY) = if (volume == PRIMARY) "/storage/emulated/0" else "/storage/$volume"
 
@@ -76,7 +98,11 @@ internal class FakeMedia(override val sdkInt: Int = 30) : MediaReads, MediaWrite
     override fun nowSec() = now
     override fun isLegacyStorage() = legacy
     override fun libraryVersion() = version
-    override fun volumes(): Set<String> = mounted
+    override fun volumes(): Set<String> {
+        if (volumesFail) throw IOException("volumes")
+        return mounted
+    }
+
     override fun row(id: MediaId) = rows[id]
     override fun rowsAt(volume: String, path: String) = rows.values.filter { it.id.volumeName == volume && it.path == path }
     override fun disk(path: String) = files[path]
@@ -109,6 +135,38 @@ internal class FakeMedia(override val sdkInt: Int = 30) : MediaReads, MediaWrite
     override fun systemWriteRequest(row: MediaRow): WriteConfirmation {
         wrote("request")
         return WriteConfirmation(null)
+    }
+
+    override fun systemDeleteRequest(row: MediaRow): WriteConfirmation {
+        wrote("deleteRequest")
+        return WriteConfirmation(null)
+    }
+
+    override fun systemDeleteRow(row: MediaRow): Int {
+        wrote("delete")
+        when (deleteFailMode) {
+            DeleteFailMode.LEAVE_ALL -> throw IOException(row.path)
+            DeleteFailMode.REMOVE_ALL -> {
+                rows.remove(row.id)
+                files.remove(row.path)
+                throw IOException(row.path)
+            }
+            DeleteFailMode.LEAVE_FILE -> {
+                rows.remove(row.id)
+                throw IOException(row.path)
+            }
+            DeleteFailMode.NONE -> Unit
+        }
+        if (deleteIgnored) return 1
+        if (!deleteLeavesRow) rows.remove(row.id)
+        if (!deleteLeavesFile) files.remove(row.path)
+        return 1
+    }
+
+    /** Simulates Android 11 system delete after the user taps Allow. */
+    fun simulateSystemDeleted(id: MediaId) {
+        val row = rows.remove(id) ?: return
+        files.remove(row.path)
     }
 
     override fun systemMoveRow(row: MediaRow, relativePath: String, mimeType: String?): Int {

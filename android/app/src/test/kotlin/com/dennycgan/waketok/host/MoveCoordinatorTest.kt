@@ -37,6 +37,7 @@ class MoveCoordinatorTest {
 
     private val queue = TestQueue()
     private val code = MoveCoordinator.CONFIRM_REQUEST_CODE
+    private val deleteCode = MoveCoordinator.DELETE_CONFIRM_REQUEST_CODE
     private lateinit var media: FakeMedia
     private lateinit var session: MutationSession
     private lateinit var trips: FolderId
@@ -53,6 +54,7 @@ class MoveCoordinatorTest {
         var showFails = false
         var pending: ((Boolean) -> Unit)? = null
         override fun hasFullAccess() = access
+        override fun hasLibraryAccess() = access
         override fun requestWriteAccess(done: (Boolean) -> Unit) {
             asked++
             // Match PermissionController: nothing missing → callback at once.
@@ -62,8 +64,10 @@ class MoveCoordinatorTest {
                 pending = done
             }
         }
+        var lastRequestCode = 0
         override fun showConfirmation(request: WriteConfirmation, requestCode: Int) {
-            assertEquals(code, requestCode)
+            lastRequestCode = requestCode
+            assertTrue(requestCode == code || requestCode == deleteCode)
             if (showFails) throw IllegalStateException()
             shown++
         }
@@ -77,13 +81,16 @@ class MoveCoordinatorTest {
         val screen = Screen()
         val scope = CoroutineScope(SupervisorJob() + queue)
         val replies = mutableListOf<Result<AndroidMoveResultDto>>()
+        val deleteReplies = mutableListOf<Result<Unit>>()
         val moves =
             MoveCoordinator(
                 session,
                 screen,
                 object : MoveInputs, MoveCatalog by media {
                     override fun hasFullAccess() = access
+                    override fun hasLibraryAccess() = access
                     override fun mayWrite() = access && write
+                    override fun mayDelete() = access && write
                 },
                 scope,
             )
@@ -104,6 +111,11 @@ class MoveCoordinatorTest {
             queue.drain()
         }
 
+        fun delete(id: MediaId = photo) {
+            host.deleteAsset(id.encode()) { deleteReplies += it }
+            queue.drain()
+        }
+
         fun targets(): Result<AndroidMoveTargetsDto> {
             var result: Result<AndroidMoveTargetsDto>? = null
             host.listMoveTargets(photo.encode()) { result = it }
@@ -117,6 +129,8 @@ class MoveCoordinatorTest {
         }
 
         fun error() = (replies.single().exceptionOrNull() as FlutterError).code
+
+        fun deleteError() = (deleteReplies.single().exceptionOrNull() as FlutterError).code
     }
 
     private fun setUp(sdk: Int = 30): Ui {
@@ -319,5 +333,82 @@ class MoveCoordinatorTest {
         assertEquals(1, folders.size)
         assertNull(folders.single().relativePath)
         assertEquals(FolderId("external_primary", 5), MoveCoordinator.toMoveSource(item(1, 5, "/")).folder)
+    }
+
+    @Test
+    fun deleteAllowRepliesOnce() {
+        val ui = setUp()
+        ui.delete()
+        assertEquals(1, ui.screen.shown)
+        assertEquals(deleteCode, ui.screen.lastRequestCode)
+        media.simulateSystemDeleted(photo)
+        assertTrue(ui.moves.onActivityResult(deleteCode, Activity.RESULT_OK))
+        assertTrue(ui.moves.onActivityResult(deleteCode, Activity.RESULT_CANCELED))
+        queue.drain()
+        assertTrue(ui.moves.onActivityResult(deleteCode, Activity.RESULT_OK))
+        queue.drain()
+        assertTrue(ui.deleteReplies.single().isSuccess)
+    }
+
+    @Test
+    fun deleteDenyIsCancelled() {
+        val ui = setUp()
+        ui.delete()
+        ui.moves.onActivityResult(deleteCode, Activity.RESULT_CANCELED)
+        queue.drain()
+        assertEquals(WireNames.OPERATION_CANCELLED, ui.deleteError())
+        assertTrue(photo in media.rows)
+    }
+
+    @Test
+    fun deleteCloseWhileDialogIsUpDoesNotReplyCancelled() {
+        val ui = setUp()
+        ui.delete()
+        assertEquals(1, ui.screen.shown)
+        ui.moves.close()
+        queue.drain()
+        assertTrue(ui.deleteReplies.isEmpty())
+        assertFalse(session.isBusy)
+        // A new coordinator on the same session can delete again.
+        val ui2 = Ui()
+        ui2.delete()
+        media.simulateSystemDeleted(photo)
+        ui2.moves.onActivityResult(deleteCode, Activity.RESULT_OK)
+        queue.drain()
+        assertTrue(ui2.deleteReplies.single().isSuccess)
+        ui2.close()
+    }
+
+    @Test
+    fun moveWhileDeleteIsBusyFails() {
+        val ui = setUp()
+        ui.delete()
+        ui.move()
+        assertEquals(WireNames.UNKNOWN, ui.error())
+        media.simulateSystemDeleted(photo)
+        ui.moves.onActivityResult(deleteCode, Activity.RESULT_OK)
+        queue.drain()
+        assertTrue(ui.deleteReplies.single().isSuccess)
+    }
+
+    @Test
+    fun deleteWhileMoveIsBusyFails() {
+        val ui = setUp()
+        ui.move()
+        ui.delete()
+        assertEquals(WireNames.UNKNOWN, ui.deleteError())
+        ui.moves.onActivityResult(code, Activity.RESULT_OK)
+        queue.drain()
+        assertTrue(ui.replies.single().isSuccess)
+    }
+
+    @Test
+    fun deleteOnAndroid10NeedsNoSystemDialog() {
+        val ui = setUp(29)
+        ui.delete()
+        assertEquals(0, ui.screen.shown)
+        queue.drain()
+        assertTrue(ui.deleteReplies.single().isSuccess)
+        assertNull(media.rows[photo])
     }
 }

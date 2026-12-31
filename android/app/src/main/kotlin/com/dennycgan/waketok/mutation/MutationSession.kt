@@ -20,19 +20,20 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * One running move. The screen watches it; the session never holds the screen.
- * Until the move is committed, [abandon] cancels it. Afterwards it runs to its end.
+ * One running move or permanent delete. The screen watches it; the session
+ * never holds the screen. Until committed, [abandon] cancels it. Afterwards it
+ * runs to its end. [T] is [MoveOutcome] or [DeleteOutcome].
  */
-internal class MoveHandle : MoveGate {
+internal class MutationHandle<T> : MoveGate {
     private val state = AtomicInteger(OPEN)
     private val request = CompletableDeferred<WriteConfirmation?>()
     private val answer = CompletableDeferred<Boolean>()
-    private val outcome = CompletableDeferred<MoveOutcome>()
+    private val outcome = CompletableDeferred<T>()
 
-    /** The dialog to show, or null when the move ended without one. */
+    /** The system dialog to show, or null when the operation ended without one. */
     val confirmation: Deferred<WriteConfirmation?> get() = request
 
-    val result: Deferred<MoveOutcome> get() = outcome
+    val result: Deferred<T> get() = outcome
 
     fun allow() {
         if (commit()) answer.complete(true)
@@ -42,7 +43,7 @@ internal class MoveHandle : MoveGate {
         abandon()
     }
 
-    /** True when the move was cancelled. False when it had already been committed. */
+    /** True when cancelled before commit. False when it had already been committed. */
     fun abandon(): Boolean {
         state.compareAndSet(OPEN, CANCELLED)
         answer.complete(false)
@@ -56,7 +57,7 @@ internal class MoveHandle : MoveGate {
 
     override fun commit(): Boolean = state.compareAndSet(OPEN, COMMITTED)
 
-    internal fun finish(value: MoveOutcome) {
+    internal fun finish(value: T) {
         outcome.complete(value)
         request.complete(null)
     }
@@ -67,6 +68,10 @@ internal class MoveHandle : MoveGate {
         const val CANCELLED = 2
     }
 }
+
+internal typealias MoveHandle = MutationHandle<MoveOutcome>
+
+internal typealias DeleteHandle = MutationHandle<DeleteOutcome>
 
 internal class ProcessSingleton<T : Any> {
     @Volatile private var instance: T? = null
@@ -98,7 +103,10 @@ internal class MutationSession(
         engine = MutationEngine(reads, locks, journal, MediaWriter(reads, writes, locks, journal), log)
     }
 
-    val isMoving: Boolean get() = inProgress.get()
+    val isBusy: Boolean get() = inProgress.get()
+
+    /** Same as [isBusy]; kept for existing move call sites. */
+    val isMoving: Boolean get() = isBusy
 
     /** Finishes an interrupted move, then sets the lock. Runs in the background and never throws. */
     fun prepare(hasFullAccess: () -> Boolean): Job =
@@ -162,6 +170,39 @@ internal class MutationSession(
                 }
             } catch (error: Exception) {
                 log("move failed ${MutationEngine.describe(error)}")
+            } finally {
+                inProgress.set(false)
+                handle.finish(outcome)
+            }
+        }
+        return handle
+    }
+
+    /**
+     * Starts a permanent delete that outlives the caller. Uses [DeleteHandle]
+     * (same gate as a move; result type is [DeleteOutcome]). [mayWrite] is
+     * checked again in the background.
+     */
+    fun startDelete(id: MediaId?, mayWrite: () -> Boolean): DeleteHandle {
+        val handle = DeleteHandle()
+        if (!inProgress.compareAndSet(false, true)) {
+            log("delete refused reason=BUSY")
+            handle.finish(DeleteOutcome.Failed(MoveFailure.UNKNOWN))
+            return handle
+        }
+        scope.launch {
+            var outcome: DeleteOutcome = DeleteOutcome.Failed(MoveFailure.UNKNOWN)
+            try {
+                mutex.withLock {
+                    outcome =
+                        if (mayWrite()) {
+                            engine.deleteAsset(id, handle)
+                        } else {
+                            DeleteOutcome.Failed(MoveFailure.UNAUTHORIZED)
+                        }
+                }
+            } catch (error: Exception) {
+                log("delete failed ${MutationEngine.describe(error)}")
             } finally {
                 inProgress.set(false)
                 handle.finish(outcome)

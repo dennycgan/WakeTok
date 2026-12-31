@@ -106,7 +106,8 @@ internal class AndroidMediaMutationHost(
         assetIdentifier: String,
         callback: (Result<Unit>) -> Unit,
     ) {
-        failUnavailable("deleteAsset", callback)
+        if (moves == null) return failUnavailable("deleteAsset", callback)
+        moves.deleteAsset(assetIdentifier, callback)
     }
 
     override fun takeInterruptedMove(

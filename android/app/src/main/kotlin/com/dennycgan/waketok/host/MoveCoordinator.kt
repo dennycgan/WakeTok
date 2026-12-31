@@ -9,6 +9,8 @@ import com.dennycgan.waketok.generated.AndroidMoveTargetsDto
 import com.dennycgan.waketok.library.FolderScanItem
 import com.dennycgan.waketok.library.LibraryUnauthorizedException
 import com.dennycgan.waketok.library.MediaLibrary
+import com.dennycgan.waketok.mutation.DeleteHandle
+import com.dennycgan.waketok.mutation.DeleteOutcome
 import com.dennycgan.waketok.mutation.MoveCatalog
 import com.dennycgan.waketok.mutation.MoveFailure
 import com.dennycgan.waketok.mutation.MoveFolder
@@ -20,14 +22,17 @@ import com.dennycgan.waketok.mutation.MutationSession
 import com.dennycgan.waketok.mutation.WriteConfirmation
 import com.dennycgan.waketok.permission.LibraryAccess
 import com.dennycgan.waketok.permission.PermissionController
+import com.dennycgan.waketok.permission.PermissionStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
-/** What one screen provides for moves. */
+/** What one screen provides for moves and permanent deletes. */
 internal interface MoveScreen {
     fun hasFullAccess(): Boolean
+
+    fun hasLibraryAccess(): Boolean
 
     /** Asks once. [done] is called on the host thread. */
     fun requestWriteAccess(done: (Boolean) -> Unit)
@@ -39,17 +44,22 @@ internal interface MoveScreen {
 internal interface MoveInputs : MoveCatalog {
     fun hasFullAccess(): Boolean
 
+    fun hasLibraryAccess(): Boolean
+
     fun mayWrite(): Boolean
+
+    /** Full or limited access, plus Android 10 write when needed. */
+    fun mayDelete(): Boolean
 }
 
-/** The part of moving that belongs to one screen. All calls run on the host thread. */
+/** The part of moving and deleting that belongs to one screen. Host thread only. */
 internal class MoveCoordinator(
     private val session: MutationSession,
     private val screen: MoveScreen,
     private val inputs: MoveInputs,
     private val scope: CoroutineScope,
 ) {
-    private class Active(var reply: ((Result<AndroidMoveResultDto>) -> Unit)?) {
+    private class ActiveMove(var reply: ((Result<AndroidMoveResultDto>) -> Unit)?) {
         var handle: MoveHandle? = null
         var waitingForDialog = false
 
@@ -60,7 +70,19 @@ internal class MoveCoordinator(
         }
     }
 
-    private var active: Active? = null
+    private class ActiveDelete(var reply: ((Result<Unit>) -> Unit)?) {
+        var handle: DeleteHandle? = null
+        var waitingForDialog = false
+
+        fun replyOnce(result: Result<Unit>) {
+            val callback = reply ?: return
+            reply = null
+            callback(result)
+        }
+    }
+
+    private var activeMove: ActiveMove? = null
+    private var activeDelete: ActiveDelete? = null
     private var closed = false
     private var prepared = false
 
@@ -95,32 +117,53 @@ internal class MoveCoordinator(
     }
 
     fun move(assetIdentifier: String, folderIdentifier: String, reply: (Result<AndroidMoveResultDto>) -> Unit) {
-        val request = Active(reply)
-        if (closed) return request.replyOnce(failure(MoveFailure.CANCELLED))
-        if (!screen.hasFullAccess()) return request.replyOnce(failure(MoveFailure.UNAUTHORIZED))
-        if (active != null) return request.replyOnce(failure(MoveFailure.UNKNOWN))
-        active = request
+        val request = ActiveMove(reply)
+        if (closed) return request.replyOnce(moveFailure(MoveFailure.CANCELLED))
+        if (!screen.hasFullAccess()) return request.replyOnce(moveFailure(MoveFailure.UNAUTHORIZED))
+        if (activeMove != null || activeDelete != null) {
+            return request.replyOnce(moveFailure(MoveFailure.UNKNOWN))
+        }
+        activeMove = request
         val id = MediaId.parse(assetIdentifier)
         val folder = FolderId.parse(folderIdentifier)
         // Always call: on Android 10 this also tops up ACCESS_MEDIA_LOCATION when write
         // is already granted. Missing location must not block the move (callback uses write).
         screen.requestWriteAccess { granted ->
-            if (active !== request) return@requestWriteAccess
+            if (activeMove !== request) return@requestWriteAccess
             if (granted && screen.hasFullAccess()) {
-                start(request, id, folder)
+                startMove(request, id, folder)
             } else {
-                finish(request, failure(MoveFailure.UNAUTHORIZED))
+                finishMove(request, moveFailure(MoveFailure.UNAUTHORIZED))
             }
         }
     }
 
-    private fun start(request: Active, id: MediaId?, folder: FolderId?) {
+    fun deleteAsset(assetIdentifier: String, reply: (Result<Unit>) -> Unit) {
+        val request = ActiveDelete(reply)
+        if (closed) return request.replyOnce(deleteFailure(MoveFailure.CANCELLED))
+        if (!screen.hasLibraryAccess()) return request.replyOnce(deleteFailure(MoveFailure.UNAUTHORIZED))
+        if (activeMove != null || activeDelete != null) {
+            return request.replyOnce(deleteFailure(MoveFailure.UNKNOWN))
+        }
+        activeDelete = request
+        val id = MediaId.parse(assetIdentifier)
+        screen.requestWriteAccess { granted ->
+            if (activeDelete !== request) return@requestWriteAccess
+            if (granted && screen.hasLibraryAccess()) {
+                startDelete(request, id)
+            } else {
+                finishDelete(request, deleteFailure(MoveFailure.UNAUTHORIZED))
+            }
+        }
+    }
+
+    private fun startMove(request: ActiveMove, id: MediaId?, folder: FolderId?) {
         val inputs = inputs
         val handle = session.startMove(id, folder, inputs) { inputs.mayWrite() }
         request.handle = handle
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val confirmation = handle.confirmation.await()
-            if (confirmation != null && active === request) {
+            if (confirmation != null && activeMove === request) {
                 request.waitingForDialog = true
                 try {
                     screen.showConfirmation(confirmation, CONFIRM_REQUEST_CODE)
@@ -128,7 +171,7 @@ internal class MoveCoordinator(
                     request.waitingForDialog = false
                     handle.abandon()
                     handle.result.await()
-                    finish(request, failure(MoveFailure.UNKNOWN))
+                    finishMove(request, moveFailure(MoveFailure.UNKNOWN))
                     return@launch
                 }
             }
@@ -142,45 +185,113 @@ internal class MoveCoordinator(
                                 newDisplayName = outcome.newDisplayName,
                             ),
                         )
-                    is MoveOutcome.Failed -> failure(outcome.failure)
+                    is MoveOutcome.Failed -> moveFailure(outcome.failure)
                 }
-            finish(request, result)
+            finishMove(request, result)
         }
     }
 
-    private fun finish(request: Active, result: Result<AndroidMoveResultDto>) {
-        if (active === request) active = null
+    private fun startDelete(request: ActiveDelete, id: MediaId?) {
+        val inputs = inputs
+        val handle = session.startDelete(id) { inputs.mayDelete() }
+        request.handle = handle
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val confirmation = handle.confirmation.await()
+            if (confirmation != null && activeDelete === request) {
+                request.waitingForDialog = true
+                try {
+                    screen.showConfirmation(confirmation, DELETE_CONFIRM_REQUEST_CODE)
+                } catch (_: Exception) {
+                    request.waitingForDialog = false
+                    handle.abandon()
+                    handle.result.await()
+                    finishDelete(request, deleteFailure(MoveFailure.UNKNOWN))
+                    return@launch
+                }
+            }
+            val result =
+                when (val outcome = handle.result.await()) {
+                    is DeleteOutcome.Deleted -> Result.success(Unit)
+                    is DeleteOutcome.Failed -> deleteFailure(outcome.failure)
+                }
+            finishDelete(request, result)
+        }
+    }
+
+    private fun finishMove(request: ActiveMove, result: Result<AndroidMoveResultDto>) {
+        if (activeMove === request) activeMove = null
+        request.replyOnce(result)
+    }
+
+    private fun finishDelete(request: ActiveDelete, result: Result<Unit>) {
+        if (activeDelete === request) activeDelete = null
         request.replyOnce(result)
     }
 
     /** False for codes of others. A result that nobody waits for is ignored. */
     fun onActivityResult(requestCode: Int, resultCode: Int): Boolean {
-        if (requestCode != CONFIRM_REQUEST_CODE) return false
-        val request = active ?: return true
-        if (!request.waitingForDialog) return true
-        request.waitingForDialog = false
-        if (resultCode == Activity.RESULT_OK) request.handle?.allow() else request.handle?.deny()
-        return true
+        when (requestCode) {
+            CONFIRM_REQUEST_CODE -> {
+                val request = activeMove ?: return true
+                if (!request.waitingForDialog) return true
+                request.waitingForDialog = false
+                if (resultCode == Activity.RESULT_OK) request.handle?.allow() else request.handle?.deny()
+                return true
+            }
+            DELETE_CONFIRM_REQUEST_CODE -> {
+                val request = activeDelete ?: return true
+                if (!request.waitingForDialog) return true
+                request.waitingForDialog = false
+                if (resultCode == Activity.RESULT_OK) request.handle?.allow() else request.handle?.deny()
+                return true
+            }
+            else -> return false
+        }
     }
 
-    /** Before the point of no return this cancels. After it the move goes on without a reply. */
+    /**
+     * Before the point of no return this cancels. After it the work goes on
+     * without a reply. A delete dialog that is already up must not reply
+     * cancelled — the system may still Allow and delete the file.
+     */
     fun close() {
         closed = true
-        val request = active ?: return
-        active = null
-        request.waitingForDialog = false
-        val handle = request.handle
-        if (handle == null || (!handle.result.isCompleted && handle.abandon())) {
-            request.replyOnce(failure(MoveFailure.CANCELLED))
-        } else {
-            request.reply = null
+        activeMove?.let { request ->
+            activeMove = null
+            request.waitingForDialog = false
+            val handle = request.handle
+            if (handle == null || (!handle.result.isCompleted && handle.abandon())) {
+                request.replyOnce(moveFailure(MoveFailure.CANCELLED))
+            } else {
+                request.reply = null
+            }
+        }
+        activeDelete?.let { request ->
+            val waiting = request.waitingForDialog
+            activeDelete = null
+            request.waitingForDialog = false
+            val handle = request.handle
+            if (waiting) {
+                // Dialog already shown: do not reply cancelled; free the session.
+                request.reply = null
+                handle?.abandon()
+            } else if (handle == null || (!handle.result.isCompleted && handle.abandon())) {
+                request.replyOnce(deleteFailure(MoveFailure.CANCELLED))
+            } else {
+                request.reply = null
+            }
         }
     }
 
     companion object {
         const val CONFIRM_REQUEST_CODE = 4204
+        const val DELETE_CONFIRM_REQUEST_CODE = 4205
 
-        private fun failure(failure: MoveFailure): Result<AndroidMoveResultDto> = Result.failure(moveError(failure))
+        private fun moveFailure(failure: MoveFailure): Result<AndroidMoveResultDto> =
+            Result.failure(moveError(failure))
+
+        private fun deleteFailure(failure: MoveFailure): Result<Unit> =
+            Result.failure(deleteError(failure))
 
         private fun moveError(failure: MoveFailure) =
             when (failure) {
@@ -194,6 +305,18 @@ internal class MoveCoordinator(
                 MoveFailure.UNKNOWN -> flutterError(WireNames.UNKNOWN, "Move failed")
             }
 
+        private fun deleteError(failure: MoveFailure) =
+            when (failure) {
+                MoveFailure.UNAUTHORIZED ->
+                    flutterError(WireNames.UNAUTHORIZED, "Photo library access is not granted")
+                MoveFailure.ASSET_UNAVAILABLE -> flutterError(WireNames.ASSET_UNAVAILABLE, "Asset not found")
+                MoveFailure.CANCELLED -> flutterError(WireNames.OPERATION_CANCELLED, "Delete cancelled")
+                MoveFailure.ALBUM_UNAVAILABLE,
+                MoveFailure.ALBUM_NOT_WRITABLE,
+                MoveFailure.UNKNOWN,
+                -> flutterError(WireNames.UNKNOWN, "Delete failed")
+            }
+
         fun create(
             activity: Activity,
             permission: PermissionController,
@@ -204,6 +327,9 @@ internal class MoveCoordinator(
             val screen =
                 object : MoveScreen {
                     override fun hasFullAccess() = permission.currentAccess() == LibraryAccess.AUTHORIZED
+
+                    override fun hasLibraryAccess() =
+                        PermissionStatus.hasLibraryAccess(permission.currentAccess())
 
                     override fun requestWriteAccess(done: (Boolean) -> Unit) = permission.requestWriteForMove(done)
 
@@ -216,7 +342,24 @@ internal class MoveCoordinator(
                 object : MoveInputs {
                     override fun hasFullAccess() = PermissionController.hasFullAccess(app)
 
+                    override fun hasLibraryAccess() =
+                        PermissionStatus.hasLibraryAccess(
+                            PermissionStatus.resolve(
+                                PermissionStatus.snapshot(
+                                    sdkInt = android.os.Build.VERSION.SDK_INT,
+                                    isGranted = {
+                                        app.checkSelfPermission(it) ==
+                                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    },
+                                    shouldShowRationale = { false },
+                                    requestCompletedWithoutGrant = false,
+                                ),
+                            ),
+                        )
+
                     override fun mayWrite() = hasFullAccess() && PermissionController.hasWriteForMove(app)
+
+                    override fun mayDelete() = hasLibraryAccess() && PermissionController.hasWriteForMove(app)
 
                     override fun source(id: MediaId): MoveSource? = library.folderItem(id)?.let(::toMoveSource)
 

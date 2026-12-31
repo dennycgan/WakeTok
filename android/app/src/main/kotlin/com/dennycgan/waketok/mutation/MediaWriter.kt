@@ -35,6 +35,10 @@ internal class WriteConfirmation(val intent: PendingIntent?)
 internal interface MediaWriteCalls {
     fun systemWriteRequest(row: MediaRow): WriteConfirmation
 
+    fun systemDeleteRequest(row: MediaRow): WriteConfirmation
+
+    fun systemDeleteRow(row: MediaRow): Int
+
     fun systemMoveRow(row: MediaRow, relativePath: String, mimeType: String?): Int
 
     fun systemSetRowPath(id: MediaId, isVideo: Boolean, path: String): Int
@@ -57,6 +61,13 @@ internal class SystemMediaWriteCalls(context: Context) : MediaWriteCalls {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw IllegalStateException("No write request")
         return WriteConfirmation(MediaStore.createWriteRequest(resolver, listOf(uriOf(row.id, row.isVideo))))
     }
+
+    override fun systemDeleteRequest(row: MediaRow): WriteConfirmation {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw IllegalStateException("No delete request")
+        return WriteConfirmation(MediaStore.createDeleteRequest(resolver, listOf(uriOf(row.id, row.isVideo))))
+    }
+
+    override fun systemDeleteRow(row: MediaRow): Int = resolver.delete(uriOf(row.id, row.isVideo), null, null)
 
     override fun systemMoveRow(row: MediaRow, relativePath: String, mimeType: String?): Int {
         val values = ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath) }
@@ -131,6 +142,12 @@ internal class MediaWriter(
     // Android 11: the system asks the user.
 
     fun writeRequest(id: MediaId): WriteConfirmation = calls.systemWriteRequest(requireAllowed(id))
+
+    /** Android 11: the system deletes after the user agrees. Last lock check before the dialog. */
+    fun deleteRequest(id: MediaId): WriteConfirmation = calls.systemDeleteRequest(requireAllowed(id))
+
+    /** Android 10 (and post-copy): deletes one row after the lock allowed it. */
+    fun deleteRow(id: MediaId): Int = calls.systemDeleteRow(requireAllowed(id))
 
     /** Android 11, same storage: the system moves the file and keeps the id. */
     fun moveRow(id: MediaId, target: MoveTarget): Int {
